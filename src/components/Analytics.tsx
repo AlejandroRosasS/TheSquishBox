@@ -15,3 +15,22 @@ export function Analytics({ id }: { id: string }) {
     </>
   );
 }
+
+/**
+ * Contenedor de Google Tag Manager de la marca (script en el <head> + respaldo <noscript>).
+ * Igual que GA4, solo lo monta la tienda pública. `__storeGtm` avisa a `track()` que mande
+ * los eventos de e-commerce también al dataLayer de GTM.
+ */
+export function TagManager({ id }: { id: string }) {
+  const q = encodeURIComponent(id);
+  return (
+    <>
+      <Script id="gtm" strategy="afterInteractive">
+        {`window.__storeGtm=true;(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',${JSON.stringify(id)});`}
+      </Script>
+      <noscript>
+        <iframe src={`https://www.googletagmanager.com/ns.html?id=${q}`} height="0" width="0" style={{ display: "none", visibility: "hidden" }} title="Google Tag Manager" />
+      </noscript>
+    </>
+  );
+}

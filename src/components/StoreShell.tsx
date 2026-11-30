@@ -7,8 +7,8 @@ import { CartDrawer } from "@/components/cart/CartDrawer";
 import { PaletteDemo } from "@/components/PaletteDemo";
 import { PublishedTheme } from "@/components/PublishedTheme";
 import { themeBootScript } from "@/lib/publishedTheme";
-import { Analytics } from "@/components/Analytics";
-import { analyticsIdOf } from "@/lib/analytics";
+import { Analytics, TagManager } from "@/components/Analytics";
+import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { CustomerReviewsBadge } from "@/components/CustomerReviews";
 import { merchantIdOf } from "@/lib/customerReviews";
 
@@ -20,11 +20,13 @@ export async function StoreShell({ children }: { children: React.ReactNode }) {
   // Los despliegues de prueba de Vercel (preview) no mandan visitas: ensuciarían las estadísticas.
   const preview = process.env.VERCEL_ENV === "preview";
   const gaId = preview ? null : analyticsIdOf(bundle.seo.analyticsId);
+  const gtmId = preview ? null : tagManagerIdOf(bundle.seo.tagManagerId);
   // Google Customer Reviews: tampoco en preview (la encuesta de un pedido de prueba llegaría a Google).
   const merchantId = preview ? null : merchantIdOf(bundle.seo.merchantId);
   const live = merchantId || !bundle.seo.merchantId ? bundle : { ...bundle, seo: { ...bundle.seo, merchantId: "" } };
   return (
     <>
+      {gtmId && <TagManager id={gtmId} />}
       {gaId && <Analytics id={gaId} />}
       {merchantId && bundle.seo.merchantBadge && (
         <CustomerReviewsBadge merchantId={merchantId} position={bundle.seo.merchantBadge} region={tenant.locale.split("-")[1] ?? ""} />
