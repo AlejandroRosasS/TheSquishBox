@@ -49,6 +49,8 @@ export type Tenant = {
   fulfillment: { delivery: string; pickup: string };
   salesChannels: string[];
   notes?: string;
+  /** Páginas a medida prendidas por la marca (ver src/lib/customPages.ts), por clave de módulo. */
+  customPages?: Record<string, { enabled: boolean; label: string; path: string }>;
 };
 
 export type Variant = {
@@ -127,7 +129,7 @@ export type Catalog = {
   benefits?: string[];
 };
 
-type Link = { label: string; href: string };
+export type Link = { label: string; href: string };
 
 /** Tipo de caja del pedido para fiestas. price = precio referencial por caja (0 = a cotizar). */
 export type PartyBox = { name: string; sizes: { name: string; price: number }[] };

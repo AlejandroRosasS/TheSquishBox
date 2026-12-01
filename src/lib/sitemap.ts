@@ -5,6 +5,7 @@ import { asset } from "./assets";
 import { productPath } from "./seo";
 import { COMPLAINTS_ROUTE, CONTACT_ROUTE, LEGAL_ROUTES } from "./legal";
 import { PARTY_ROUTE, isContactForm } from "./customOrder";
+import { enabledCustomPages } from "./customPages";
 import { isPreviewHost, storeLive, validDomain } from "./hosts";
 
 /** Rutas que nunca se indexan: admin, servidor y pasos de compra. */
@@ -46,6 +47,7 @@ export function sitemapEntries(bundle: TenantBundle, origin: string, mode: Expos
     });
     entries.push({ url: url(productPath(p)), changeFrequency: "weekly", priority: 0.8, images: images.length ? images : undefined });
   }
+  for (const page of enabledCustomPages(tenant)) entries.push({ url: url(`/${page.path}`), changeFrequency: "weekly", priority: 0.8 });
   entries.push({ url: url(CONTACT_ROUTE), changeFrequency: "monthly", priority: 0.6 });
   if (tenant.customOrder.enabled && !isContactForm(tenant)) entries.push({ url: url(PARTY_ROUTE), changeFrequency: "monthly", priority: 0.6 });
   for (const path of [...Object.values(LEGAL_ROUTES), COMPLAINTS_ROUTE]) entries.push({ url: url(path), changeFrequency: "yearly", priority: 0.3 });

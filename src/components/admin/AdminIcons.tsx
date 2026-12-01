@@ -11,6 +11,8 @@ function Svg({ size = "", className = "", children, ...rest }: P) {
 }
 
 /* Íconos del panel (tomados de las pantallas A-*). */
+/* Varita: páginas a medida de la marca. */
+export const AIWand = (p: P) => <Svg {...p}><path d="M4 20 15 9" /><path d="m13 7 4 4" /><path d="M18 3v3M16.5 4.5h3M7 3v2M6 4h2M20 12v2M19 13h2" /></Svg>;
 export const AIStar = (p: P) => <Svg {...p}><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" /></Svg>;
 export const AIHome = (p: P) => <Svg {...p}><path d="M4 11 12 4l8 7v9H4z" /><path d="M10 20v-6h4v6" /></Svg>;
 export const AIOrders = (p: P) => <Svg {...p}><path d="M4 4h16v16H4z" /><path d="M4 14h5l1 2h4l1-2h5" /></Svg>;
