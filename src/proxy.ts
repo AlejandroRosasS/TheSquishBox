@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 import { cleanHost, isPreviewHost, storeLive } from "@/lib/hosts";
+import { shopinMode } from "@/lib/shopin/mode";
+import { SUPABASE_KEY, SUPABASE_URL, dbConfigured } from "@/lib/db/env";
 
 /**
  * Mientras la tienda de una marca está en construcción:
@@ -11,7 +14,8 @@ import { cleanHost, isPreviewHost, storeLive } from "@/lib/hosts";
  * solo vea el dominio principal (sin contenido duplicado).
  * /robots.txt y /sitemap.xml no pasan por aquí (ver matcher): se arman en src/lib/sitemap.ts.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  if (shopinMode()) return shopin(request);
   const host = cleanHost(request.headers.get("host"));
   const { pathname } = request.nextUrl;
 
@@ -26,6 +30,34 @@ export function proxy(request: NextRequest) {
   }
 
   const res = NextResponse.next();
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return res;
+}
+
+/**
+ * Despliegue de Shopin (SHOPIN=1): todo lo que no sea /shopin va a /shopin, nunca se indexa,
+ * y la sesión de Supabase se refresca aquí (los Server Components no pueden escribir cookies).
+ * Los cron de vercel.json también rebotan: Shopin no sincroniza Instagram ni manda alertas de ninguna marca.
+ */
+async function shopin(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname !== "/shopin" && !pathname.startsWith("/shopin/")) {
+    return NextResponse.redirect(new URL("/shopin", request.url));
+  }
+  let res = NextResponse.next({ request });
+  if (dbConfigured()) {
+    const db = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (list) => {
+          list.forEach(({ name, value }) => request.cookies.set(name, value));
+          res = NextResponse.next({ request });
+          list.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
+        },
+      },
+    });
+    await db.auth.getClaims();
+  }
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
 }

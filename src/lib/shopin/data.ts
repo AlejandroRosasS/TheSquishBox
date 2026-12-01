@@ -1,0 +1,183 @@
+import { connection } from "next/server";
+import { serviceClient } from "@/lib/db/service";
+import { validDomain } from "@/lib/hosts";
+
+/** Datos de Shopin. Solo para el servidor, y solo después de shopinAccess() = ok. */
+
+export type BrandStatus = "pilot" | "active" | "suspended" | "closed";
+
+export const STATUS_LABEL: Record<BrandStatus, string> = {
+  pilot: "Piloto",
+  active: "Activa",
+  suspended: "Suspendida",
+  closed: "De baja",
+};
+
+export type Window = { orders: number; sales: number };
+
+export type Brand = {
+  id: string;
+  slug: string;
+  name: string;
+  domain: string | null;
+  status: BrandStatus;
+  plan: string | null;
+  monthlyFee: number | null;
+  paidUntil: string | null;
+  createdAt: string;
+  launchedAt: string | null;
+  lastOrderAt: string | null;
+  d7: Window;
+  d30: Window;
+  /** Avisos (Telegram, correo, WhatsApp) que fallaron en los últimos 7 días. */
+  failedAlerts: number;
+  ig: { username: string; status: string; lastSyncAt: string | null } | null;
+  culqi: "off" | "test" | "live";
+};
+
+type TenantRow = { id: string; slug: string; name: string; domains: string[]; created_at: string };
+type AccountRow = { tenant_id: string; status: BrandStatus; plan: string | null; monthly_fee: number | null; paid_until: string | null; launched_at: string | null };
+
+const DAY = 86_400_000;
+const isoAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+
+/** Mismas reglas que Inicio y Ventas: no cuentan cancelados, pagos fallidos ni devueltos. */
+const counts = (status: string, payment: string) => status !== "cancelled" && payment !== "failed" && payment !== "refunded";
+
+export async function listBrands(): Promise<Brand[]> {
+  await connection(); // siempre datos del momento
+  const db = serviceClient();
+  const since30 = isoAgo(30);
+  const since7 = isoAgo(7);
+  const [tenants, accounts, orders, manual, alerts, ig, pay, last] = await Promise.all([
+    db.from("tenants").select("id, slug, name, domains, created_at").order("created_at"),
+    db.from("tenant_accounts").select("tenant_id, status, plan, monthly_fee, paid_until, launched_at"),
+    db.from("orders").select("tenant_id, status, payment_status, subtotal, created_at").gte("created_at", since30),
+    db.from("manual_sales").select("tenant_id, total, sold_at").gte("sold_at", since30),
+    db.from("alert_outbox").select("tenant_id").eq("status", "failed").gte("created_at", since7),
+    db.from("ig_accounts").select("tenant_id, username, status, last_sync_at"),
+    db.from("payment_accounts").select("tenant_id, enabled, live").eq("provider", "culqi"),
+    db.rpc("shopin_last_orders"),
+  ]);
+  const err = [tenants, accounts, orders, manual, alerts, ig, pay].find((r) => r.error)?.error;
+  if (err) throw new Error(err.message);
+
+  const acc = new Map(((accounts.data ?? []) as AccountRow[]).map((a) => [a.tenant_id, a]));
+  const lastOrder = new Map(((last.data ?? []) as { tenant_id: string; last_at: string }[]).map((r) => [r.tenant_id, r.last_at]));
+
+  return ((tenants.data ?? []) as TenantRow[]).map((t) => {
+    const a = acc.get(t.id);
+    const d7: Window = { orders: 0, sales: 0 };
+    const d30: Window = { orders: 0, sales: 0 };
+    for (const o of orders.data ?? []) {
+      if (o.tenant_id !== t.id) continue;
+      const amount = counts(o.status, o.payment_status) ? Number(o.subtotal) : 0;
+      d30.orders += 1;
+      d30.sales += amount;
+      if (o.created_at >= since7) {
+        d7.orders += 1;
+        d7.sales += amount;
+      }
+    }
+    for (const s of manual.data ?? []) {
+      if (s.tenant_id !== t.id) continue;
+      d30.sales += Number(s.total);
+      if (s.sold_at >= since7) d7.sales += Number(s.total);
+    }
+    const igRow = (ig.data ?? []).find((r) => r.tenant_id === t.id);
+    const payRow = (pay.data ?? []).find((r) => r.tenant_id === t.id);
+    return {
+      id: t.id,
+      slug: t.slug,
+      name: t.name,
+      domain: t.domains.map((d) => validDomain(d)).find(Boolean) ?? null,
+      status: a?.status ?? "pilot",
+      plan: a?.plan ?? null,
+      monthlyFee: a?.monthly_fee == null ? null : Number(a.monthly_fee),
+      paidUntil: a?.paid_until ?? null,
+      createdAt: t.created_at,
+      launchedAt: a?.launched_at ?? null,
+      lastOrderAt: lastOrder.get(t.id) ?? null,
+      d7,
+      d30,
+      failedAlerts: (alerts.data ?? []).filter((r) => r.tenant_id === t.id).length,
+      ig: igRow ? { username: igRow.username, status: igRow.status, lastSyncAt: igRow.last_sync_at } : null,
+      culqi: !payRow?.enabled ? "off" : payRow.live ? "live" : "test",
+    };
+  });
+}
+
+export type Member = { email: string; name: string | null; role: string; since: string };
+export type FailedAlert = { id: number; channel: string; event: string; label: string; error: string | null; at: string };
+export type AuditRow = { id: number; action: string; actor: string | null; detail: Record<string, unknown>; at: string };
+export type Modules = { label: string; on: boolean; detail?: string }[];
+
+export type BrandDetail = {
+  brand: Brand;
+  members: Member[];
+  modules: Modules;
+  alerts: FailedAlert[];
+  audit: AuditRow[];
+};
+
+type DocBody = {
+  customOrder?: { enabled?: boolean; label?: string };
+  customPages?: Record<string, { enabled?: boolean; label?: string; path?: string }>;
+};
+
+export async function brandDetail(slug: string): Promise<BrandDetail | null> {
+  const brand = (await listBrands()).find((b) => b.slug === slug);
+  if (!brand) return null;
+  const db = serviceClient();
+  const [members, doc, inv, alerts, audit] = await Promise.all([
+    db.from("tenant_members").select("user_id, role, created_at").eq("tenant_id", brand.id).order("created_at"),
+    db.from("site_docs").select("body").eq("tenant_id", brand.id).eq("kind", "tenant").eq("stage", "published").maybeSingle(),
+    db.from("inv_settings").select("enabled").eq("tenant_id", brand.id).maybeSingle(),
+    db
+      .from("alert_outbox")
+      .select("id, channel, event, label, last_error, created_at")
+      .eq("tenant_id", brand.id)
+      .eq("status", "failed")
+      .order("created_at", { ascending: false })
+      .limit(10),
+    db.from("platform_audit").select("id, action, actor, detail, at").eq("tenant_id", brand.id).order("at", { ascending: false }).limit(20),
+  ]);
+
+  // Correos del equipo: vienen de Auth (no están en tablas públicas).
+  const people: Member[] = await Promise.all(
+    (members.data ?? []).map(async (m) => {
+      const { data } = await db.auth.admin.getUserById(m.user_id);
+      const meta = data.user?.user_metadata as { full_name?: string } | undefined;
+      return { email: data.user?.email ?? "(sin correo)", name: meta?.full_name ?? null, role: m.role, since: m.created_at };
+    }),
+  );
+
+  const body = (doc.data?.body ?? {}) as DocBody;
+  const modules: Modules = [
+    { label: "Pedidos especiales", on: Boolean(body.customOrder?.enabled), detail: body.customOrder?.label },
+    ...Object.entries(body.customPages ?? {}).map(([id, p]) => ({ label: p.label || id, on: Boolean(p.enabled), detail: p.path ? `/${p.path}` : undefined })),
+    { label: "Inventario y cotizador", on: Boolean(inv.data?.enabled) },
+    { label: "Pago con tarjeta (Culqi)", on: brand.culqi !== "off", detail: brand.culqi === "test" ? "modo prueba" : brand.culqi === "live" ? "en vivo" : undefined },
+    { label: "Instagram", on: brand.ig?.status === "ok", detail: brand.ig ? `@${brand.ig.username}` : undefined },
+  ];
+
+  return {
+    brand,
+    members: people,
+    modules,
+    alerts: (alerts.data ?? []).map((a) => ({ id: a.id, channel: a.channel, event: a.event, label: a.label, error: a.last_error, at: a.created_at })),
+    audit: (audit.data ?? []) as AuditRow[],
+  };
+}
+
+export type DomainCheck = { domain: string; ok: boolean; status: number | null };
+
+/** ¿El dominio de la marca responde? Se pide la portada con un límite de 5 segundos. */
+export async function checkDomain(domain: string): Promise<DomainCheck> {
+  try {
+    const res = await fetch(`https://${domain}/`, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000), cache: "no-store" });
+    return { domain, ok: res.ok, status: res.status };
+  } catch {
+    return { domain, ok: false, status: null };
+  }
+}
