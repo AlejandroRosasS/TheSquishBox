@@ -19,8 +19,10 @@ export async function StoreShell({ children }: { children: React.ReactNode }) {
   const { tenant, storefront } = bundle;
   // Los despliegues de prueba de Vercel (preview) no mandan visitas: ensuciarían las estadísticas.
   const preview = process.env.VERCEL_ENV === "preview";
-  const gaId = preview ? null : analyticsIdOf(bundle.seo.analyticsId);
   const gtmId = preview ? null : tagManagerIdOf(bundle.seo.tagManagerId);
+  // Con Tag Manager puesto, Analytics se carga desde ahí: el ID «G-…» queda guardado pero no se carga
+  // directo, para no contar cada visita dos veces.
+  const gaId = preview || gtmId ? null : analyticsIdOf(bundle.seo.analyticsId);
   // Google Customer Reviews: tampoco en preview (la encuesta de un pedido de prueba llegaría a Google).
   const merchantId = preview ? null : merchantIdOf(bundle.seo.merchantId);
   const live = merchantId || !bundle.seo.merchantId ? bundle : { ...bundle, seo: { ...bundle.seo, merchantId: "" } };
