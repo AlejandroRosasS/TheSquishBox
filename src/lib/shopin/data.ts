@@ -49,7 +49,7 @@ export async function listBrands(): Promise<Brand[]> {
   const db = serviceClient();
   const since30 = isoAgo(30);
   const since7 = isoAgo(7);
-  const [tenants, accounts, orders, manual, alerts, ig, pay, last] = await Promise.all([
+  const [tenants, accounts, orders, manual, alerts, ig, pay, last, docs] = await Promise.all([
     db.from("tenants").select("id, slug, name, domains, created_at").order("created_at"),
     db.from("tenant_accounts").select("tenant_id, status, plan, monthly_fee, paid_until, launched_at"),
     db.from("orders").select("tenant_id, status, payment_status, subtotal, created_at").gte("created_at", since30),
@@ -58,11 +58,14 @@ export async function listBrands(): Promise<Brand[]> {
     db.from("ig_accounts").select("tenant_id, username, status, last_sync_at"),
     db.from("payment_accounts").select("tenant_id, enabled, live").eq("provider", "culqi"),
     db.rpc("shopin_last_orders"),
+    // El dominio que usa la tienda vive en el doc «tenant» publicado (Admin › Ajustes); tenants.domains puede estar vacío.
+    db.from("site_docs").select("tenant_id, domain:body->>domain").eq("kind", "tenant").eq("stage", "published"),
   ]);
   const err = [tenants, accounts, orders, manual, alerts, ig, pay].find((r) => r.error)?.error;
   if (err) throw new Error(err.message);
 
   const acc = new Map(((accounts.data ?? []) as AccountRow[]).map((a) => [a.tenant_id, a]));
+  const docDomain = new Map(((docs.data ?? []) as { tenant_id: string; domain: string | null }[]).map((d) => [d.tenant_id, d.domain ?? ""]));
   const lastOrder = new Map(((last.data ?? []) as { tenant_id: string; last_at: string }[]).map((r) => [r.tenant_id, r.last_at]));
 
   return ((tenants.data ?? []) as TenantRow[]).map((t) => {
@@ -90,7 +93,7 @@ export async function listBrands(): Promise<Brand[]> {
       id: t.id,
       slug: t.slug,
       name: t.name,
-      domain: t.domains.map((d) => validDomain(d)).find(Boolean) ?? null,
+      domain: validDomain(docDomain.get(t.id)) ?? t.domains.map((d) => validDomain(d)).find(Boolean) ?? null,
       status: a?.status ?? "pilot",
       plan: a?.plan ?? null,
       monthlyFee: a?.monthly_fee == null ? null : Number(a.monthly_fee),
