@@ -5,7 +5,7 @@ import type { Product, Variant } from "@/lib/types";
 import { useStore } from "@/components/StoreContext";
 import { minQty } from "@/lib/catalog";
 import { unitsTotal } from "@/lib/campaigns";
-import { gaItem, gaValue, track } from "@/lib/analytics";
+import { gaItem, gaValue, track, trackViewCart } from "@/lib/analytics";
 
 export type CartItem = { productId: string; variantId: string; qty: number };
 export type CartLine = CartItem & { product: Product; variant: Variant; lineTotal: number };
@@ -107,17 +107,36 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
     [maxQty, minOf, demo, catalog, tenant.currency],
   );
 
+  /** Google Analytics: unidades que entran o salen del carrito desde los botones + / − / Quitar. */
+  const trackDelta = useCallback(
+    (productId: string, variantId: string, delta: number) => {
+      if (demo || delta === 0) return;
+      const product = catalog.products.find((p) => p.id === productId);
+      const variant = product?.variants.find((v) => v.id === variantId);
+      if (!product || !variant) return;
+      const units = Math.abs(delta);
+      track(delta > 0 ? "add_to_cart" : "remove_from_cart", {
+        currency: tenant.currency,
+        value: gaValue(unitsTotal(variant, units)),
+        items: [gaItem(product, variant, units, catalog.lines)],
+      });
+    },
+    [demo, catalog, tenant.currency],
+  );
+
   const setQty = useCallback(
     (productId: string, variantId: string, qty: number) => {
       const max = maxQty(productId, variantId);
       const min = minOf(productId);
+      const cur = lines.find((x) => x.productId === productId && x.variantId === variantId);
+      if (cur) trackDelta(productId, variantId, Math.max(min, Math.min(max, qty)) - cur.qty);
       setItems((prev) =>
         prev.map((x) =>
           x.productId === productId && x.variantId === variantId ? { ...x, qty: Math.max(min, Math.min(max, qty)) } : x,
         ),
       );
     },
-    [maxQty, minOf],
+    [maxQty, minOf, lines, trackDelta],
   );
 
   const setVariant = useCallback((productId: string, fromVariant: string, toVariant: string) => {
@@ -134,9 +153,14 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
     });
   }, []);
 
-  const remove = useCallback((productId: string, variantId: string) => {
-    setItems((prev) => prev.filter((x) => !(x.productId === productId && x.variantId === variantId)));
-  }, []);
+  const remove = useCallback(
+    (productId: string, variantId: string) => {
+      const cur = lines.find((x) => x.productId === productId && x.variantId === variantId);
+      if (cur) trackDelta(productId, variantId, -cur.qty);
+      setItems((prev) => prev.filter((x) => !(x.productId === productId && x.variantId === variantId)));
+    },
+    [lines, trackDelta],
+  );
 
   const value: CartState = {
     ready,
@@ -153,6 +177,8 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
     openDrawer: () => {
       setLastKey(null);
       setDrawerOpen(true);
+      // Google Analytics: la persona abrió su carrito (no cuenta cuando se abre solo al agregar algo).
+      if (!demo && lines.length) trackViewCart(tenant.currency, lines, catalog.lines);
     },
     closeDrawer: () => setDrawerOpen(false),
   };

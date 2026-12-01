@@ -12,6 +12,8 @@ import { ProductCard } from "@/components/ProductCard";
 import { formatPrice, plural } from "@/lib/format";
 import { lineName, variantImage } from "@/lib/catalog";
 import { IconChevronLeft, IconGift, IconTruck } from "@/components/Icons";
+import { useEffect, useRef } from "react";
+import { trackViewCart } from "@/lib/analytics";
 
 
 export function PaymentLogos() {
@@ -28,6 +30,14 @@ export function CartPageView() {
   const { tenant, catalog, storefront: sf } = useStore();
   const cart = useCart();
   const cur = tenant.currency;
+
+  // Google Analytics: «vio su carrito», una vez por visita a esta página y con carrito lleno.
+  const viewTracked = useRef(false);
+  useEffect(() => {
+    if (!cart.ready || cart.lines.length === 0 || viewTracked.current) return;
+    viewTracked.current = true;
+    trackViewCart(tenant.currency, cart.lines, catalog.lines);
+  }, [cart.ready, cart.lines, tenant.currency, catalog.lines]);
 
   if (!cart.ready) return <div className="wrap" style={{ minHeight: "60vh" }} />;
 

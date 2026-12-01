@@ -3,19 +3,24 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { dispatchAlerts } from "@/lib/alerts/dispatch";
 import { siteOrigin } from "@/lib/alerts/origin";
 import { sendReviewEmails } from "@/lib/reviewEmails";
+import { sendGaPurchases } from "@/lib/gaPurchase";
 
 export const maxDuration = 60;
 
 /**
- * POST: lo llama la tienda apenas se guarda un pedido, y el panel al recargar pedidos. No necesita sesión:
+ * POST: lo llama la tienda apenas se guarda un pedido, y el panel al recargar pedidos. También manda a Analytics
+ * las compras con pago ya confirmado (cada una una sola vez). No necesita sesión:
  * solo envía avisos que ya están en la cola (los crea la base al guardar el pedido), así que no se puede abusar
  * para mandar mensajes nuevos.
  */
 export async function POST(req: NextRequest) {
   if (!serviceConfigured()) return NextResponse.json({ ok: false }, { status: 503 });
   try {
-    const r = await dispatchAlerts(serviceClient(), siteOrigin(req), 8_000);
-    return NextResponse.json({ ok: true, ...r });
+    const db = serviceClient();
+    const r = await dispatchAlerts(db, siteOrigin(req), 8_000);
+    // Compras con pago confirmado → Google Analytics. Un problema aquí no afecta los avisos.
+    const ga = await sendGaPurchases(db, 5).catch(() => ({ sent: 0, failed: 0 }));
+    return NextResponse.json({ ok: true, ...r, gaPurchases: ga });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "" }, { status: 500 });
   }
@@ -31,7 +36,8 @@ export async function GET(req: NextRequest) {
     const r = await dispatchAlerts(db, siteOrigin(req), 40_000);
     // Correos pidiendo reseña (a los 3 días de entregado). Un problema aquí no afecta los avisos de pedidos.
     const reviews = await sendReviewEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
-    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews });
+    const ga = await sendGaPurchases(db).catch(() => ({ sent: 0, failed: 0 }));
+    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, gaPurchases: ga });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "" }, { status: 500 });
   }
