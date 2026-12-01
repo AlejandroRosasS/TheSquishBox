@@ -13,7 +13,8 @@ import { useToday } from "@/lib/useToday";
 import { useRole } from "./useRole";
 import { useDb } from "./DbContext";
 import { canSee, isManager } from "@/lib/team/roles";
-import { AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar } from "./AdminIcons";
+import { AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand } from "./AdminIcons";
+import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
 
 type Item = { href: string; label: string; icon: ReactNode; count?: number; exact?: boolean };
@@ -53,6 +54,7 @@ function ShellWithPath({ children }: { children: ReactNode }) {
 
 function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const { tenant, resolve } = useBrandTenant();
+  const adminTenant = useAdmin().bundle.tenant;
   const c = useAdminCounts();
   const party = tenant.customOrder.enabled;
   // Se sabe recién en el navegador (demo: localStorage; base: se carga al entrar), así no cambia el HTML al hidratar.
@@ -85,6 +87,8 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
     { href: "/admin/usuarios", label: "Usuarios", icon: <AIUsers /> },
     { href: "/admin/ajustes", label: "Ajustes", icon: <AISettings /> },
   ];
+  // Páginas a medida prendidas: su panel va aparte, en su propio grupo.
+  const custom: Item[] = enabledCustomPages(adminTenant).map((p) => ({ href: `${CUSTOM_ADMIN_ROUTE}/${p.key}`, label: p.title, icon: <AIWand /> }));
   const allowed = (i: Item) => canSee(role, i.href);
   const tabs: Item[] = [main[0], main[1], main.find((i) => i.href === "/admin/productos")!, main.find((i) => i.href === "/admin/instagram")!];
   const moreOn = !tabs.some((t) => isOn(path, t));
@@ -92,6 +96,7 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const moreHref = isManager(role) ? "/admin/ajustes" : "/admin/perfil";
   const storeItems = store.filter(allowed);
   const configItems = config.filter(allowed);
+  const customItems = custom.filter(allowed);
 
   const link = (i: Item) => (
     <Link key={i.href} href={i.href} className={isOn(path, i) ? "on" : ""} aria-current={isOn(path, i) ? "page" : undefined}>
@@ -116,6 +121,8 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
           {main.filter(allowed).map(link)}
           {storeItems.length > 0 && <p className="a-navlabel">Tu tienda</p>}
           {storeItems.map(link)}
+          {customItems.length > 0 && <p className="a-navlabel">A medida</p>}
+          {customItems.map(link)}
           {configItems.length > 0 && <p className="a-navlabel">Configuración</p>}
           {configItems.map(link)}
         </nav>

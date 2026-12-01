@@ -8,6 +8,7 @@ import { useCart } from "./cart/CartProvider";
 import { Logo } from "./Logo";
 import { IconBag, IconClose, IconMenu, IconSearch } from "./Icons";
 import { plural } from "@/lib/format";
+import { storeNav } from "@/lib/customPages";
 
 function isActive(href: string, path: string, linea: string | null) {
   const [p, q] = href.split("?");
@@ -17,12 +18,12 @@ function isActive(href: string, path: string, linea: string | null) {
 }
 
 function Nav() {
-  const { storefront } = useStore();
+  const { tenant, storefront } = useStore();
   const path = usePathname();
   const linea = useSearchParams().get("linea");
   return (
     <nav className="nav only-d" aria-label="Principal">
-      {storefront.nav.map((n, i) => (
+      {storeNav(tenant, storefront).map((n, i) => (
         <Link key={i} href={n.href} className={isActive(n.href, path, linea) ? "on" : ""} aria-current={isActive(n.href, path, linea) ? "page" : undefined}>
           {n.label}
         </Link>
@@ -95,7 +96,7 @@ export function Header() {
             <nav className="mmenu" aria-label="Menú principal">
               <Link href="/">Inicio</Link>
               <Link href="/tienda">Toda la tienda</Link>
-              {storefront.nav.map((n, i) => (
+              {storeNav(tenant, storefront).map((n, i) => (
                 <Link key={i} href={n.href}>
                   {n.label}
                 </Link>

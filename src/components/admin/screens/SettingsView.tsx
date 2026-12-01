@@ -9,6 +9,7 @@ import { AIChevron } from "../AdminIcons";
 import { CulqiSettings } from "../CulqiSettings";
 import { IgConnectionRow } from "../IgConnectionRow";
 import { YapeSettings } from "../YapeSettings";
+import { CustomPagesSettings } from "../CustomPagesSettings";
 import { PaymentFeesPanel } from "./PaymentFeesPanel";
 import { useInventory } from "../AdminInventory";
 import { useToday } from "@/lib/useToday";
@@ -166,6 +167,7 @@ export function SettingsView() {
           </div>
           {mounted && inv.data.enabled && <Link className="a-btn" href="/admin/inventario" style={{ alignSelf: "flex-start" }}>Ir a Inventario</Link>}
         </section>
+        <CustomPagesSettings />
       </div>
       <DemoNote>Demo: los ajustes se guardan en este navegador. En la Fase 3 las tarifas pasan a la tienda en vivo.</DemoNote>
     </AdminPage>

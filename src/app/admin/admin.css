@@ -609,3 +609,6 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .a-help-body p, .a-help-body ol { margin: 0; font-size: 14px; line-height: 1.55; color: var(--a-text); }
 .a-help-body ol { padding-left: 20px; display: grid; gap: 6px; }
 .a-help-body code { font-size: 13px; background: var(--a-sunken); border-radius: 6px; padding: 1px 5px; word-break: break-all; }
+
+/* Páginas a medida (Ajustes › Módulos y su panel aparte). */
+@container page (max-width: 760px) { .a-grid2.am-grid { grid-template-columns: minmax(0, 1fr); } }
