@@ -618,3 +618,22 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 
 /* Páginas a medida (Ajustes › Módulos y su panel aparte). */
 @container page (max-width: 760px) { .a-grid2.am-grid { grid-template-columns: minmax(0, 1fr); } }
+.am-band { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 90px; gap: 12px; align-items: end; padding-top: 12px; border-top: 1px solid var(--a-border); }
+.am-band-n { padding-bottom: 12px; text-align: right; }
+.am-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.am-item { border: 1px solid var(--a-border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.am-item.on { border-color: var(--a-border-2); background: #FAFAF8; }
+.am-item-f { display: grid; grid-template-columns: 150px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr); gap: 12px; align-items: start; }
+.am-dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--a-border-2); flex: 0 0 auto; }
+.am-color { width: 44px; height: 44px; padding: 2px; border: 1px solid var(--a-border-2); border-radius: 10px; background: var(--a-surface); flex: 0 0 auto; cursor: pointer; }
+.am-sim { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.am-sim-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.am-qty { width: 84px; text-align: right; }
+.am-sim-sum { background: var(--a-sunken); border-radius: 12px; padding: 14px 16px; }
+@container page (max-width: 980px) { .am-item-f { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@container page (max-width: 760px) {
+  .am-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .am-band .a-field:first-child { grid-column: 1 / -1; }
+  .am-band-n { grid-column: 1 / -1; text-align: left; padding: 0; }
+  .am-item-f, .am-sim { grid-template-columns: minmax(0, 1fr); }
+}
