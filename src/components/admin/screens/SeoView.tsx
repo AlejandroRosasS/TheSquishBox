@@ -187,7 +187,7 @@ export function SeoView() {
               </div>
               <input id="seo-ga" className="a-input" value={seo.analyticsId ?? ""} placeholder="Ej.: G-AB12CD34EF" autoCapitalize="characters" spellCheck={false} aria-describedby="seo-ga-h" aria-invalid={gaBad || undefined} onChange={(e) => set({ analyticsId: e.target.value.trim().toUpperCase() })} />
               {gaBad && <span className="a-err">El ID empieza con «G-» seguido de letras y números (ej.: G-AB12CD34EF).</span>}
-              <span className="a-cap" id="seo-ga-h">Lo encuentras en analytics.google.com › Administrar › Flujos de datos › tu web. Mide visitas, de dónde llegan (Instagram, Google, WhatsApp), productos vistos, carritos, checkouts y pedidos en soles. Vacío = no se carga Analytics. El panel de admin nunca se mide.</span>
+              <span className="a-cap" id="seo-ga-h">Lo encuentras en analytics.google.com › Administrar › Flujos de datos › tu web. Mide visitas, de dónde llegan (Instagram, Google, WhatsApp), productos vistos, carritos, checkouts y pedidos en soles. Vacío = no se carga Analytics. Si pones Tag Manager abajo, Analytics se carga desde ahí y este ID solo queda guardado. El panel de admin nunca se mide.</span>
             </div>
             <div className="a-field">
               <div className="a-label-row">
@@ -200,14 +200,14 @@ export function SeoView() {
                     <li>Pégalo aquí y publica. La tienda pone el código de Tag Manager sola: no tienes que copiar los dos bloques de código que te muestra Google.</li>
                     <li>Las etiquetas que crees dentro de Tag Manager recién funcionan cuando le das «Enviar» y «Publicar» allá.</li>
                   </ol>
-                  <p><b>Importante:</b> si dentro de Tag Manager también pones tu etiqueta de Google Analytics (<code>G-…</code>), deja vacío el campo de Google Analytics de arriba. Si llenas los dos, cada visita se cuenta dos veces.</p>
+                  <p><b>Importante:</b> si llenas este campo, la tienda deja de cargar Google Analytics directo y lo maneja todo desde Tag Manager, para no contar cada visita dos veces. Tu ID de Analytics (<code>G-…</code>) se queda guardado arriba, así que agrega tu etiqueta de Google Analytics dentro de Tag Manager. Si algún día borras el ID de Tag Manager, Analytics vuelve a cargarse directo solo.</p>
                   <p>La tienda también manda a Tag Manager las compras y carritos (eventos <code>view_item</code>, <code>add_to_cart</code>, <code>begin_checkout</code>, <code>purchase</code> y <code>generate_lead</code>), en el formato de comercio electrónico de Google. Al activarlo, la página de Privacidad agrega sola el aviso que pide la ley.</p>
                 </HelpLink>
               </div>
               <input id="seo-gtm" className="a-input" value={seo.tagManagerId ?? ""} placeholder="Ej.: GTM-AB12CD3" autoCapitalize="characters" spellCheck={false} aria-describedby="seo-gtm-h" aria-invalid={gtmBad || undefined} onChange={(e) => set({ tagManagerId: e.target.value.trim().toUpperCase() })} />
               {gtmBad && <span className="a-err">El ID empieza con «GTM-» seguido de letras y números (ej.: GTM-AB12CD3).</span>}
               {!gtmBad && tagManagerIdOf(seo.tagManagerId) && analyticsIdOf(seo.analyticsId) && (
-                <div className="a-banner warn"><AIAlert size="sm" /><span>Tienes Google Analytics y Tag Manager a la vez. Si Analytics también está dentro de Tag Manager, borra el ID de Analytics de arriba para no contar las visitas dos veces.</span></div>
+                <div className="a-banner warn"><AIAlert size="sm" /><span>Con Tag Manager puesto, la tienda no carga Google Analytics directo (así no se cuentan las visitas dos veces). Tu ID de Analytics queda guardado: agrega la etiqueta de Google Analytics dentro de Tag Manager para seguir midiendo.</span></div>
               )}
               <span className="a-cap" id="seo-gtm-h">Lo ves en tagmanager.google.com, arriba junto al nombre del contenedor. Es distinto del ID de Google Analytics («G-…»). Vacío = no se carga Tag Manager. El panel de admin nunca lo carga.</span>
             </div>
