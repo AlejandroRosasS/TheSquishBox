@@ -32,6 +32,7 @@ export function CheckoutView() {
   const router = useRouter();
   const cur = tenant.currency;
   const rates = sf.checkout.deliveryRates;
+  const couriers = sf.checkout.deliveryCouriers ?? {};
   // Con la base, la tarjeta solo aparece si la marca activó su cuenta de Culqi en Admin › Ajustes.
   const cardLive = source === "db" && !!culqiKey;
   const methods = (["yape", "tarjeta"] as Pay[]).filter(
@@ -43,7 +44,7 @@ export function CheckoutView() {
 
   const [f, setF] = useState({
     name: "", phone: "", email: "",
-    address: "", district: sf.checkout.defaultDistrict, reference: "", date: "", recipient: "", gift: "",
+    address: "", district: sf.checkout.defaultDistrict in rates ? sf.checkout.defaultDistrict : (Object.keys(rates)[0] ?? ""), reference: "", date: "", recipient: "", gift: "",
     pickupDate: "",
     dni: "", ruc: "", razon: "",
     cardNumber: "", cardExp: "", cardCvv: "",
@@ -102,6 +103,7 @@ export function CheckoutView() {
   const isDelivery = ship === "delivery";
   const rate = isDelivery ? rates[f.district] ?? null : 0;
   const coordinate = isDelivery && rate == null;
+  const courier = isDelivery ? (couriers[f.district] ?? "") : "";
   const total = cart.subtotal + (rate || 0);
   const estLabel = !isDelivery ? "Gratis" : coordinate ? "A coordinar" : formatPrice(rate as number, cur);
   const totalLabel = formatPrice(total, cur) + (coordinate ? " + delivery" : "");
@@ -133,7 +135,7 @@ export function CheckoutView() {
   const customerInfo = () => ({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim() });
   const shippingInfo = () =>
     isDelivery
-      ? { type: "delivery" as const, address: f.address.trim(), district: f.district, reference: f.reference.trim(), date: f.date, recipient: f.recipient.trim(), gift: f.gift.trim() }
+      ? { type: "delivery" as const, address: f.address.trim(), district: f.district, reference: f.reference.trim(), date: f.date, recipient: f.recipient.trim(), gift: f.gift.trim(), ...(courier ? { courier } : {}) }
       : { type: "pickup" as const, date: f.pickupDate };
   const docData = () => (doc === "boleta" ? { type: "boleta" as const, dni: digits(f.dni) } : { type: "factura" as const, ruc: digits(f.ruc), razon: f.razon.trim() });
 
@@ -195,7 +197,7 @@ export function CheckoutView() {
           items,
           customer: { ...customerInfo(), doc: docData() },
           delivery: shipping.type === "delivery"
-            ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient }
+            ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
             : { mode: "pickup", date: shipping.date },
           payment_method: "tarjeta",
           gift_message: shipping.type === "delivery" ? shipping.gift : "",
@@ -276,7 +278,7 @@ export function CheckoutView() {
             items,
             customer: { ...customerInfo(), doc: docData() },
             delivery: shipping.type === "delivery"
-              ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient }
+              ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
               : { mode: "pickup", date: shipping.date },
             payment_method: pay,
             gift_message: shipping.type === "delivery" ? shipping.gift : "",
@@ -335,13 +337,13 @@ export function CheckoutView() {
                   <div className="grid2">
                     <div className="field"><label htmlFor="c-district">Distrito de Lima</label>
                       <select id="c-district" className="select" value={f.district} onChange={set("district")}>
-                        {Object.keys(rates).map((d) => <option key={d} value={d}>{d}</option>)}
+                        {Object.entries(rates).map(([d, r]) => <option key={d} value={d}>{r == null ? `${d} · ${couriers[d] ? `por ${couriers[d]}, ` : ""}delivery a coordinar` : d}</option>)}
                       </select>
                     </div>
                     <div className="field"><label htmlFor="c-reference">Referencia</label><input id="c-reference" className="input" placeholder="Ej.: frente al parque" value={f.reference} onChange={set("reference")} /></div>
                   </div>
                   <div className="est" aria-live="polite">
-                    <span className="row g3"><IconPin size="sm" style={{ color: "var(--primary)" }} /><span><b>Delivery estimado a {f.district}</b><br /><span className="small muted">El costo final se confirma al coordinar tu entrega.</span></span></span>
+                    <span className="row g3"><IconPin size="sm" style={{ color: "var(--primary)" }} /><span><b>{coordinate ? `Delivery a ${f.district}${courier ? ` por ${courier}` : ""}` : `Delivery estimado a ${f.district}`}</b><br /><span className="small muted">{coordinate ? "Te escribimos por WhatsApp para acordar el costo antes de enviar. No se suma ahora." : "El costo final se confirma al coordinar tu entrega."}</span></span></span>
                     <b style={{ whiteSpace: "nowrap" }}>{estLabel}</b>
                   </div>
                   <div className="grid2">
@@ -457,7 +459,7 @@ export function CheckoutView() {
             <div className="sum-row total"><span>Total</span><span>{totalLabel}</span></div>
             <p className="small muted">
               {coordinate
-                ? `No tenemos tarifa para ${f.district}: te escribiremos para coordinar el costo antes de enviar.`
+                ? `El delivery a ${f.district}${courier ? ` (por ${courier})` : ""} se coordina por WhatsApp: te escribimos para acordar el costo antes de enviar. No está incluido en este total.`
                 : isDelivery
                   ? "El costo final del delivery se confirma al coordinar tu entrega."
                   : "Te escribimos por WhatsApp para coordinar dónde y cuándo recoges."}

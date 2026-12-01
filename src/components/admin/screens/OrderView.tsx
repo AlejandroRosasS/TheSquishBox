@@ -31,6 +31,8 @@ export function OrderView({ id }: { id: string }) {
   const fromDb = useOrdersFromDb();
   const [note, setNote] = useState("");
   const [realText, setRealText] = useState<string | null>(null);
+  const [agreeText, setAgreeText] = useState<string | null>(null);
+  const [agreeError, setAgreeError] = useState(false);
   const o = orders.find((x) => x.id === id);
 
   if (!o) {
@@ -52,6 +54,7 @@ export function OrderView({ id }: { id: string }) {
   const first = o.client.split(" ")[0];
   const wa = waTo(o.phone, `Hola ${first}, te escribimos de ${tenant.name} por tu pedido #${o.id}.`);
   const isPickup = o.district.toLowerCase().includes("recojo");
+  const toAgree = !isPickup && !!o.deliveryToAgree;
   // Un pedido de recojo que igual quedó en un paso de envío sigue mostrando todos los pasos.
   const flow = isPickup && !["espera", "transito"].includes(o.status) ? PICKUP_FLOW : FLOW;
   const idx = flow.indexOf(o.status);
@@ -115,26 +118,48 @@ export function OrderView({ id }: { id: string }) {
           {!isPickup && (
             <section className="a-card" aria-labelledby="o-del">
               <div className="a-card-h"><h2 className="a-h2" id="o-del">Delivery</h2><span className={`st ${dc}`}>{dl}</span></div>
+              {toAgree && (
+                <form
+                  className="stack g3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const n = parseFloat((agreeText ?? "").replace(",", "."));
+                    if (!Number.isFinite(n) || n < 0) { setAgreeError(true); return; }
+                    update(o.id, { agreeDelivery: n, log: addLog(`Delivery acordado con ${first} · ${money(n)}`) });
+                    setAgreeText(null);
+                    setAgreeError(false);
+                  }}
+                >
+                  <div className="a-banner warn"><AIAlert size="sm" /><span><b>Delivery a coordinar{o.courier ? ` · ${o.courier}` : ""}.</b> {o.district} no tiene tarifa fija: acuerda el costo con {first} por WhatsApp y anótalo aquí. Se suma al total del pedido.</span></div>
+                  <div className="a-grid2" style={{ alignItems: "end" }}>
+                    <div className="a-field"><label htmlFor="d-agree">Delivery acordado</label><div className="a-prefix"><span>S/</span><input id="d-agree" inputMode="decimal" placeholder="0.00" value={agreeText ?? ""} onChange={(e) => { setAgreeText(e.target.value); setAgreeError(false); }} aria-invalid={agreeError || undefined} aria-describedby={agreeError ? "d-agree-err" : undefined} /></div>{agreeError && <span id="d-agree-err" className="a-cap" style={{ color: "#B42318" }}>Escribe el monto acordado.</span>}</div>
+                    <div className="row g2 wrap-row">
+                      <button className="a-btn primary" type="submit">Guardar delivery</button>
+                      {wa && <a className="a-btn wa" href={waTo(o.phone, `Hola ${first}, te escribimos de ${tenant.name} para coordinar el delivery de tu pedido #${o.id} a ${o.district}${o.courier ? ` por ${o.courier}` : ""}.`) ?? "#"} target="_blank" rel="noreferrer"><AIWhatsApp />Coordinar por WhatsApp</a>}
+                    </div>
+                  </div>
+                </form>
+              )}
               <div className="dl">
-                <div><span className="a-cap">Estimado cobrado</span><b className="money">{money(o.deliveryFee)}</b><span className="a-cap">{o.district}</span></div>
+                <div><span className="a-cap">{toAgree ? "Delivery" : o.deliveryAgreed ? "Acordado con el cliente" : "Estimado cobrado"}</span><b className="money">{toAgree ? "A coordinar" : money(o.deliveryFee)}</b><span className="a-cap">{[o.district, o.courier].filter(Boolean).join(" · ")}</span></div>
                 <div><span className="a-cap">Real</span><b className="money">{has ? money(o.deliveryReal as number) : "—"}</b><span className="a-cap">{has ? "Registrado" : "Pendiente"}</span></div>
-                <div><span className="a-cap">Diferencia</span><b className={`money ${!has ? "" : diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-zero"}`}>{has ? `${diff > 0 ? "+ " : diff < 0 ? "− " : ""}${abs}` : "—"}</b><span className="a-cap">{!has ? "Registra el costo real" : diff > 0 ? "Cobrar al cliente" : diff < 0 ? "Devolver al cliente" : "Todo cuadra"}</span></div>
+                <div><span className="a-cap">Diferencia</span><b className={`money ${toAgree || !has ? "" : diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-zero"}`}>{!toAgree && has ? `${diff > 0 ? "+ " : diff < 0 ? "− " : ""}${abs}` : "—"}</b><span className="a-cap">{toAgree ? "Primero acuerda el delivery" : !has ? "Registra el costo real" : diff > 0 ? "Cobrar al cliente" : diff < 0 ? "Devolver al cliente" : "Todo cuadra"}</span></div>
               </div>
               <div className="a-grid2" style={{ alignItems: "end" }}>
                 <div className="a-field"><label htmlFor="d-real">Costo real del delivery</label><div className="a-prefix"><span>S/</span><input id="d-real" inputMode="decimal" placeholder="0.00" value={realText ?? (has ? String(o.deliveryReal) : "")} onChange={(e) => setReal(e.target.value)} onBlur={() => setRealText(null)} /></div></div>
                 <div className="row g2 wrap-row"><span className="a-cap">Rápido:</span>
-                  {[o.deliveryFee - 2, o.deliveryFee, o.deliveryFee + 5].filter((n) => n >= 0).map((n) => (
+                  {(toAgree ? [] : [o.deliveryFee - 2, o.deliveryFee, o.deliveryFee + 5]).filter((n) => n >= 0).map((n) => (
                     <button key={n} className="a-chip" type="button" onClick={() => { setReal(String(n)); setRealText(null); }}>{money(n).replace(".00", "")}</button>
                   ))}
                 </div>
               </div>
-              {has && diff > 0 && o.link === "none" && (
+              {!toAgree && has && diff > 0 && o.link === "none" && (
                 <div className="stack g3">
                   <div className="a-banner warn"><AIAlert size="sm" /><span>El delivery real salió <b>{abs} más</b> que lo cobrado. Genera un link para que {first} pague solo la diferencia.</span></div>
                   <button className="a-btn primary block" type="button" onClick={() => update(o.id, { link: "pend", log: addLog(`Link de pago por diferencia generado · ${abs}`) })}><AILink size="sm" />Generar link de pago por diferencia · {abs}</button>
                 </div>
               )}
-              {has && diff > 0 && o.link !== "none" && (
+              {!toAgree && has && diff > 0 && o.link !== "none" && (
                 <div className="stack g3">
                   <div className="linkbox"><AILink size="sm" /><span>{payLink}</span><button className="a-btn sm" type="button" onClick={() => { navigator.clipboard?.writeText(payLink); toast("Link copiado"); }}>Copiar</button></div>
                   <div className="row g2 wrap-row">
@@ -144,14 +169,14 @@ export function OrderView({ id }: { id: string }) {
                   <p className="a-cap">El estado cambia a «Pagado» solo cuando la pasarela confirma el pago, y te llega una alerta.</p>
                 </div>
               )}
-              {has && diff < 0 && o.refund !== "devuelto" && (
+              {!toAgree && has && diff < 0 && o.refund !== "devuelto" && (
                 <div className="stack g3">
                   <div className="a-banner info"><AIInfo size="sm" /><span>El delivery real salió <b>{abs} menos</b>. Registra la devolución a {first}.</span></div>
                   {o.refund === "none" && <button className="a-btn primary block" type="button" onClick={() => update(o.id, { refund: "pend", log: addLog(`Devolución registrada · ${abs}`) })}>Registrar devolución · {abs}</button>}
                   {o.refund === "pend" && <button className="a-btn block" type="button" onClick={() => update(o.id, { refund: "devuelto", log: addLog(`Devolución realizada · ${abs}`) })}>Marcar como devuelto</button>}
                 </div>
               )}
-              {has && diff === 0 && <div className="a-banner ok"><AICheck size="sm" /><span>El costo real coincide con lo cobrado. No hay diferencia.</span></div>}
+              {!toAgree && has && diff === 0 && <div className="a-banner ok"><AICheck size="sm" /><span>El costo real coincide con lo cobrado. No hay diferencia.</span></div>}
             </section>
           )}
 
@@ -171,8 +196,8 @@ export function OrderView({ id }: { id: string }) {
             <hr className="a-hr" />
             <dl className="kv" style={{ gridTemplateColumns: "minmax(0, 1fr) auto" }}>
               <dt>Subtotal</dt><dd className="money">{money(subtotal)}</dd>
-              <dt>{isPickup ? "Recojo" : "Delivery estimado"}</dt><dd className="money">{money(o.deliveryFee)}</dd>
-              <dt><b style={{ color: "var(--a-text)" }}>Total cobrado</b></dt><dd className="money"><b>{money(orderTotal(o))}</b></dd>
+              <dt>{isPickup ? "Recojo" : toAgree ? "Delivery" : o.deliveryAgreed ? "Delivery acordado" : "Delivery estimado"}</dt><dd className="money">{toAgree ? "A coordinar" : money(o.deliveryFee)}</dd>
+              <dt><b style={{ color: "var(--a-text)" }}>Total cobrado</b></dt><dd className="money"><b>{money(orderTotal(o))}{toAgree ? " + delivery" : ""}</b></dd>
             </dl>
           </section>
         </div>

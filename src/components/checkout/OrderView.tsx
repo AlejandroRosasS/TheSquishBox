@@ -128,7 +128,7 @@ export function OrderView({ id, demo }: { id: string; demo?: Order }) {
             <hr className="hr" />
             <div className="sum-row"><span className="muted">Subtotal</span><span>{formatPrice(order.subtotal, cur)}</span></div>
             {s.type === "delivery" ? (
-              <div className="sum-row"><span className="muted">Delivery estimado · {s.district}</span><span>{order.deliveryFee == null ? "A coordinar" : formatPrice(order.deliveryFee, cur)}</span></div>
+              <div className="sum-row"><span className="muted">Delivery estimado · {s.district}</span><span>{order.deliveryFee == null ? `A coordinar${s.courier ? ` · ${s.courier}` : ""}` : formatPrice(order.deliveryFee, cur)}</span></div>
             ) : (
               <div className="sum-row"><span className="muted">Recojo acordado</span><span>Gratis</span></div>
             )}
