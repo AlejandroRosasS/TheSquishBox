@@ -75,3 +75,52 @@ export async function setGaProperty(slug: string, raw: string): Promise<{ ok: tr
   await audit(a.userId, "tenant.ga_property", tenant.id, { ga_property_id: value || null });
   return { ok: true };
 }
+
+type Result = { ok: true } | { ok: false; message: string };
+
+async function ownerOnly(): Promise<{ ok: true; userId: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (a.role !== "owner") return { ok: false, message: "Solo un dueño de Shopin puede cambiar esto." };
+  return { ok: true, userId: a.userId };
+}
+
+const SPLITS = ["shared", "per_brand", "per_whatsapp", "per_email"] as const;
+const missing = (m: string) => (/platform_(costs|settings)/.test(m) ? "Falta correr la migración 0024 en Supabase." : m);
+
+/** Agrega un costo de la plataforma (Vercel, Supabase, WhatsApp por mensaje…). */
+export async function addCost(input: { label: string; amount: string; currency: string; split: string }): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const label = input.label.trim().slice(0, 80);
+  const amount = Number(input.amount.replace(",", "."));
+  if (!label) return { ok: false, message: "Ponle un nombre (p. ej. «Vercel Pro»)." };
+  if (!Number.isFinite(amount) || amount < 0) return { ok: false, message: "El monto debe ser un número (0 o más)." };
+  const currency = input.currency === "USD" ? "USD" : "PEN";
+  const split = (SPLITS as readonly string[]).includes(input.split) ? input.split : "shared";
+  const { error } = await serviceClient().from("platform_costs").insert({ label, amount, currency, split });
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "cost.added", null, { label, amount, currency, split });
+  return { ok: true };
+}
+
+export async function deleteCost(id: number): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { data, error } = await serviceClient().from("platform_costs").delete().eq("id", id).select("label").maybeSingle();
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "cost.deleted", null, { id, label: data?.label ?? null });
+  return { ok: true };
+}
+
+/** Tipo de cambio para pasar a soles los costos en dólares. */
+export async function setUsdRate(raw: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const rate = Number(raw.replace(",", "."));
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 20) return { ok: false, message: "Escribe el tipo de cambio, p. ej. 3.75." };
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "usd_pen", value: rate, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "cost.usd_rate", null, { rate });
+  return { ok: true };
+}

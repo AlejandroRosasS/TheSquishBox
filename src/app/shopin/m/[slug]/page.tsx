@@ -8,7 +8,10 @@ import { STATUS_CLASS, ago, date, money, serverNow } from "@/components/shopin/f
 import { roleLabel, isRole } from "@/lib/team/roles";
 import { AIBack } from "@/components/admin/AdminIcons";
 import { GaPropertyForm } from "@/components/shopin/GaPropertyForm";
-import { gaConfigured, gaServiceEmail } from "@/lib/shopin/ga";
+import { gaConfigured, gaInsights, gaServiceEmail } from "@/lib/shopin/ga";
+import { opportunities } from "@/lib/shopin/opportunities";
+import { costByBrand, loadCosts, usage30 } from "@/lib/shopin/costs";
+import { Channels, Funnel, Opportunities } from "@/components/shopin/Insights";
 import { conversion, perDay } from "@/components/shopin/format";
 
 export default function FichaPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -36,7 +39,14 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
     );
   }
   const { brand: b } = d;
-  const dom = b.domain ? await checkDomain(b.domain) : null;
+  const [dom, ins, costs, usage] = await Promise.all([
+    b.domain ? checkDomain(b.domain) : null,
+    b.ga ? gaInsights(b.ga.propertyId) : null,
+    loadCosts(),
+    usage30(),
+  ]);
+  const cost = costs.ready ? costByBrand(d.all, costs, usage).get(b.id) : undefined;
+  const opps = opportunities(b, ins);
   const now = serverNow();
 
   return (
@@ -84,6 +94,27 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
             <dd>{b.monthlyFee == null ? "Sin definir" : money(b.monthlyFee)}</dd>
             <dt>Pagado hasta</dt>
             <dd>{date(b.paidUntil)}</dd>
+            <dt>Te cuesta al mes</dt>
+            <dd>
+              {!costs.ready ? (
+                <span className="muted">Falta correr la migración 0024</span>
+              ) : cost && cost.lines.length > 0 ? (
+                <>
+                  {money(cost.total)}
+                  {cost.missingRate && <span className="warn"> · falta el tipo de cambio</span>}
+                </>
+              ) : (
+                <Link href="/shopin/costos">Cargar costos</Link>
+              )}
+            </dd>
+            {cost && cost.lines.length > 0 && (
+              <>
+                <dt>Margen</dt>
+                <dd className={b.monthlyFee != null && b.monthlyFee - cost.total < 0 ? "warn" : undefined}>
+                  {b.monthlyFee == null ? `Sin cobro: pierdes ${money(cost.total)} al mes` : money(b.monthlyFee - cost.total)}
+                </dd>
+              </>
+            )}
           </dl>
           <p className="a-cap">Registrar pagos y suspender llega en la fase S3.</p>
         </section>
@@ -122,6 +153,29 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
           </>
         )}
       </section>
+
+      <section className="a-card">
+        <h2 className="a-label">Oportunidades</h2>
+        <Opportunities list={opps} />
+        <p className="a-cap">
+          Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/shopin/oportunidades">Ver todas las marcas</Link>
+        </p>
+      </section>
+
+      {ins?.ok && (
+        <div className="shp-pair">
+          <section className="a-card">
+            <h2 className="a-label">Embudo de compra · 30 días</h2>
+            <Funnel ins={ins} />
+            <p className="a-cap">Personas únicas por paso, según Google Analytics. «Pago confirmado» se mide desde el servidor al confirmar el pago.</p>
+          </section>
+          <section className="a-card">
+            <h2 className="a-label">De dónde vienen · 30 días</h2>
+            <Channels ins={ins} />
+            <p className="a-cap">Pedidos = pedidos registrados en la web desde esa fuente. Pagos = pagos confirmados. WhatsApp = clics al botón de WhatsApp.</p>
+          </section>
+        </div>
+      )}
 
       <div className="a-grid2">
         <section className="a-card">

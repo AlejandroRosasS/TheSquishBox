@@ -1,7 +1,7 @@
 import { createSign } from "node:crypto";
 
 /**
- * Tráfico de Google Analytics 4 para Shopin (solo servidor).
+ * Google Analytics 4 para Shopin (solo servidor): tráfico, embudo de compra y fuentes.
  * Lee con una cuenta de servicio (variable GA_SERVICE_ACCOUNT = el JSON de su clave) que tiene
  * acceso de «Lector» en la propiedad GA4 de cada marca. Usa la Data API por REST: sin librerías extra.
  */
@@ -60,54 +60,154 @@ async function accessToken(sa: ServiceAccount): Promise<string> {
 }
 
 type ReportRow = { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] };
+type Report = { rows?: ReportRow[] };
+type Call<T> = { ok: true; data: T } | { ok: false; error: string };
 
-/** Google tarda en procesar el día: se cuentan los 7 y 30 días hasta ayer. Caché de 1 hora por propiedad. */
-const cache = new Map<string, { at: number; data: GaTraffic }>();
+/** Caché por propiedad y tipo de consulta: 1 hora si salió bien; un error (p. ej. aún sin acceso) se reintenta a los 5 minutos. */
+const cache = new Map<string, { at: number; ok: boolean; value: unknown }>();
 const TTL = 3_600_000;
-/** Un error (p. ej. aún sin acceso) se reintenta a los 5 minutos. */
 const ERR_TTL = 300_000;
 
-export async function gaTraffic(propertyId: string): Promise<GaTraffic> {
+/** Llama a la Data API de GA4 (runReport o batchRunReports) con caché. */
+async function gaCall<T>(kind: string, propertyId: string, method: "runReport" | "batchRunReports", body: unknown): Promise<Call<T>> {
   const sa = account();
   if (!sa) return { ok: false, error: "Falta GA_SERVICE_ACCOUNT en el proyecto de Shopin." };
-  const hit = cache.get(propertyId);
-  if (hit && Date.now() - hit.at < (hit.data.ok ? TTL : ERR_TTL)) return hit.data;
+  const key = `${kind}:${propertyId}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < (hit.ok ? TTL : ERR_TTL)) return hit.value as Call<T>;
 
-  let data: GaTraffic;
+  let out: Call<T>;
   try {
-    const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
+    const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:${method}`, {
       method: "POST",
       headers: { authorization: `Bearer ${await accessToken(sa)}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        dateRanges: [
-          { startDate: "7daysAgo", endDate: "yesterday", name: "d7" },
-          { startDate: "30daysAgo", endDate: "yesterday", name: "d30" },
-        ],
-        metrics: [{ name: "sessions" }, { name: "activeUsers" }, { name: "screenPageViews" }],
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
       cache: "no-store",
     });
-    const j = (await res.json()) as { rows?: ReportRow[]; error?: { message?: string; status?: string } };
+    const j = (await res.json()) as T & { error?: { message?: string; status?: string } };
     if (!res.ok) {
       const msg = j.error?.message ?? `Google respondió ${res.status}.`;
       console.error(`[shopin/ga] propiedad ${propertyId}: ${res.status} ${j.error?.status ?? ""} ${msg}`);
-      data = { ok: false, error: explain(msg, j.error?.status) };
-    } else {
-      const zero: GaWindow = { sessions: 0, users: 0, views: 0 };
-      const win: Record<string, GaWindow> = { d7: { ...zero }, d30: { ...zero } };
-      for (const r of j.rows ?? []) {
-        const key = r.dimensionValues?.[0]?.value ?? "";
-        const m = (r.metricValues ?? []).map((v) => Number(v.value) || 0);
-        if (win[key]) win[key] = { sessions: m[0] ?? 0, users: m[1] ?? 0, views: m[2] ?? 0 };
-      }
-      data = { ok: true, d7: win.d7, d30: win.d30 };
-    }
+      out = { ok: false, error: explain(msg, j.error?.status) };
+    } else out = { ok: true, data: j };
   } catch (e) {
-    data = { ok: false, error: e instanceof Error ? e.message : "No se pudo leer Google Analytics." };
+    out = { ok: false, error: e instanceof Error ? e.message : "No se pudo leer Google Analytics." };
   }
-  cache.set(propertyId, { at: Date.now(), data });
-  return data;
+  cache.set(key, { at: Date.now(), ok: out.ok, value: out });
+  return out;
+}
+
+const nums = (r: ReportRow) => (r.metricValues ?? []).map((v) => Number(v.value) || 0);
+const dim = (r: ReportRow, i = 0) => r.dimensionValues?.[i]?.value ?? "";
+
+/** Google tarda en procesar el día: se cuentan los 7 y 30 días hasta ayer. */
+export async function gaTraffic(propertyId: string): Promise<GaTraffic> {
+  const r = await gaCall<Report>("traffic", propertyId, "runReport", {
+    dateRanges: [
+      { startDate: "7daysAgo", endDate: "yesterday", name: "d7" },
+      { startDate: "30daysAgo", endDate: "yesterday", name: "d30" },
+    ],
+    metrics: [{ name: "sessions" }, { name: "activeUsers" }, { name: "screenPageViews" }],
+  });
+  if (!r.ok) return r;
+  const zero: GaWindow = { sessions: 0, users: 0, views: 0 };
+  const win: Record<string, GaWindow> = { d7: { ...zero }, d30: { ...zero } };
+  for (const row of r.data.rows ?? []) {
+    const m = nums(row);
+    if (win[dim(row)]) win[dim(row)] = { sessions: m[0] ?? 0, users: m[1] ?? 0, views: m[2] ?? 0 };
+  }
+  return { ok: true, d7: win.d7, d30: win.d30 };
+}
+
+/* ── Embudo y fuentes (30 días hasta ayer) ── */
+
+/** Eventos que manda la tienda (src/lib/analytics.ts) y el servidor (purchase, al confirmar el pago). */
+export const FUNNEL_EVENTS = ["view_item", "add_to_cart", "begin_checkout", "add_payment_info", "purchase"] as const;
+const EXTRA_EVENTS = ["whatsapp_click", "generate_lead", "view_cart"] as const;
+export type GaEvent = (typeof FUNNEL_EVENTS)[number] | (typeof EXTRA_EVENTS)[number];
+
+export type ChannelRow = { channel: string; label: string; sessions: number; orders: number; paid: number; whatsapp: number };
+export type GaInsights =
+  | { ok: true; visitors: number; sessions: number; events: Record<GaEvent, { users: number; count: number }>; channels: ChannelRow[] }
+  | { ok: false; error: string };
+
+/** Nombres de los canales de GA (sessionDefaultChannelGroup) en palabras simples. */
+const CHANNEL: Record<string, string> = {
+  "Organic Social": "Redes sociales (Instagram, Facebook, TikTok)",
+  "Paid Social": "Anuncios en redes",
+  "Organic Search": "Google y otros buscadores",
+  "Paid Search": "Anuncios en Google",
+  Direct: "Directo (link guardado o escrito)",
+  Referral: "Links desde otras webs",
+  "Organic Shopping": "Google Shopping (gratis)",
+  "Paid Shopping": "Google Shopping (pagado)",
+  Email: "Correo",
+  SMS: "SMS",
+  "Organic Video": "Video (YouTube, etc.)",
+  "Paid Video": "Anuncios en video",
+  Display: "Anuncios gráficos",
+  "Cross-network": "Campañas de Google (varias redes)",
+  Affiliates: "Afiliados",
+  "Mobile Push Notifications": "Notificaciones",
+  Unassigned: "Sin identificar",
+};
+export const channelLabel = (c: string) => CHANNEL[c] ?? c;
+
+const range30 = [{ startDate: "30daysAgo", endDate: "yesterday" }];
+const inList = (values: readonly string[]) => ({ filter: { fieldName: "eventName", inListFilter: { values: [...values] } } });
+
+export async function gaInsights(propertyId: string): Promise<GaInsights> {
+  const r = await gaCall<{ reports?: Report[] }>("insights", propertyId, "batchRunReports", {
+    requests: [
+      { dateRanges: range30, metrics: [{ name: "activeUsers" }, { name: "sessions" }] },
+      {
+        dateRanges: range30,
+        dimensions: [{ name: "eventName" }],
+        metrics: [{ name: "totalUsers" }, { name: "eventCount" }],
+        dimensionFilter: inList([...FUNNEL_EVENTS, ...EXTRA_EVENTS]),
+      },
+      { dateRanges: range30, dimensions: [{ name: "sessionDefaultChannelGroup" }], metrics: [{ name: "sessions" }] },
+      {
+        dateRanges: range30,
+        dimensions: [{ name: "sessionDefaultChannelGroup" }, { name: "eventName" }],
+        metrics: [{ name: "eventCount" }],
+        dimensionFilter: inList(["add_payment_info", "purchase", "whatsapp_click"]),
+      },
+    ],
+  });
+  if (!r.ok) return r;
+  const [totals, events, channels, channelEvents] = r.data.reports ?? [];
+  const t = nums(totals?.rows?.[0] ?? {});
+
+  const ev = Object.fromEntries([...FUNNEL_EVENTS, ...EXTRA_EVENTS].map((e) => [e, { users: 0, count: 0 }])) as Record<GaEvent, { users: number; count: number }>;
+  for (const row of events?.rows ?? []) {
+    const name = dim(row) as GaEvent;
+    if (ev[name]) ev[name] = { users: nums(row)[0] ?? 0, count: nums(row)[1] ?? 0 };
+  }
+
+  const ch = new Map<string, ChannelRow>();
+  const get = (c: string) => {
+    if (!ch.has(c)) ch.set(c, { channel: c, label: channelLabel(c), sessions: 0, orders: 0, paid: 0, whatsapp: 0 });
+    return ch.get(c)!;
+  };
+  for (const row of channels?.rows ?? []) get(dim(row)).sessions = nums(row)[0] ?? 0;
+  for (const row of channelEvents?.rows ?? []) {
+    const c = get(dim(row));
+    const n = nums(row)[0] ?? 0;
+    const e = dim(row, 1);
+    if (e === "add_payment_info") c.orders = n;
+    else if (e === "purchase") c.paid = n;
+    else if (e === "whatsapp_click") c.whatsapp = n;
+  }
+
+  return {
+    ok: true,
+    visitors: t[0] ?? 0,
+    sessions: t[1] ?? 0,
+    events: ev,
+    channels: [...ch.values()].sort((a, b) => b.sessions - a.sessions || b.orders - a.orders),
+  };
 }
 
 /** Traduce los errores frecuentes de Google y deja el original al final, para poder diagnosticar. */
@@ -119,7 +219,9 @@ function explain(msg: string, status?: string): string {
 }
 
 /** Olvida lo guardado de una propiedad (al cargar o cambiar el ID se vuelve a preguntar a Google). */
-export const forgetGa = (propertyId: string) => cache.delete(propertyId);
+export function forgetGa(propertyId: string) {
+  for (const k of [...cache.keys()]) if (k.endsWith(`:${propertyId}`)) cache.delete(k);
+}
 
 /** Solo números: el ID de propiedad de GA4 (Administrar › Detalles de la propiedad). */
 export const GA_PROPERTY_RE = /^[0-9]{6,15}$/;
