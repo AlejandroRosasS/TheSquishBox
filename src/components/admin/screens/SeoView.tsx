@@ -14,6 +14,7 @@ import { AIAlert, AICheck } from "../AdminIcons";
 import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { BADGE_POSITIONS, merchantIdOf } from "@/lib/customerReviews";
 import { HelpLink } from "../HelpLink";
+import { GaSecretSettings } from "../GaSecretSettings";
 
 function Counted({ label, value, onChange, max, placeholder, long, hint }: { label: string; value: string; onChange: (v: string) => void; max: number; placeholder?: string; long?: boolean; hint?: string }) {
   const id = useId();
@@ -187,8 +188,9 @@ export function SeoView() {
               </div>
               <input id="seo-ga" className="a-input" value={seo.analyticsId ?? ""} placeholder="Ej.: G-AB12CD34EF" autoCapitalize="characters" spellCheck={false} aria-describedby="seo-ga-h" aria-invalid={gaBad || undefined} onChange={(e) => set({ analyticsId: e.target.value.trim().toUpperCase() })} />
               {gaBad && <span className="a-err">El ID empieza con «G-» seguido de letras y números (ej.: G-AB12CD34EF).</span>}
-              <span className="a-cap" id="seo-ga-h">Lo encuentras en analytics.google.com › Administrar › Flujos de datos › tu web. Mide visitas, de dónde llegan (Instagram, Google, WhatsApp), productos vistos, carritos, checkouts y pedidos en soles. Vacío = no se carga Analytics. Si pones Tag Manager abajo, Analytics se carga desde ahí y este ID solo queda guardado. El panel de admin nunca se mide.</span>
+              <span className="a-cap" id="seo-ga-h">Lo encuentras en analytics.google.com › Administrar › Flujos de datos › tu web. Mide visitas, de dónde llegan (Instagram, Google, WhatsApp), productos vistos, carritos, checkouts y ventas confirmadas en soles. Vacío = no se carga Analytics. Si pones Tag Manager abajo, Analytics se carga desde ahí y este ID solo queda guardado. El panel de admin nunca se mide.</span>
             </div>
+            <GaSecretSettings hasMeasurementId={!!analyticsIdOf(seo.analyticsId)} />
             <div className="a-field">
               <div className="a-label-row">
                 <label htmlFor="seo-gtm">ID de contenedor de Google Tag Manager (opcional)</label>
@@ -201,7 +203,7 @@ export function SeoView() {
                     <li>Las etiquetas que crees dentro de Tag Manager recién funcionan cuando le das «Enviar» y «Publicar» allá.</li>
                   </ol>
                   <p><b>Importante:</b> si llenas este campo, la tienda deja de cargar Google Analytics directo y lo maneja todo desde Tag Manager, para no contar cada visita dos veces. Tu ID de Analytics (<code>G-…</code>) se queda guardado arriba, así que agrega tu etiqueta de Google Analytics dentro de Tag Manager. Si algún día borras el ID de Tag Manager, Analytics vuelve a cargarse directo solo.</p>
-                  <p>La tienda también manda a Tag Manager las compras y carritos (eventos <code>view_item</code>, <code>add_to_cart</code>, <code>begin_checkout</code>, <code>purchase</code> y <code>generate_lead</code>), en el formato de comercio electrónico de Google. Al activarlo, la página de Privacidad agrega sola el aviso que pide la ley.</p>
+                  <p>La tienda también manda a Tag Manager las compras y carritos (eventos <code>view_item</code>, <code>add_to_cart</code>, <code>remove_from_cart</code>, <code>view_cart</code>, <code>begin_checkout</code>, <code>add_payment_info</code>, <code>generate_lead</code> y <code>whatsapp_click</code>). La venta (<code>purchase</code>) la manda el servidor directo a Analytics cuando el pago se confirma, en el formato de comercio electrónico de Google. Al activarlo, la página de Privacidad agrega sola el aviso que pide la ley.</p>
                 </HelpLink>
               </div>
               <input id="seo-gtm" className="a-input" value={seo.tagManagerId ?? ""} placeholder="Ej.: GTM-AB12CD3" autoCapitalize="characters" spellCheck={false} aria-describedby="seo-gtm-h" aria-invalid={gtmBad || undefined} onChange={(e) => set({ tagManagerId: e.target.value.trim().toUpperCase() })} />
