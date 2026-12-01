@@ -90,8 +90,9 @@ export async function gaTraffic(propertyId: string): Promise<GaTraffic> {
     });
     const j = (await res.json()) as { rows?: ReportRow[]; error?: { message?: string; status?: string } };
     if (!res.ok) {
-      const denied = j.error?.status === "PERMISSION_DENIED";
-      data = { ok: false, error: denied ? "La cuenta de servicio no tiene acceso a esta propiedad." : (j.error?.message ?? `Google respondió ${res.status}.`) };
+      const msg = j.error?.message ?? `Google respondió ${res.status}.`;
+      console.error(`[shopin/ga] propiedad ${propertyId}: ${res.status} ${j.error?.status ?? ""} ${msg}`);
+      data = { ok: false, error: explain(msg, j.error?.status) };
     } else {
       const zero: GaWindow = { sessions: 0, users: 0, views: 0 };
       const win: Record<string, GaWindow> = { d7: { ...zero }, d30: { ...zero } };
@@ -108,6 +109,17 @@ export async function gaTraffic(propertyId: string): Promise<GaTraffic> {
   cache.set(propertyId, { at: Date.now(), data });
   return data;
 }
+
+/** Traduce los errores frecuentes de Google y deja el original al final, para poder diagnosticar. */
+function explain(msg: string, status?: string): string {
+  if (/has not been used|is disabled|SERVICE_DISABLED/i.test(msg)) return `Falta habilitar «Google Analytics Data API» en el proyecto de Google Cloud de la cuenta de servicio. (Google: ${msg})`;
+  if (status === "PERMISSION_DENIED") return `La cuenta de servicio no tiene acceso a esta propiedad, o el ID no es el de la propiedad. (Google: ${msg})`;
+  if (status === "NOT_FOUND" || status === "INVALID_ARGUMENT") return `Revisa el ID de propiedad. (Google: ${msg})`;
+  return msg;
+}
+
+/** Olvida lo guardado de una propiedad (al cargar o cambiar el ID se vuelve a preguntar a Google). */
+export const forgetGa = (propertyId: string) => cache.delete(propertyId);
 
 /** Solo números: el ID de propiedad de GA4 (Administrar › Detalles de la propiedad). */
 export const GA_PROPERTY_RE = /^[0-9]{6,15}$/;
