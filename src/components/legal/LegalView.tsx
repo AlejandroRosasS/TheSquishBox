@@ -4,7 +4,7 @@ import { businessOf, COMPLAINTS_ROUTE, CONTACT_ROUTE, fillLegal, LEGAL_ROUTES } 
 import type { LegalPageKey } from "@/lib/types";
 import { Rich } from "@/components/Rich";
 import { plainText } from "@/lib/format";
-import { analyticsIdOf } from "@/lib/analytics";
+import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { merchantIdOf } from "@/lib/customerReviews";
 
 const slugify = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -25,9 +25,9 @@ export function LegalView({ bundle, page }: { bundle: TenantBundle; page: LegalP
   const doc = sf.legalPages[page];
   const b = businessOf(tenant, sf);
   const fill = (t: string) => fillLegal(t, tenant, b, sf);
-  // Con Google Analytics o Google Customer Reviews activos, Privacidad lo informa (Ley 29733): las secciones se agregan solas.
+  // Con Google Analytics (directo o por Tag Manager) o Google Customer Reviews activos, Privacidad lo informa (Ley 29733): las secciones se agregan solas.
   const extra = page === "privacy"
-    ? [analyticsIdOf(bundle.seo.analyticsId) && ANALYTICS_SECTION, merchantIdOf(bundle.seo.merchantId) && CUSTOMER_REVIEWS_SECTION].filter((x): x is typeof ANALYTICS_SECTION => !!x)
+    ? [(analyticsIdOf(bundle.seo.analyticsId) || tagManagerIdOf(bundle.seo.tagManagerId)) && ANALYTICS_SECTION, merchantIdOf(bundle.seo.merchantId) && CUSTOMER_REVIEWS_SECTION].filter((x): x is typeof ANALYTICS_SECTION => !!x)
     : [];
   const sections = extra.length ? [...doc.sections.slice(0, -1), ...extra, ...doc.sections.slice(-1)] : doc.sections;
   const others = (Object.keys(LEGAL_ROUTES) as LegalPageKey[]).filter((k) => k !== page);

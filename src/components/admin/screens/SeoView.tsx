@@ -11,7 +11,7 @@ import { useAdmin } from "../AdminContext";
 import { AdminPage, DemoNote, Switch } from "../AdminPage";
 import { ImagePicker, type FieldCtx } from "../TextFields";
 import { AIAlert } from "../AdminIcons";
-import { analyticsIdOf } from "@/lib/analytics";
+import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { BADGE_POSITIONS, merchantIdOf } from "@/lib/customerReviews";
 import { HelpLink } from "../HelpLink";
 
@@ -54,6 +54,7 @@ export function SeoView() {
   const set = (patch: Partial<Seo>) => doc.edit((p) => ({ ...p, ...patch }));
   const host = tenant.domain;
   const gaBad = !!seo.analyticsId && !analyticsIdOf(seo.analyticsId);
+  const gtmBad = !!seo.tagManagerId && !tagManagerIdOf(seo.tagManagerId);
   const mcBad = !!seo.merchantId && !merchantIdOf(seo.merchantId);
   const favicon = tenant.logo.image ? asset(tenant.slug, tenant.logo.image) : undefined;
   const ctx: FieldCtx = useMemo(() => {
@@ -187,6 +188,28 @@ export function SeoView() {
               <input id="seo-ga" className="a-input" value={seo.analyticsId ?? ""} placeholder="Ej.: G-AB12CD34EF" autoCapitalize="characters" spellCheck={false} aria-describedby="seo-ga-h" aria-invalid={gaBad || undefined} onChange={(e) => set({ analyticsId: e.target.value.trim().toUpperCase() })} />
               {gaBad && <span className="a-err">El ID empieza con «G-» seguido de letras y números (ej.: G-AB12CD34EF).</span>}
               <span className="a-cap" id="seo-ga-h">Lo encuentras en analytics.google.com › Administrar › Flujos de datos › tu web. Mide visitas, de dónde llegan (Instagram, Google, WhatsApp), productos vistos, carritos, checkouts y pedidos en soles. Vacío = no se carga Analytics. El panel de admin nunca se mide.</span>
+            </div>
+            <div className="a-field">
+              <div className="a-label-row">
+                <label htmlFor="seo-gtm">ID de contenedor de Google Tag Manager (opcional)</label>
+                <HelpLink title="Google Tag Manager" href="https://tagmanager.google.com/" hrefLabel="Abrir Tag Manager">
+                  <p>Tag Manager es una «caja» de Google donde puedes poner otras etiquetas (Google Analytics, píxel de Meta, TikTok, Google Ads) y prenderlas o apagarlas tú mismo, sin tocar la tienda. Si solo quieres contar visitas, no lo necesitas: basta con el campo de Google Analytics de arriba.</p>
+                  <ol>
+                    <li>Entra a Tag Manager y crea una cuenta y un contenedor de tipo «Web» con la dirección de tu tienda.</li>
+                    <li>Arriba, junto al nombre del espacio de trabajo, vas a ver el ID del contenedor: empieza con <code>GTM-</code>.</li>
+                    <li>Pégalo aquí y publica. La tienda pone el código de Tag Manager sola: no tienes que copiar los dos bloques de código que te muestra Google.</li>
+                    <li>Las etiquetas que crees dentro de Tag Manager recién funcionan cuando le das «Enviar» y «Publicar» allá.</li>
+                  </ol>
+                  <p><b>Importante:</b> si dentro de Tag Manager también pones tu etiqueta de Google Analytics (<code>G-…</code>), deja vacío el campo de Google Analytics de arriba. Si llenas los dos, cada visita se cuenta dos veces.</p>
+                  <p>La tienda también manda a Tag Manager las compras y carritos (eventos <code>view_item</code>, <code>add_to_cart</code>, <code>begin_checkout</code>, <code>purchase</code> y <code>generate_lead</code>), en el formato de comercio electrónico de Google. Al activarlo, la página de Privacidad agrega sola el aviso que pide la ley.</p>
+                </HelpLink>
+              </div>
+              <input id="seo-gtm" className="a-input" value={seo.tagManagerId ?? ""} placeholder="Ej.: GTM-AB12CD3" autoCapitalize="characters" spellCheck={false} aria-describedby="seo-gtm-h" aria-invalid={gtmBad || undefined} onChange={(e) => set({ tagManagerId: e.target.value.trim().toUpperCase() })} />
+              {gtmBad && <span className="a-err">El ID empieza con «GTM-» seguido de letras y números (ej.: GTM-AB12CD3).</span>}
+              {!gtmBad && tagManagerIdOf(seo.tagManagerId) && analyticsIdOf(seo.analyticsId) && (
+                <div className="a-banner warn"><AIAlert size="sm" /><span>Tienes Google Analytics y Tag Manager a la vez. Si Analytics también está dentro de Tag Manager, borra el ID de Analytics de arriba para no contar las visitas dos veces.</span></div>
+              )}
+              <span className="a-cap" id="seo-gtm-h">Lo ves en tagmanager.google.com, arriba junto al nombre del contenedor. Es distinto del ID de Google Analytics («G-…»). Vacío = no se carga Tag Manager. El panel de admin nunca lo carga.</span>
             </div>
             <div className="a-field">
               <div className="a-label-row">
