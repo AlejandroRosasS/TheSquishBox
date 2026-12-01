@@ -4,13 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { dataKey, usePersisted } from "@/lib/admin/storage";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { useDb } from "@/components/admin/DbContext";
-import { MODULE_KEY, normalizeConfig, type ArrangementConfig } from "./config";
+import { refreshStore } from "@/app/admin/actions";
+import { moduleByKey } from "@/lib/customPages";
+import { MODULE_KEY, normalizeConfig, type ArrangementConfig, type ArrangementPublic } from "./config";
 
-type State = { config: ArrangementConfig; hydrated: boolean; save: (next: ArrangementConfig) => Promise<boolean> };
+type State = { config: ArrangementConfig; hydrated: boolean; save: (next: ArrangementConfig, pub: ArrangementPublic) => Promise<boolean> };
 
 /**
  * Configuración privada del configurador. Con Supabase: site_docs kind 'settings' (published, solo el equipo),
  * bajo `customPages["configurador-arreglos"]`; al guardar se relee el documento y solo se cambia esa clave.
+ * Al guardar también se publica la versión SIN costos para la tienda (documento 'tenant', customPages[...].data).
  * En modo demo, en el navegador.
  */
 export function useArrangementConfig(): State {
@@ -45,7 +48,7 @@ export function useArrangementConfig(): State {
   }, [client, tenantId, toast]);
 
   const save = useCallback(
-    async (next: ArrangementConfig) => {
+    async (next: ArrangementConfig, pub: ArrangementPublic) => {
       if (!db) {
         setLocal(next);
         return true;
@@ -66,7 +69,27 @@ export function useArrangementConfig(): State {
         toast(`No se guardó: ${error.message}`);
         return false;
       }
+      // Lo que ve el cliente: bandas, insumos con precio de venta y paletas. Sin costos.
+      const t = await client.from("site_docs").select("body").eq("tenant_id", tenantId).eq("kind", "tenant").eq("stage", "published").maybeSingle();
+      const tBody = t.data?.body as Record<string, unknown> | null;
+      if (t.error || !tBody) {
+        toast(`Se guardó, pero no se pudo publicar en la tienda${t.error ? `: ${t.error.message}` : ""}`);
+        setRemote(next);
+        return false;
+      }
+      const mod = moduleByKey(MODULE_KEY);
+      const cps = (tBody.customPages && typeof tBody.customPages === "object" ? tBody.customPages : {}) as Record<string, Record<string, unknown>>;
+      const entry = cps[MODULE_KEY] ?? { enabled: false, label: mod?.defaultLabel ?? "", path: mod?.defaultPath ?? "" };
+      const { data: done, error: e2 } = await client
+        .from("site_docs")
+        .update({ body: { ...tBody, customPages: { ...cps, [MODULE_KEY]: { ...entry, data: pub } } }, updated_at: new Date().toISOString() })
+        .eq("tenant_id", tenantId).eq("kind", "tenant").eq("stage", "published").select("tenant_id");
       setRemote(next);
+      if (e2 || !done?.length) {
+        toast(`Se guardó, pero no se pudo publicar en la tienda${e2 ? `: ${e2.message}` : " (solo los gestores de la marca pueden)"}`);
+        return false;
+      }
+      await refreshStore();
       return true;
     },
     [db, client, tenantId, ready?.user.id, setLocal, toast],

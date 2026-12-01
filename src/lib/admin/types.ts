@@ -61,6 +61,16 @@ export type PartyRequest = {
   /** Mensaje del formulario de Contacto (no es una cotización): motivo + mensaje (en `idea`). */
   contact?: boolean;
   reason?: string;
+  /** Arreglo armado en el configurador a medida (código A-0000). */
+  arrangement?: {
+    band: string;
+    range: string;
+    palette: string;
+    lines: { name: string; kind: string; colorName: string; color: string; qty: number; unit: string; amount: number }[];
+    estimate: number;
+    photos: number;
+    photosPurged: boolean;
+  };
 };
 
 export type IgPost = {

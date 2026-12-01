@@ -49,7 +49,7 @@ async function sendTelegram(chatId: string, m: AlertMessage, migrated = false): 
   const text = [m.title, "", ...m.lines].join("\n");
   const button = m.url.startsWith("https://") ? { reply_markup: { inline_keyboard: [[{ text: "Ver en el panel", url: m.url }]] } } : {};
   const { status, json } = await telegram("sendMessage", { chat_id: chatId, text: m.url.startsWith("https://") ? text : `${text}\n\n${m.url}`, ...button });
-  if (json.ok) return { ok: true };
+  if (json.ok) return m.photos?.length ? await sendTelegramPhotos(chatId, m.photos) : { ok: true };
   const params = (json.parameters ?? {}) as Record<string, unknown>;
   // Un grupo que pasa a supergrupo (al hacer admin a alguien, activar el historial, etc.) cambia de id:
   // Telegram avisa el id nuevo y se reenvía ahí. Quien llama guarda el id nuevo (ver migrateTelegramChat).
@@ -62,6 +62,17 @@ async function sendTelegram(chatId: string, m: AlertMessage, migrated = false): 
   const retry = Number(params.retry_after ?? 0);
   // 400 (chat no existe) y 403 (sacaron al bot del grupo) no se arreglan reintentando.
   return { ok: false, error, permanent: status === 400 || status === 403, retryAfterSec: retry || undefined };
+}
+
+/** Fotos de referencia después del texto: una con sendPhoto, varias juntas en un álbum. */
+async function sendTelegramPhotos(chatId: string, photos: string[]): Promise<SendResult> {
+  const { status, json } =
+    photos.length === 1
+      ? await telegram("sendPhoto", { chat_id: chatId, photo: photos[0] })
+      : await telegram("sendMediaGroup", { chat_id: chatId, media: photos.slice(0, 10).map((u) => ({ type: "photo", media: u })) });
+  if (json.ok) return { ok: true };
+  // Si las fotos no salieron, el aviso se reintenta (y las fotos no se borran hasta que salgan o pasen 3 días).
+  return { ok: false, error: `Telegram (fotos): ${String(json.description ?? `error ${status}`)}` };
 }
 
 // ─────────── Correo (Resend) ───────────
@@ -87,6 +98,7 @@ ${m.lines.map((l) => `<p style="margin:0 0 4px">${esc(l)}</p>`).join("\n")}
       subject: m.title,
       text: [m.title, "", ...m.lines, "", `Ver en el panel: ${m.url}`].join("\n"),
       html,
+      ...(m.photos?.length ? { attachments: m.photos.map((path, i) => ({ path, filename: `referencia-${i + 1}.${/\.png(\?|$)/.test(path) ? "png" : /\.webp(\?|$)/.test(path) ? "webp" : "jpg"}` })) } : {}),
     }),
     signal: timeout(),
   });

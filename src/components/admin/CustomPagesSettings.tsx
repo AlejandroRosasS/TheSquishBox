@@ -94,7 +94,7 @@ function ModuleRow({ mod }: { mod: CustomPageModule }) {
     if (pErr) return setError(pErr);
     setBusy(true);
     const next: CustomPageSetting = { enabled: form.enabled, label, path };
-    const body: TenantDoc = { ...doc, customPages: { ...(doc.customPages ?? {}), [mod.key]: next } };
+    const body: TenantDoc = { ...doc, customPages: { ...(doc.customPages ?? {}), [mod.key]: { ...(doc.customPages?.[mod.key] ?? {}), ...next } } };
     const { data: saved, error: e2 } = await db.client.from("site_docs").update({ body, updated_at: new Date().toISOString() }).eq("tenant_id", db.state.tenantId).eq("kind", "tenant").eq("stage", "published").select("tenant_id");
     setBusy(false);
     if (e2) return setError(e2.message);
