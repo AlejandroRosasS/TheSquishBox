@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { serverClient } from "@/lib/db/server";
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { dbConfigured } from "@/lib/db/env";
@@ -22,6 +23,8 @@ export type ShopinAccess =
  */
 export async function shopinAccess(): Promise<ShopinAccess> {
   if (!shopinMode()) notFound();
+  // Siempre por pedido: la sesión de Supabase usa la hora actual y Next no debe intentar prerenderizarla.
+  await connection();
   if (!dbConfigured()) return { state: "no-db", missing: "NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" };
   if (!serviceConfigured()) return { state: "no-db", missing: "SUPABASE_SECRET_KEY" };
 
