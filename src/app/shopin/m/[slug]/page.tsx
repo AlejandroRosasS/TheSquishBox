@@ -127,6 +127,14 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
       </div>
 
       <section className="a-card">
+        <h2 className="a-label">Oportunidades</h2>
+        <Opportunities list={opps} />
+        <p className="a-cap">
+          Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/shopin/oportunidades">Ver todas las marcas</Link>
+        </p>
+      </section>
+
+      <section className="a-card">
         <h2 className="a-label">Tráfico (Google Analytics)</h2>
         {!gaConfigured() ? (
           <p className="a-sub">Falta la cuenta de servicio de Google (variable GA_SERVICE_ACCOUNT en el proyecto de Shopin).</p>
@@ -152,14 +160,6 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
             </p>
           </>
         )}
-      </section>
-
-      <section className="a-card">
-        <h2 className="a-label">Oportunidades</h2>
-        <Opportunities list={opps} />
-        <p className="a-cap">
-          Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/shopin/oportunidades">Ver todas las marcas</Link>
-        </p>
       </section>
 
       {ins?.ok && (
