@@ -84,13 +84,15 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
   const where = pickup ? `Recojo${date ? ` · ${date}` : ""}` : [`Delivery a ${str(d.district)}`, date].filter(Boolean).join(" · ");
   const items = (o.items ?? []).map((it) => `• ${it.qty ?? 1} × ${str(it.name)}${it.variant ? ` (${str(it.variant)})` : ""}`);
   const pay = o.payment_status === "paid" ? `Pagado con ${PAY[o.payment_method ?? ""] ?? o.payment_method}` : `Pago por confirmar · ${PAY[o.payment_method ?? ""] ?? o.payment_method ?? ""}`;
-  const total = formatPrice(Number(o.total));
-  const lines = [who, where, ...items, o.gift_message ? `Mensaje de regalo: ${o.gift_message}` : "", pay].filter(Boolean);
+  // Delivery con previa coordinación: el total va sin delivery y el costo se acuerda por WhatsApp.
+  const coordinate = !pickup && o.delivery_fee == null;
+  const total = formatPrice(Number(o.total)) + (coordinate ? " + delivery" : "");
+  const lines = [who, where, coordinate ? `Delivery A COORDINAR${str(d.courier) ? ` (${str(d.courier)})` : ""}: acuerda el costo por WhatsApp` : "", ...items, o.gift_message ? `Mensaje de regalo: ${o.gift_message}` : "", pay].filter(Boolean);
   const units = (o.items ?? []).reduce((n, it) => n + Number(it.qty ?? 1), 0);
   return {
     title: `Nuevo pedido #${code} · ${total}`,
     lines,
-    oneLine: [`#${code}`, total, str(c.name), where, `${units} ${units === 1 ? "producto" : "productos"}`].filter(Boolean).join(" · "),
+    oneLine: [`#${code}`, total, str(c.name), where, coordinate ? `delivery a coordinar${str(d.courier) ? ` (${str(d.courier)})` : ""}` : "", `${units} ${units === 1 ? "producto" : "productos"}`].filter(Boolean).join(" · "),
     url: `${origin}/admin/pedidos/${code}`,
   };
 }

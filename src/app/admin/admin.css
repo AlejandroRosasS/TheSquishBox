@@ -347,6 +347,10 @@ html:has(.adm), body:has(.adm) { background: #F5F5F2; }
 .m-lbl { display: none; }
 /* Ajustes › Medios de pago: comisión %, fijo, ejemplo y si descuenta IGV. */
 .rate.fee { grid-template-columns: minmax(0, 1.3fr) 110px 130px 160px 64px; }
+/* Ajustes › Tarifas de delivery: tipo (precio fijo / a coordinar), cobro, costo, margen y activo. */
+.rate.zone { grid-template-columns: minmax(0, 1.2fr) 150px 130px 130px 90px 52px; }
+.rate.zone .a-select { min-height: 44px; padding-block: 6px; font-size: 14px; }
+.rate.off .tp { opacity: .5; }
 .fee-igv { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; align-items: center; padding: 16px 20px; border-bottom: 1px solid #E2E3DD; }
 @container page (max-width: 760px) {
   .rate { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px; padding: 12px 16px; gap: 8px; }
@@ -355,6 +359,8 @@ html:has(.adm), body:has(.adm) { background: #F5F5F2; }
   .rate .swc { grid-column: 3; grid-row: 1; }
   .rate .mg { grid-column: 1 / -1; }
   .rate.fee { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px; }
+  .rate.zone { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px; }
+  .rate.zone .tp { grid-column: 1 / -1; }
   .fee-igv { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
   .m-lbl { display: block; font-size: 11px; color: #5C5F58; font-weight: 700; margin-bottom: 2px; }
 }

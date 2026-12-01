@@ -11,7 +11,7 @@ import {
 import { useAdmin } from "./AdminContext";
 import { useDb } from "./DbContext";
 
-export type OrderPatch = Partial<DemoOrder> & { link?: string; refund?: string; paymentStatus?: string };
+export type OrderPatch = Partial<DemoOrder> & { link?: string; refund?: string; paymentStatus?: string; /** Costo de delivery acordado con el cliente (pedidos «a coordinar»). */ agreeDelivery?: number };
 export type AdminOrder = DemoOrder & { link: string; refund: string; dbId?: string; paymentStatus?: string; createdIso?: string };
 
 type Ctx = {
@@ -155,6 +155,12 @@ function OrdersProviderInner({ children }: { children: ReactNode }) {
         };
       }
       if (patch.paymentStatus) cols.payment_status = patch.paymentStatus;
+      if (patch.agreeDelivery !== undefined && Number.isFinite(patch.agreeDelivery) && patch.agreeDelivery >= 0) {
+        const fee = Math.round(patch.agreeDelivery * 100) / 100;
+        cols.delivery_fee = fee;
+        cols.total = Math.round((Number(row.subtotal) + fee) * 100) / 100;
+        cols.delivery = { ...(cols.delivery ?? row.delivery), agreed: true };
+      }
       if (Object.keys(cols).length) patchRow(row.id, cols, !("deliveryReal" in patch));
       // Las pantallas agregan la entrada nueva al inicio de la lista.
       if (patch.log && patch.log.length > current.log.length) void addEvent(row.id, patch.status ? "status" : "log", patch.log[0].t);
@@ -203,7 +209,11 @@ export function useOrders(): { orders: AdminOrder[]; update: (id: string, patch:
   const [patches, setPatches, hydrated] = usePersisted<Record<string, OrderPatch>>(dataKey(bundle.tenant.slug, "orders"), {});
   const demoOrders = useMemo(() => demo.orders.map((o) => ({ link: "none", refund: "none", ...o, ...(patches[o.id] ?? {}) })), [demo, patches]);
   const update = useCallback(
-    (id: string, patch: OrderPatch) => setPatches((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), ...patch } })),
+    (id: string, { agreeDelivery, ...patch }: OrderPatch) =>
+      setPatches((prev) => ({
+        ...prev,
+        [id]: { ...(prev[id] ?? {}), ...patch, ...(agreeDelivery !== undefined ? { deliveryFee: agreeDelivery, deliveryToAgree: false, deliveryAgreed: true } : {}) },
+      })),
     [setPatches],
   );
   if (ctx) return { orders: ctx.orders, update: ctx.updateOrder, hydrated: ctx.loaded };

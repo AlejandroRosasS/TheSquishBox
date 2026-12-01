@@ -23,6 +23,12 @@ export type DemoOrder = {
   date: string;
   doc: string;
   deliveryFee: number;
+  /** Delivery «a coordinar» (sin tarifa fija): true mientras el costo no se haya acordado con el cliente. */
+  deliveryToAgree?: boolean;
+  /** El costo del delivery se acordó con el cliente después de la compra. */
+  deliveryAgreed?: boolean;
+  /** Courier de la zona (ej. «Olva»), si la marca lo anotó en Tarifas de delivery. */
+  courier?: string;
   deliveryReal: number | null;
   gift: string;
   notes: Note[];

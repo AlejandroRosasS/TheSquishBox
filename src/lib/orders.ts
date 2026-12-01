@@ -9,7 +9,7 @@ export type Order = {
   createdAt: string;
   customer: { name: string; phone: string; email: string };
   shipping:
-    | { type: "delivery"; address: string; district: string; reference: string; date: string; recipient: string; gift: string }
+    | { type: "delivery"; address: string; district: string; reference: string; date: string; recipient: string; gift: string; courier?: string }
     | { type: "pickup"; date: string };
   doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string };
   payment: { method: string };

@@ -15,6 +15,7 @@ export const orderTotal = (o: DemoOrder) => o.lines.reduce((s, l) => s + l.price
 /** Estado del delivery calculado a partir del costo real registrado. */
 export function deliveryState(o: DemoOrder & { link?: string; refund?: string }): [string, string] {
   if (o.district.toLowerCase().includes("recojo")) return DELIVERY_STATUS.taller;
+  if (o.deliveryToAgree) return ["Delivery a coordinar", "pend"];
   if (o.deliveryReal === null || o.deliveryReal === undefined) return DELIVERY_STATUS.pendconf;
   const diff = o.deliveryReal - o.deliveryFee;
   if (diff === 0) return DELIVERY_STATUS.ok;
@@ -113,7 +114,7 @@ export function OrdersView() {
                 <span className="c-d" style={{ fontWeight: 700 }}>#{o.id}</span>
                 <span className="stack"><b>{o.client}</b><span className="a-cap">{items(o)}</span><span className="c-m a-cap" style={{ marginTop: 2 }}>#{o.id} · {o.district} · {o.date}</span></span>
                 <span className="c-d stack"><span>{o.district}</span><span className="a-cap">{o.date}</span></span>
-                <span className="money" style={{ fontWeight: 700, textAlign: "right" }}>{money(orderTotal(o))}<span className="c-m" style={{ marginTop: 6 }}><span className={`st ${sc}`}>{sl}</span></span></span>
+                <span className="money" style={{ fontWeight: 700, textAlign: "right" }}>{money(orderTotal(o))}{o.deliveryToAgree && <span className="a-cap" style={{ display: "block", fontWeight: 500 }}>+ delivery a coordinar</span>}<span className="c-m" style={{ marginTop: 6 }}><span className={`st ${sc}`}>{sl}</span></span></span>
                 <span className="c-d"><span className={`st ${dc}`}>{dl}</span></span>
                 <span className="c-d"><span className={`st ${sc}`}>{sl}</span></span>
               </Link>

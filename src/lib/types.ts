@@ -243,6 +243,8 @@ export type Storefront = {
     pickupNote: string;
     giftHint: string;
     deliveryRates: Record<string, number | null>;
+    /** Courier por distrito o zona (ej. «Olva»), sobre todo en los de delivery «a coordinar». */
+    deliveryCouriers?: Record<string, string>;
     deliveryRatesAreExample: boolean;
     defaultDistrict: string;
   };

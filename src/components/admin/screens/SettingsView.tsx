@@ -11,13 +11,13 @@ import { IgConnectionRow } from "../IgConnectionRow";
 import { YapeSettings } from "../YapeSettings";
 import { CustomPagesSettings } from "../CustomPagesSettings";
 import { PaymentFeesPanel } from "./PaymentFeesPanel";
+import { DeliveryRatesPanel } from "./DeliveryRatesPanel";
 import { useInventory } from "../AdminInventory";
 import { useToday } from "@/lib/useToday";
 import { useTextsDraft } from "./useTextsDraft";
 import { businessOf, isPlaceholder } from "@/lib/legal";
 
-type Rate = { name: string; fee: string; cost: string; on: boolean };
-type Settings = { rates: Rate[]; pickup: { on: boolean; point: string; hours: string } };
+type Settings = { pickup: { on: boolean; point: string; hours: string } };
 
 const TABS = [
   { id: "empresa", label: "Datos de empresa" },
@@ -30,20 +30,13 @@ type TabId = (typeof TABS)[number]["id"];
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
 export function SettingsView() {
-  const { bundle, demo } = useAdmin();
-  const { tenant, storefront } = bundle;
+  const { bundle } = useAdmin();
+  const { tenant } = bundle;
   // Lo publicado (o el borrador) de Textos, para mostrar los datos de la empresa al día.
   const { bundle: live } = useTextsDraft();
   const biz = businessOf(tenant, live.storefront);
-  const initial: Settings = useMemo(
-    () => ({
-      rates: Object.entries(storefront.checkout.deliveryRates).map(([name, fee]) => ({ name, fee: fee === null ? "" : String(fee), cost: demo.deliveryCosts[name] !== undefined ? String(demo.deliveryCosts[name]) : "", on: fee !== null })),
-      pickup: { on: true, point: "", hours: "" },
-    }),
-    [storefront, demo],
-  );
+  const initial: Settings = useMemo(() => ({ pickup: { on: true, point: "", hours: "" } }), []);
   const [s, setS] = usePersisted<Settings>(dataKey(tenant.slug, "settings"), initial);
-  const [newD, setNewD] = useState<string | null>(null);
   // Tab activo: se refleja en el hash (#delivery) para poder enlazarlo y volver con «Atrás».
   const [tab, setTab] = useState<TabId>("empresa");
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({ empresa: null, conexiones: null, delivery: null, pagos: null, modulos: null });
@@ -65,7 +58,6 @@ export function SettingsView() {
     e.preventDefault();
     pick(TABS[(next + TABS.length) % TABS.length].id, true);
   };
-  const setRate = (i: number, patch: Partial<Rate>) => setS((x) => ({ ...x, rates: x.rates.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
 
   const inv = useInventory();
   // El estado del inventario se conoce recién en el navegador: el interruptor se activa después de hidratar.
@@ -117,31 +109,7 @@ export function SettingsView() {
       </div>
       <div role="tabpanel" id="aj-panel-delivery" aria-labelledby="aj-tab-delivery" hidden={tab !== "delivery"}>
         <section className="a-card flush" aria-labelledby="aj-rates">
-          <div className="a-card-h" style={{ flexWrap: "wrap" }}>
-            <div className="stack g1"><h2 className="a-h2" id="aj-rates">Tarifas de delivery</h2><p className="a-cap">Lo que cobras (estimado) y lo que te cuesta en promedio. Los distritos inactivos muestran «A coordinar».{storefront.checkout.deliveryRatesAreExample ? " Tarifas de ejemplo: confírmalas." : ""}</p></div>
-            <button className="a-btn sm" type="button" onClick={() => setNewD("")}>+ Agregar distrito</button>
-          </div>
-          {newD !== null && (
-            <form className="row g2" style={{ padding: "12px 20px", borderBottom: "1px solid var(--a-border)" }} onSubmit={(e) => { e.preventDefault(); if (newD.trim()) { setS((x) => ({ ...x, rates: [...x.rates, { name: newD.trim(), fee: "", cost: "", on: true }] })); setNewD(null); } }}>
-              <input className="a-input" autoFocus aria-label="Nombre del distrito" placeholder="Distrito" value={newD} onChange={(e) => setNewD(e.target.value)} />
-              <button className="a-btn primary sm" type="submit">Agregar</button><button className="a-btn ghost sm" type="button" onClick={() => setNewD(null)}>Cancelar</button>
-            </form>
-          )}
-          <div className="rate head"><span>Distrito</span><span>Cobro al cliente</span><span>Costo promedio</span><span>Margen</span><span>Activo</span></div>
-          {s.rates.map((r, i) => {
-            const fee = parseFloat(r.fee), cost = parseFloat(r.cost);
-            const has = Number.isFinite(fee) && Number.isFinite(cost);
-            const m = has ? fee - cost : 0;
-            return (
-              <div key={r.name} className={`rate ${r.on ? "" : "off"}`}>
-                <b className="nm">{r.name}</b>
-                <div><span className="m-lbl">Cobro</span><div className="a-prefix"><span>S/</span><input inputMode="decimal" value={r.fee} onChange={(e) => setRate(i, { fee: e.target.value })} aria-label={`Cobro ${r.name}`} /></div></div>
-                <div><span className="m-lbl">Costo</span><div className="a-prefix"><span>S/</span><input inputMode="decimal" value={r.cost} onChange={(e) => setRate(i, { cost: e.target.value })} aria-label={`Costo ${r.name}`} /></div></div>
-                <span className="mg a-cap" style={{ fontWeight: 700, color: m >= 0 ? "#1F6B35" : "#B42318" }}>{!r.on ? "A coordinar" : has ? `${m >= 0 ? "+" : "−"} S/ ${Math.abs(m)}` : "—"}</span>
-                <span className="swc"><Switch on={r.on} onChange={(v) => setRate(i, { on: v })} label={`Activo ${r.name}`} /></span>
-              </div>
-            );
-          })}
+          <DeliveryRatesPanel />
           <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12, background: "#FAFAF8" }}>
             <div className="row between"><div><b>Recojo en punto de entrega acordado</b><p className="a-cap">Gratis para el cliente · se coordina por WhatsApp</p></div><Switch on={s.pickup.on} onChange={(v) => setS((x) => ({ ...x, pickup: { ...x.pickup, on: v } }))} label="Recojo activo" /></div>
             <div className="a-grid2">
@@ -169,7 +137,7 @@ export function SettingsView() {
         </section>
         <CustomPagesSettings />
       </div>
-      <DemoNote>Demo: los ajustes se guardan en este navegador. En la Fase 3 las tarifas pasan a la tienda en vivo.</DemoNote>
+      <DemoNote>El recojo (punto y horario) todavía se guarda solo en este navegador.</DemoNote>
     </AdminPage>
   );
 }
