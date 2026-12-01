@@ -32,6 +32,22 @@
 .st.suspendida { background: var(--a-red-bg); color: var(--a-red); }
 .st.baja { background: var(--a-gray-bg); color: var(--a-gray); }
 .shp a.a-tr:focus-visible, .shp a:focus-visible, .shp button:focus-visible { outline: 3px solid var(--a-focus); outline-offset: 2px; }
+/* Embudo, fuentes y costos */
+.shp-pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; align-items: start; }
+@media (max-width: 980px) { .shp-pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .shp .a-grid2 { grid-template-columns: minmax(0, 1fr); } }
+.shp .a-card .a-tr { padding-left: 0; padding-right: 0; }
+.shp .a-card.flush .a-tr { padding-left: 20px; padding-right: 20px; }
+.shp-funnel { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.shp-funnel li { display: flex; flex-direction: column; gap: 4px; }
+.shp-funnel-h { display: flex; justify-content: space-between; gap: 12px; }
+.shp-bar { height: 10px; border-radius: 999px; background: var(--a-sunken); overflow: hidden; }
+.shp-bar span { display: block; height: 100%; background: var(--a-ink); border-radius: 999px; }
+.shp .a-tr.shp-ch { grid-template-columns: minmax(0, 2.4fr) repeat(5, minmax(0, 1fr)); }
+.shp .a-tr.shp-cost { grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr)); }
+.shp-cost-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.shp-cost-form .a-field { flex: 1 1 160px; }
+.shp-cost-form .a-field:first-child { flex-basis: 220px; }
 @media (max-width: 760px) {
   .shp-top { padding: 8px 16px; gap: 8px; }
   .shp-nav { order: 3; flex-basis: 100%; }

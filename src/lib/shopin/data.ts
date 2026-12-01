@@ -30,6 +30,8 @@ export type Brand = {
   lastOrderAt: string | null;
   d7: Window;
   d30: Window;
+  /** Los 30 días anteriores (de 60 a 31 días atrás), para ver si crece. */
+  p30: Window;
   /** Avisos (Telegram, correo, WhatsApp) que fallaron en los últimos 7 días. */
   failedAlerts: number;
   ig: { username: string; status: string; lastSyncAt: string | null } | null;
@@ -50,13 +52,14 @@ const counts = (status: string, payment: string) => status !== "cancelled" && pa
 export async function listBrands(): Promise<Brand[]> {
   await connection(); // siempre datos del momento
   const db = serviceClient();
+  const since60 = isoAgo(60);
   const since30 = isoAgo(30);
   const since7 = isoAgo(7);
   const [tenants, accounts, orders, manual, alerts, ig, pay, last, docs, gaRows] = await Promise.all([
     db.from("tenants").select("id, slug, name, domains, created_at").order("created_at"),
     db.from("tenant_accounts").select("tenant_id, status, plan, monthly_fee, paid_until, launched_at"),
-    db.from("orders").select("tenant_id, status, payment_status, subtotal, created_at").gte("created_at", since30),
-    db.from("manual_sales").select("tenant_id, total, sold_at").gte("sold_at", since30),
+    db.from("orders").select("tenant_id, status, payment_status, subtotal, created_at").gte("created_at", since60),
+    db.from("manual_sales").select("tenant_id, total, sold_at").gte("sold_at", since60),
     db.from("alert_outbox").select("tenant_id").eq("status", "failed").gte("created_at", since7),
     db.from("ig_accounts").select("tenant_id, username, status, last_sync_at"),
     db.from("payment_accounts").select("tenant_id, enabled, live").eq("provider", "culqi"),
@@ -81,9 +84,15 @@ export async function listBrands(): Promise<Brand[]> {
     const a = acc.get(t.id);
     const d7: Window = { orders: 0, sales: 0 };
     const d30: Window = { orders: 0, sales: 0 };
+    const p30: Window = { orders: 0, sales: 0 };
     for (const o of orders.data ?? []) {
       if (o.tenant_id !== t.id) continue;
       const amount = counts(o.status, o.payment_status) ? Number(o.subtotal) : 0;
+      if (o.created_at < since30) {
+        p30.orders += 1;
+        p30.sales += amount;
+        continue;
+      }
       d30.orders += 1;
       d30.sales += amount;
       if (o.created_at >= since7) {
@@ -93,6 +102,10 @@ export async function listBrands(): Promise<Brand[]> {
     }
     for (const s of manual.data ?? []) {
       if (s.tenant_id !== t.id) continue;
+      if (s.sold_at < since30) {
+        p30.sales += Number(s.total);
+        continue;
+      }
       d30.sales += Number(s.total);
       if (s.sold_at >= since7) d7.sales += Number(s.total);
     }
@@ -112,6 +125,7 @@ export async function listBrands(): Promise<Brand[]> {
       lastOrderAt: lastOrder.get(t.id) ?? null,
       d7,
       d30,
+      p30,
       failedAlerts: (alerts.data ?? []).filter((r) => r.tenant_id === t.id).length,
       ig: igRow ? { username: igRow.username, status: igRow.status, lastSyncAt: igRow.last_sync_at } : null,
       culqi: !payRow?.enabled ? "off" : payRow.live ? "live" : "test",
@@ -127,6 +141,8 @@ export type Modules = { label: string; on: boolean; detail?: string }[];
 
 export type BrandDetail = {
   brand: Brand;
+  /** Todas las marcas (para repartir costos compartidos). */
+  all: Brand[];
   members: Member[];
   modules: Modules;
   alerts: FailedAlert[];
@@ -139,7 +155,8 @@ type DocBody = {
 };
 
 export async function brandDetail(slug: string): Promise<BrandDetail | null> {
-  const brand = (await listBrands()).find((b) => b.slug === slug);
+  const all = await listBrands();
+  const brand = all.find((b) => b.slug === slug);
   if (!brand) return null;
   const db = serviceClient();
   const [members, doc, inv, alerts, audit] = await Promise.all([
@@ -176,6 +193,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
 
   return {
     brand,
+    all,
     members: people,
     modules,
     alerts: (alerts.data ?? []).map((a) => ({ id: a.id, channel: a.channel, event: a.event, label: a.label, error: a.last_error, at: a.created_at })),
