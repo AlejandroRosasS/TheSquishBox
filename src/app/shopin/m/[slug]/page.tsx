@@ -1,0 +1,163 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { shopinAccess } from "@/lib/shopin/access";
+import { brandDetail, checkDomain, STATUS_LABEL } from "@/lib/shopin/data";
+import { ShopinShell, Loading } from "@/components/shopin/ShopinShell";
+import { ShopinLogin } from "@/components/shopin/ShopinLogin";
+import { STATUS_CLASS, ago, date, money, serverNow } from "@/components/shopin/format";
+import { roleLabel, isRole } from "@/lib/team/roles";
+import { AIBack } from "@/components/admin/AdminIcons";
+
+export default function FichaPage({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Ficha params={params} />
+    </Suspense>
+  );
+}
+
+const CHANNEL: Record<string, string> = { telegram: "Telegram", email: "Correo", whatsapp: "WhatsApp" };
+
+/** Ficha de una marca (solo lectura en S1): datos, cobro, equipo, módulos, avisos fallidos e historial. */
+async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
+  const access = await shopinAccess();
+  if (access.state !== "ok") return <ShopinLogin access={access} />;
+  const { slug } = await params;
+  const d = await brandDetail(slug);
+  if (!d) {
+    return (
+      <ShopinShell current="marcas" email={access.email}>
+        <h1 className="a-h1">No existe la marca «{slug}»</h1>
+        <Link className="a-btn" href="/shopin">Volver a Marcas</Link>
+      </ShopinShell>
+    );
+  }
+  const { brand: b } = d;
+  const dom = b.domain ? await checkDomain(b.domain) : null;
+  const now = serverNow();
+
+  return (
+    <ShopinShell current="marcas" email={access.email}>
+      <div className="shp-h">
+        <div className="stack g2">
+          <Link href="/shopin" className="a-cap" style={{ display: "inline-flex", alignItems: "center", gap: 4, minHeight: 44 }}>
+            <AIBack size="sm" /> Marcas
+          </Link>
+          <h1 className="a-h1">{b.name}</h1>
+          <p className="a-sub">
+            <span className={`st ${STATUS_CLASS[b.status]}`}>{STATUS_LABEL[b.status]}</span> · {b.slug}
+          </p>
+        </div>
+        {b.domain && (
+          <a className="a-btn" href={`https://${b.domain}/admin`} target="_blank" rel="noreferrer">
+            Abrir su admin
+          </a>
+        )}
+      </div>
+
+      <div className="a-grid2">
+        <section className="a-card">
+          <h2 className="a-label">Datos</h2>
+          <dl className="shp-kv">
+            <dt>Dominio</dt>
+            <dd>
+              {b.domain ?? "Sin dominio"}
+              {dom && <span className={dom.ok ? "muted" : "warn"}> · {dom.ok ? "responde" : `no responde${dom.status ? ` (${dom.status})` : ""}`}</span>}
+            </dd>
+            <dt>Alta en la base</dt>
+            <dd>{date(b.createdAt)}</dd>
+            <dt>Lanzada</dt>
+            <dd>{date(b.launchedAt)}</dd>
+            <dt>Instagram</dt>
+            <dd>{b.ig ? `@${b.ig.username} · ${b.ig.status === "ok" ? "conectado" : b.ig.status} · sync ${ago(b.ig.lastSyncAt, now)}` : "No conectado"}</dd>
+          </dl>
+        </section>
+        <section className="a-card">
+          <h2 className="a-label">Plan y cobro</h2>
+          <dl className="shp-kv">
+            <dt>Plan</dt>
+            <dd>{b.plan ?? "Sin plan (piloto)"}</dd>
+            <dt>Monto mensual</dt>
+            <dd>{b.monthlyFee == null ? "Sin definir" : money(b.monthlyFee)}</dd>
+            <dt>Pagado hasta</dt>
+            <dd>{date(b.paidUntil)}</dd>
+          </dl>
+          <p className="a-cap">Registrar pagos y suspender llega en la fase S3.</p>
+        </section>
+      </div>
+
+      <div className="kpis">
+        <div className="kpi"><span className="l">Pedidos 7 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d7.orders}</strong><span className="a-cap">{money(b.d7.sales)} en ventas</span></div>
+        <div className="kpi"><span className="l">Pedidos 30 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d30.orders}</strong><span className="a-cap">{money(b.d30.sales)} en ventas</span></div>
+        <div className="kpi"><span className="l">Último pedido</span><strong style={{ fontSize: 20 }}>{ago(b.lastOrderAt, now)}</strong><span className="a-cap">{date(b.lastOrderAt, true)}</span></div>
+      </div>
+
+      <div className="a-grid2">
+        <section className="a-card">
+          <h2 className="a-label">Equipo</h2>
+          <ul className="shp-list">
+            {d.members.map((m) => (
+              <li key={m.email}>
+                <span className="stack">
+                  <strong>{m.name ?? m.email}</strong>
+                  {m.name && <span className="a-cap">{m.email}</span>}
+                </span>
+                <span className="a-cap">{isRole(m.role) ? roleLabel(m.role) : m.role}</span>
+              </li>
+            ))}
+            {d.members.length === 0 && <li className="muted">Sin usuarios.</li>}
+          </ul>
+        </section>
+        <section className="a-card">
+          <h2 className="a-label">Módulos</h2>
+          <ul className="shp-list">
+            {d.modules.map((m) => (
+              <li key={m.label}>
+                <span className="stack">
+                  <strong>{m.label}</strong>
+                  {m.detail && <span className="a-cap">{m.detail}</span>}
+                </span>
+                <span className={`st ${m.on ? "publicado" : "borrador"}`}>{m.on ? "Prendido" : "Apagado"}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section className="a-card">
+        <h2 className="a-label">Avisos que fallaron</h2>
+        {d.alerts.length === 0 ? (
+          <p className="a-sub">Ninguno. Todos los avisos de pedidos salieron bien.</p>
+        ) : (
+          <ul className="shp-list">
+            {d.alerts.map((a) => (
+              <li key={a.id}>
+                <span className="stack">
+                  <strong>{CHANNEL[a.channel] ?? a.channel} · {a.label || a.event}</strong>
+                  <span className="a-cap">{a.error ?? "Sin detalle del error"}</span>
+                </span>
+                <span className="a-cap">{date(a.at, true)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="a-card">
+        <h2 className="a-label">Historial en Shopin</h2>
+        {d.audit.length === 0 ? (
+          <p className="a-sub">Todavía nadie cambió nada de esta marca desde Shopin.</p>
+        ) : (
+          <ul className="shp-list">
+            {d.audit.map((r) => (
+              <li key={r.id}>
+                <span>{r.action}</span>
+                <span className="a-cap">{date(r.at, true)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </ShopinShell>
+  );
+}
