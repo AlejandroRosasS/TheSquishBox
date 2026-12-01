@@ -1,5 +1,6 @@
 import type { Line, Product, Variant } from "./types";
 import { hasOptions } from "./catalog";
+import { parseGaCookies } from "./gaMeasure";
 
 /**
  * Google Analytics 4 por marca. El ID de medición se pone en Admin › SEO › Avanzado;
@@ -57,6 +58,8 @@ export function gaItem(p: Product, v: Variant, qty: number, lines: Line[], index
     item_variant: hasOptions(p) ? v.label : undefined,
     price: v.price,
     quantity: qty,
+    // Con campaña vigente: cuánto se descuenta por unidad respecto del precio regular.
+    ...(v.listPrice != null && v.listPrice > v.price ? { discount: gaValue(v.listPrice - v.price) } : {}),
     ...(v.campaign ? { promotion_name: v.campaign.name } : {}),
     ...(index != null ? { index } : {}),
   };
@@ -64,3 +67,36 @@ export function gaItem(p: Product, v: Variant, qty: number, lines: Line[], index
 
 /** Suma redondeada a céntimos (GA4 no necesita más precisión). */
 export const gaValue = (n: number) => Math.round(n * 100) / 100;
+
+/** «Vio su carrito»: en la página del carrito y al abrir el carrito lateral desde el ícono. */
+export function trackViewCart(currency: string, cartLines: { product: Product; variant: Variant; qty: number; lineTotal: number }[], lines: Line[]) {
+  track("view_cart", {
+    currency,
+    value: gaValue(cartLines.reduce((s, l) => s + l.lineTotal, 0)),
+    items: cartLines.map((l, i) => gaItem(l.product, l.variant, l.qty, lines, i)),
+  });
+}
+
+/**
+ * Clic en un botón o link de WhatsApp. No es una venta: solo dice desde dónde escribieron.
+ * `location`: lugar del botón (pie, contacto, confirmacion). `inquiry`: tipo de consulta según la página.
+ */
+export function trackWhatsApp(location: string, inquiry: string, extra?: { item_id?: string; item_name?: string }) {
+  track("whatsapp_click", {
+    link_location: location,
+    inquiry_type: inquiry,
+    page_path: typeof window === "undefined" ? undefined : window.location.pathname,
+    ...extra,
+  });
+}
+
+/**
+ * Identificador anónimo del navegador en Google Analytics (cookie `_ga`) y la visita actual (cookie `_ga_<ID>`).
+ * Se guarda con el pedido para que la compra, que se manda desde el servidor cuando el pago se confirma,
+ * quede unida a la misma visita (y a su origen: Instagram, Google, anuncios…). No es un dato personal.
+ * Devuelve null si el navegador no tiene las cookies (bloqueadas, o la tienda sin Analytics).
+ */
+export function gaVisit(measurementId?: string | null): { client_id: string; session_id?: string } | null {
+  if (typeof document === "undefined") return null;
+  return parseGaCookies(document.cookie, measurementId);
+}

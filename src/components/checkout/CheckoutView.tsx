@@ -145,12 +145,11 @@ export function CheckoutView() {
   /** Copia local para la página de confirmación y vuelta a empezar. */
   const finish = (id: string | undefined, finalTotal: number) => {
     const shipping = shippingInfo();
-    // Google Analytics: pedido registrado (Yape: por confirmar; tarjeta: cobrado). En soles, con el total de la base.
-    track("purchase", {
-      transaction_id: id ?? `local-${Date.now()}`,
+    // Google Analytics: pedido registrado con su forma de pago. La compra (`purchase`) NO se manda desde aquí:
+    // la manda el servidor cuando el pago queda confirmado (Yape: el equipo lo marca; tarjeta: Culqi lo cobra).
+    track("add_payment_info", {
       currency: tenant.currency,
-      value: gaValue(finalTotal),
-      shipping: isDelivery ? gaValue(rate || 0) : 0,
+      value: gaValue(cart.subtotal),
       payment_type: pay,
       items: cart.lines.map((l, i) => gaItem(l.product, l.variant, l.qty, catalog.lines, i)),
     });
