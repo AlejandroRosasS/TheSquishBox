@@ -7,6 +7,9 @@ import { ShopinLogin } from "@/components/shopin/ShopinLogin";
 import { STATUS_CLASS, ago, date, money, serverNow } from "@/components/shopin/format";
 import { roleLabel, isRole } from "@/lib/team/roles";
 import { AIBack } from "@/components/admin/AdminIcons";
+import { GaPropertyForm } from "@/components/shopin/GaPropertyForm";
+import { gaConfigured, gaServiceEmail } from "@/lib/shopin/ga";
+import { conversion, perDay } from "@/components/shopin/format";
 
 export default function FichaPage({ params }: { params: Promise<{ slug: string }> }) {
   return (
@@ -91,6 +94,34 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
         <div className="kpi"><span className="l">Pedidos 30 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d30.orders}</strong><span className="a-cap">{money(b.d30.sales)} en ventas</span></div>
         <div className="kpi"><span className="l">Último pedido</span><strong style={{ fontSize: 20 }}>{ago(b.lastOrderAt, now)}</strong><span className="a-cap">{date(b.lastOrderAt, true)}</span></div>
       </div>
+
+      <section className="a-card">
+        <h2 className="a-label">Tráfico (Google Analytics)</h2>
+        {!gaConfigured() ? (
+          <p className="a-sub">Falta la cuenta de servicio de Google (variable GA_SERVICE_ACCOUNT en el proyecto de Shopin).</p>
+        ) : !b.ga ? (
+          <p className="a-sub">Carga el ID de propiedad de GA4 de esta marca para ver sus visitas.</p>
+        ) : !b.ga.traffic.ok ? (
+          <p className="shp-err">No se pudo leer: {b.ga.traffic.error}</p>
+        ) : (
+          <>
+            <div className="kpis">
+              <div className="kpi"><span className="l">Visitas 7 días</span><strong className="num" style={{ fontSize: 24 }}>{b.ga.traffic.d7.sessions}</strong><span className="a-cap">{perDay(b.ga.traffic.d7.sessions, 7)} por día · {b.ga.traffic.d7.users} personas</span></div>
+              <div className="kpi"><span className="l">Visitas 30 días</span><strong className="num" style={{ fontSize: 24 }}>{b.ga.traffic.d30.sessions}</strong><span className="a-cap">{perDay(b.ga.traffic.d30.sessions, 30)} por día · {b.ga.traffic.d30.users} personas</span></div>
+              <div className="kpi"><span className="l">Conversión 30 días</span><strong className="num" style={{ fontSize: 24 }}>{conversion(b.d30.orders, b.ga.traffic.d30.sessions)}</strong><span className="a-cap">pedidos por cada 100 visitas</span></div>
+            </div>
+            <p className="a-cap">Hasta ayer (Google tarda en procesar el día). {b.ga.traffic.d30.views} páginas vistas en 30 días. Se actualiza cada hora.</p>
+          </>
+        )}
+        {gaConfigured() && (
+          <>
+            <GaPropertyForm slug={b.slug} current={b.ga?.propertyId ?? null} canEdit={access.role === "owner"} />
+            <p className="a-cap">
+              En GA › Administrar › Acceso a la propiedad, agrega como <strong>Lector</strong> a: <span className="shp-secret">{gaServiceEmail()}</span>
+            </p>
+          </>
+        )}
+      </section>
 
       <div className="a-grid2">
         <section className="a-card">

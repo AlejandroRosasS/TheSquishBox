@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { serviceClient } from "@/lib/db/service";
 import { validDomain } from "@/lib/hosts";
+import { gaTraffic, type GaTraffic } from "./ga";
 
 /** Datos de Shopin. Solo para el servidor, y solo después de shopinAccess() = ok. */
 
@@ -33,6 +34,8 @@ export type Brand = {
   failedAlerts: number;
   ig: { username: string; status: string; lastSyncAt: string | null } | null;
   culqi: "off" | "test" | "live";
+  /** Google Analytics: ID de propiedad cargado en Shopin y su tráfico (null = sin ID). */
+  ga: { propertyId: string; traffic: GaTraffic } | null;
 };
 
 type TenantRow = { id: string; slug: string; name: string; domains: string[]; created_at: string };
@@ -49,7 +52,7 @@ export async function listBrands(): Promise<Brand[]> {
   const db = serviceClient();
   const since30 = isoAgo(30);
   const since7 = isoAgo(7);
-  const [tenants, accounts, orders, manual, alerts, ig, pay, last, docs] = await Promise.all([
+  const [tenants, accounts, orders, manual, alerts, ig, pay, last, docs, gaRows] = await Promise.all([
     db.from("tenants").select("id, slug, name, domains, created_at").order("created_at"),
     db.from("tenant_accounts").select("tenant_id, status, plan, monthly_fee, paid_until, launched_at"),
     db.from("orders").select("tenant_id, status, payment_status, subtotal, created_at").gte("created_at", since30),
@@ -60,6 +63,8 @@ export async function listBrands(): Promise<Brand[]> {
     db.rpc("shopin_last_orders"),
     // El dominio que usa la tienda vive en el doc «tenant» publicado (Admin › Ajustes); tenants.domains puede estar vacío.
     db.from("site_docs").select("tenant_id, domain:body->>domain").eq("kind", "tenant").eq("stage", "published"),
+    // Aparte y sin cortar si falla: la columna llega con la migración 0023.
+    db.from("tenant_accounts").select("tenant_id, ga_property_id"),
   ]);
   const err = [tenants, accounts, orders, manual, alerts, ig, pay].find((r) => r.error)?.error;
   if (err) throw new Error(err.message);
@@ -67,6 +72,10 @@ export async function listBrands(): Promise<Brand[]> {
   const acc = new Map(((accounts.data ?? []) as AccountRow[]).map((a) => [a.tenant_id, a]));
   const docDomain = new Map(((docs.data ?? []) as { tenant_id: string; domain: string | null }[]).map((d) => [d.tenant_id, d.domain ?? ""]));
   const lastOrder = new Map(((last.data ?? []) as { tenant_id: string; last_at: string }[]).map((r) => [r.tenant_id, r.last_at]));
+
+  const gaProp = new Map(((gaRows.error ? [] : gaRows.data ?? []) as { tenant_id: string; ga_property_id: string | null }[]).filter((r) => r.ga_property_id).map((r) => [r.tenant_id, r.ga_property_id as string]));
+  const gaIds = [...new Set(gaProp.values())];
+  const traffic = new Map(await Promise.all(gaIds.map(async (id) => [id, await gaTraffic(id)] as const)));
 
   return ((tenants.data ?? []) as TenantRow[]).map((t) => {
     const a = acc.get(t.id);
@@ -106,6 +115,7 @@ export async function listBrands(): Promise<Brand[]> {
       failedAlerts: (alerts.data ?? []).filter((r) => r.tenant_id === t.id).length,
       ig: igRow ? { username: igRow.username, status: igRow.status, lastSyncAt: igRow.last_sync_at } : null,
       culqi: !payRow?.enabled ? "off" : payRow.live ? "live" : "test",
+      ga: gaProp.has(t.id) ? { propertyId: gaProp.get(t.id)!, traffic: traffic.get(gaProp.get(t.id)!)! } : null,
     };
   });
 }
