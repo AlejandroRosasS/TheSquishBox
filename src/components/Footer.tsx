@@ -5,6 +5,7 @@ import { Logo } from "./Logo";
 import { IconBook, IconInstagram, IconMail, IconWhatsApp } from "./Icons";
 import { plainText, whatsappLink } from "@/lib/format";
 import { businessOf, COMPLAINTS_ROUTE, isPlaceholder, isShown, LEGAL_ROUTES } from "@/lib/legal";
+import { WhatsAppLink } from "@/components/WhatsAppLink";
 
 /** `year` lo pasa el layout del servidor (cacheado); en la vista previa del admin se calcula en el cliente. */
 export function Footer({ bundle, year }: { bundle: TenantBundle; year?: ReactNode }) {
@@ -33,9 +34,9 @@ export function Footer({ bundle, year }: { bundle: TenantBundle; year?: ReactNod
                 </a>
               )}
               {wa && (
-                <a href={wa} aria-label="WhatsApp" target="_blank" rel="noreferrer">
+                <WhatsAppLink href={wa} aria-label="WhatsApp" location="pie_iconos" inquiry="general">
                   <IconWhatsApp size="sm" />
-                </a>
+                </WhatsAppLink>
               )}
               {mail && (
                 <a href={mail} aria-label="Correo">
@@ -64,7 +65,7 @@ export function Footer({ bundle, year }: { bundle: TenantBundle; year?: ReactNod
             <h4>Contacto</h4>
             <ul>
               {showIg && <li><a href={ig} target="_blank" rel="noreferrer">@{tenant.instagram}</a></li>}
-              {showPhone && <li>{wa ? <a href={wa} target="_blank" rel="noreferrer">WhatsApp {b.phone}</a> : <>WhatsApp {b.phone}</>}</li>}
+              {showPhone && <li>{wa ? <WhatsAppLink href={wa} location="pie_contacto" inquiry="general">WhatsApp {b.phone}</WhatsAppLink> : <>WhatsApp {b.phone}</>}</li>}
               {showMail && <li>{mail ? <a href={mail}>{b.email}</a> : b.email}</li>}
               {showAddress && <li>{isPlaceholder(b.address) ? tenant.city : b.address}</li>}
             </ul>

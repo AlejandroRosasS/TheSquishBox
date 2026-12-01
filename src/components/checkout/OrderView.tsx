@@ -12,6 +12,7 @@ import { CustomerReviewsOptIn } from "@/components/CustomerReviews";
 import { estimatedDeliveryDate, googleLang, merchantIdOf } from "@/lib/customerReviews";
 import { policiesOf } from "@/lib/policies";
 import { IconChat, IconCheck, IconInfo, IconList, IconTruck } from "@/components/Icons";
+import { WhatsAppLink } from "@/components/WhatsAppLink";
 
 /* eslint-disable @next/next/no-img-element */
 
@@ -107,7 +108,7 @@ export function OrderView({ id, demo }: { id: string; demo?: Order }) {
             )}
             <div className="row g3 wrap-row">
               {wa ? (
-                <a className="btn" href={wa} target="_blank" rel="noreferrer">{yapePending ? "Enviar captura por WhatsApp" : "Escribirnos por WhatsApp"}</a>
+                <WhatsAppLink className="btn" href={wa} location="confirmacion" inquiry={yapePending ? "pago_yape" : "pedido"}>{yapePending ? "Enviar captura por WhatsApp" : "Escribirnos por WhatsApp"}</WhatsAppLink>
               ) : (
                 <span className="btn disabled" aria-disabled="true" title={`WhatsApp por definir (${tenant.whatsapp})`}>Escribirnos por WhatsApp</span>
               )}
