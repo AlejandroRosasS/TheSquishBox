@@ -5,7 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { browserClient } from "@/lib/db/browser";
-import { recordLogin } from "@/app/shopin/actions";
+import { recordLogin, requestShopinReset } from "@/app/shopin/actions";
 import type { ShopinAccess } from "@/lib/shopin/access";
 
 type Gate = Exclude<ShopinAccess, { state: "ok" }>;
@@ -41,6 +41,27 @@ function PasswordStep() {
   const [pass, setPass] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  const forgot = async () => {
+    const email = mail.trim();
+    setSent(null);
+    if (!email) return setError("Escribe tu correo arriba y vuelve a tocar «¿Olvidaste tu contraseña?».");
+    setBusy(true);
+    setError(null);
+    const r = await requestShopinReset(email);
+    if (r.ok && r.fallback) {
+      // Este proyecto no tiene correo propio (Resend): lo manda Supabase.
+      const { error } = await browserClient().auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/shopin/clave` });
+      if (error) {
+        setBusy(false);
+        return setError(error.message);
+      }
+    }
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    setSent(`Si ${email} tiene acceso a Shopin, te llegará un enlace para crear una contraseña nueva.`);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -61,10 +82,12 @@ function PasswordStep() {
       </div>
       <div className="a-field">
         <label htmlFor="s-pass">Contraseña</label>
-        <input id="s-pass" className="a-input" type="password" autoComplete="current-password" required value={pass} onChange={(e) => setPass(e.target.value)} />
+        <input id="s-pass" className="a-input" type="password" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} />
       </div>
       {error && <p className="shp-err" role="alert">{error}</p>}
+      {sent && <p className="a-sub" role="status">{sent}</p>}
       <button className="a-btn primary" type="submit" disabled={busy}>{busy ? "Ingresando…" : "Ingresar"}</button>
+      <button className="a-btn" type="button" onClick={forgot} disabled={busy}>¿Olvidaste tu contraseña?</button>
     </form>
   );
 }
