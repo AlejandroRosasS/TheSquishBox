@@ -45,8 +45,8 @@ export function GaPropertyForm({ slug, current, canEdit }: { slug: string; curre
         </span>
       </div>
       {canEdit && (
-        <button type="submit" className="a-btn primary" disabled={!changed || pending}>
-          {pending ? "Guardando…" : "Guardar"}
+        <button type="submit" className={`a-btn${changed ? " primary" : ""}`} disabled={(!changed && !current) || pending}>
+          {pending ? "Guardando…" : changed ? "Guardar" : "Volver a leer"}
         </button>
       )}
       {msg && (

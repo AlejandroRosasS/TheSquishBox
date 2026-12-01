@@ -6,7 +6,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { dbConfigured } from "@/lib/db/env";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
 import { SHOPIN_NAME, shopinMode } from "@/lib/shopin/mode";
-import { GA_PROPERTY_RE } from "@/lib/shopin/ga";
+import { GA_PROPERTY_RE, forgetGa } from "@/lib/shopin/ga";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -71,6 +71,7 @@ export async function setGaProperty(slug: string, raw: string): Promise<{ ok: tr
     .from("tenant_accounts")
     .upsert({ tenant_id: tenant.id, ga_property_id: value || null, updated_at: new Date().toISOString(), updated_by: a.userId }, { onConflict: "tenant_id" });
   if (error) return { ok: false, message: error.message.includes("ga_property_id") ? "Falta correr la migración 0023 en Supabase." : error.message };
+  if (value) forgetGa(value);
   await audit(a.userId, "tenant.ga_property", tenant.id, { ga_property_id: value || null });
   return { ok: true };
 }
