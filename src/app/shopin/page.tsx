@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { shopinAccess } from "@/lib/shopin/access";
-import { listBrands, STATUS_LABEL } from "@/lib/shopin/data";
+import { listBrands, STATUS_LABEL, type Brand } from "@/lib/shopin/data";
 import { ShopinShell, Loading } from "@/components/shopin/ShopinShell";
 import { ShopinLogin } from "@/components/shopin/ShopinLogin";
 import { STATUS_CLASS, ago, money, serverNow } from "@/components/shopin/format";
@@ -41,6 +41,7 @@ async function Marcas() {
           <div className="a-tr head brands" role="row">
             <span role="columnheader">Marca</span>
             <span role="columnheader">Estado</span>
+            <span role="columnheader">Visitas 30 días</span>
             <span role="columnheader">Pedidos 30 días</span>
             <span role="columnheader">Ventas 30 días</span>
             <span role="columnheader">Último pedido</span>
@@ -52,12 +53,16 @@ async function Marcas() {
                 <strong>{b.name}</strong>
                 <span className="a-cap">{b.domain ?? "sin dominio"}</span>
                 <span className="c-m a-cap">
+                  {b.ga?.traffic.ok && <>{b.ga.traffic.d30.sessions} visitas · </>}
                   {plural(b.d30.orders, "pedido", "pedidos")} · {money(b.d30.sales)} en 30 días
                   {b.failedAlerts > 0 && <span className="warn"> · {b.failedAlerts} avisos fallidos</span>}
                 </span>
               </span>
               <span role="cell">
                 <span className={`st ${STATUS_CLASS[b.status]}`}>{STATUS_LABEL[b.status]}</span>
+              </span>
+              <span role="cell" className="c-d num" title={b.ga && !b.ga.traffic.ok ? b.ga.traffic.error : undefined}>
+                {visits(b)}
               </span>
               <span role="cell" className="c-d num">{b.d30.orders}</span>
               <span role="cell" className="c-d num">{money(b.d30.sales)}</span>
@@ -67,7 +72,13 @@ async function Marcas() {
           ))}
         </div>
       </section>
-      <p className="a-cap">Ventas = pedidos web no cancelados ni devueltos (sin delivery) más ventas registradas a mano, igual que en Inicio de cada marca.</p>
+      <p className="a-cap">Visitas = sesiones de Google Analytics hasta ayer (el ID de propiedad se carga en la ficha de cada marca). Ventas = pedidos web no cancelados ni devueltos (sin delivery) más ventas registradas a mano, igual que en Inicio de cada marca.</p>
     </ShopinShell>
   );
+}
+
+/** Visitas de 30 días según Google Analytics: «—» sin ID cargado, «error» si Google no respondió. */
+function visits(b: Brand): string {
+  if (!b.ga) return "—";
+  return b.ga.traffic.ok ? String(b.ga.traffic.d30.sessions) : "error";
 }

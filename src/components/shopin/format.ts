@@ -26,3 +26,10 @@ export const STATUS_CLASS: Record<BrandStatus, string> = { pilot: "piloto", acti
 
 /** Hora del servidor al armar la página (Shopin siempre se arma por pedido, nunca en caché). */
 export const serverNow = () => Date.now();
+
+/** «12.3» visitas por día. */
+export const perDay = (n: number, days: number) => (n / days).toLocaleString("es-PE", { maximumFractionDigits: 1 });
+
+/** Pedidos por cada 100 visitas: «2.5 %». Sin visitas, «—». */
+export const conversion = (orders: number, sessions: number) =>
+  sessions > 0 ? `${((orders / sessions) * 100).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %` : "—";

@@ -9,7 +9,10 @@
 .shp-me { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--a-text-2); }
 .shp-main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; display: flex; flex-direction: column; gap: 20px; }
 .shp-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-.shp .a-tr.brands { grid-template-columns: minmax(0, 2fr) 110px minmax(0, 1fr) minmax(0, 1fr) 120px 110px; }
+.shp .a-tr.brands { grid-template-columns: minmax(0, 2fr) 110px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 120px 100px; }
+.shp-ga-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.shp-ga-form .a-field { flex: 1 1 260px; max-width: 360px; }
+.shp-ga-form p { flex-basis: 100%; margin: 0; }
 .shp .num { font-variant-numeric: tabular-nums; }
 .shp .muted { color: var(--a-text-2); }
 .shp .warn { color: var(--a-red); font-weight: 700; }
