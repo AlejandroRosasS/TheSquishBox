@@ -88,11 +88,11 @@ export function OrdersView() {
               <Link key={r.id} className="a-tr" href={`/admin/pedidos/${r.id}`} style={cols}>
                 <span className="c-d" style={{ fontWeight: 700 }}>#{r.id}</span>
                 <span className="stack">
-                  <span className="row g2"><b>{r.name}</b><span className="st nuevo">{partyLabel}</span></span>
+                  <span className="row g2"><b>{r.name}</b><span className="st nuevo">{r.arrangement ? "A medida" : partyLabel}</span></span>
                   {r.contact ? (
                     <span className="a-cap" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[r.reason, r.idea].filter(Boolean).join(" · ")}</span>
                   ) : (
-                    <span className="a-cap">{r.qty} · {r.size}</span>
+                    <span className="a-cap">{r.arrangement ? [r.arrangement.band, r.arrangement.estimate ? `aprox. ${money(r.arrangement.estimate)}` : ""].filter(Boolean).join(" · ") : `${r.qty} · ${r.size}`}</span>
                   )}
                   <span className="c-m a-cap" style={{ marginTop: 2 }}>#{r.id}{r.contact ? "" : ` · ${r.district} · ${r.date}`}</span>
                 </span>

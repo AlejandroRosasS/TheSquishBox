@@ -10,8 +10,8 @@ import { formatPrice } from "@/lib/format";
 import { supplyState, type Supply, type SupplyState } from "@/lib/inventory";
 import { realMargin, type PricingRules } from "@/lib/pricing";
 import {
-  BAND_IDS, KIND_LABEL, bandRange, simulate, unitCost, unitPrice,
-  type ArrangementConfig, type BandId, type ConfigItem, type ItemKind, type SimLine,
+  BAND_IDS, KIND_LABEL, bandRange, hue, simulate, toPublic, unitCost, unitPrice,
+  type ArrangementConfig, type BandId, type ConfigItem, type ItemKind, type Palette, type SimLine,
 } from "./config";
 import { useArrangementConfig } from "./useConfig";
 
@@ -24,18 +24,6 @@ const parse = (s: string): number | null => {
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
-
-/** Tono del color (0-360) para ordenar por colores; sin color va al final. */
-function hue(hex: string): number {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return 999;
-  const n = parseInt(m[1], 16);
-  const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-  if (max - min < 0.08) return 400 + max * 100; // grises y blancos al final de los colores
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (h * 60 + 360) % 360;
-}
 
 function MarginTag({ price, cost, rules }: { price: number; cost: number; rules: PricingRules }) {
   const m = cost ? realMargin(price, cost, rules) : null;
@@ -83,16 +71,16 @@ export function ArrangementAdminPanel() {
     const bad = draft.bands.find((b) => b.min !== null && b.max !== null && b.min > b.max);
     if (bad) return setMsg(`En «${bad.name}» el «desde» es mayor que el «hasta».`);
     setBusy(true);
-    const ok = await save(draft);
+    const ok = await save(draft, toPublic(draft, supplies, avg, rules));
     setBusy(false);
-    setMsg(ok ? "Guardado." : "No se pudo guardar. Intenta de nuevo.");
+    setMsg(ok ? "Guardado y publicado en la tienda." : "No se pudo guardar del todo. Revisa el aviso e intenta de nuevo.");
   };
 
   const saveBar = (
     <div className="row g3" style={{ flexWrap: "wrap", alignItems: "center" }}>
       <button className="a-btn primary" type="button" disabled={!dirty || busy} onClick={() => void onSave()}>{busy ? "Guardando…" : "Guardar cambios"}</button>
       {dirty && <button className="a-btn ghost" type="button" onClick={() => { setDraft(config); setTexts({}); setMsg(null); }}>Descartar</button>}
-      <span className="a-cap" role="status">{msg ?? (dirty ? "Tienes cambios sin guardar." : "Todo guardado.")}</span>
+      <span className="a-cap" role="status">{msg ?? (dirty ? "Tienes cambios sin guardar." : "Todo guardado.")} Al guardar, la tienda toma los precios de hoy (nunca los costos).</span>
     </div>
   );
 
@@ -105,18 +93,49 @@ export function ArrangementAdminPanel() {
       {saveBar}
       <Simulator cfg={draft} supplies={supplies} avg={avg} rules={rules} />
 
-      <div className="a-grid2 am-grid">
-        {[
-          { title: "Paletas preferidas", text: "Combinaciones de colores con nombre que el cliente puede elegir en vez de escoger flor por flor." },
-          { title: "Fotos del cliente", text: "Hasta 3 fotos de referencia. Se envían por Telegram y correo, y se borran al confirmarse el envío o a los 3 días." },
-        ].map((p) => (
-          <section key={p.title} className="a-card" aria-label={p.title}>
-            <div className="row between g3"><h2 className="a-h2">{p.title}</h2><span className="st prep">Próximamente</span></div>
-            <p className="a-cap">{p.text}</p>
-          </section>
-        ))}
-      </div>
+      <PalettesCard draft={draft} set={set} supplies={supplies} />
+      {saveBar}
+      <section className="a-card" aria-labelledby="am-photos">
+        <h2 className="a-h2" id="am-photos">Fotos del cliente</h2>
+        <p className="a-cap">El cliente puede subir hasta 3 fotos de referencia (se achican en su celular). Llegan con el aviso por Telegram y correo, y se ven en el pedido. Se borran solas apenas se confirma que salieron por Telegram y por correo, o a los 3 días como máximo.</p>
+      </section>
     </div>
+  );
+}
+
+function PalettesCard({ draft, set, supplies }: Pick<EditProps, "draft" | "set"> & { supplies: Map<string, Supply> }) {
+  // Colores en uso: los de los insumos del configurador (un color = una opción).
+  const colors = [...new Map(draft.items.filter((i) => i.color && supplies.has(i.supplyId)).map((i) => [i.color.toUpperCase(), i.colorName || i.color])).entries()].sort((a, b) => hue(a[0]) - hue(b[0]));
+  const setPal = (id: string, patch: Partial<Palette>) => set((d) => ({ ...d, palettes: d.palettes.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+  const add = () => set((d) => ({ ...d, palettes: [...d.palettes, { id: `p${Date.now().toString(36)}`, name: "", colors: [] }] }));
+  return (
+    <section className="a-card" aria-labelledby="am-pal">
+      <h2 className="a-h2" id="am-pal">Paletas preferidas</h2>
+      <p className="a-cap">Combinaciones de colores con nombre. Si el cliente elige una, ve solo las flores de esos colores. Los colores salen de los insumos de arriba.</p>
+      {!colors.length && <p className="a-cap">Primero ponle color a los insumos del configurador.</p>}
+      {draft.palettes.map((p, i) => (
+        <div key={p.id} className="am-item on">
+          <div className="row g3" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+            <div className="a-field grow">
+              <label htmlFor={`am-pal-${p.id}`}>Nombre de la paleta {i + 1}</label>
+              <input id={`am-pal-${p.id}`} className="a-input" maxLength={40} placeholder="Ej.: Tonos pastel" value={p.name} onChange={(e) => setPal(p.id, { name: e.target.value })} />
+            </div>
+            <button className="a-btn ghost" type="button" onClick={() => set((d) => ({ ...d, palettes: d.palettes.filter((x) => x.id !== p.id) }))}>Quitar</button>
+          </div>
+          <div className="row g2" style={{ flexWrap: "wrap" }} role="group" aria-label={`Colores de ${p.name || `la paleta ${i + 1}`}`}>
+            {colors.map(([hex, label]) => {
+              const on = p.colors.includes(hex);
+              return (
+                <button key={hex} type="button" className={`a-chip ${on ? "on" : ""}`} aria-pressed={on} onClick={() => setPal(p.id, { colors: on ? p.colors.filter((c) => c !== hex) : [...p.colors, hex] })}>
+                  <span className="am-dot" style={{ background: hex, width: 14, height: 14 }} aria-hidden="true" />{label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <button className="a-btn" type="button" style={{ alignSelf: "flex-start" }} onClick={add} disabled={!colors.length}>Agregar paleta</button>
+    </section>
   );
 }
 

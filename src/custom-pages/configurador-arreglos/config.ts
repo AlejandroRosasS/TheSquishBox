@@ -28,12 +28,16 @@ export type ConfigItem = {
   bands: BandId[];
 };
 
-export type ArrangementConfig = { bands: Band[]; items: ConfigItem[] };
+/** Paleta preferida: nombre + colores (de los insumos). El cliente la elige y ve solo flores de esos colores. */
+export type Palette = { id: string; name: string; colors: string[] };
+
+export type ArrangementConfig = { bands: Band[]; items: ConfigItem[]; palettes: Palette[] };
 
 /** Nombres genéricos: la marca pone los suyos. */
 export const DEFAULT_CONFIG: ArrangementConfig = {
   bands: BAND_IDS.map((id, i) => ({ id, name: `Banda ${i + 1}`, min: null, max: null })),
   items: [],
+  palettes: [],
 };
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
@@ -57,7 +61,12 @@ export function normalizeConfig(v: unknown): ArrangementConfig {
       bands: Array.isArray(it.bands) ? it.bands.filter(isBand) : [],
     }];
   });
-  return { bands, items };
+  const palettes = (Array.isArray(o.palettes) ? o.palettes : []).flatMap((x): Palette[] => {
+    const pl = (x ?? {}) as Partial<Palette>;
+    if (typeof pl.id !== "string" || !pl.id) return [];
+    return [{ id: pl.id, name: typeof pl.name === "string" ? pl.name : "", colors: Array.isArray(pl.colors) ? pl.colors.filter((c): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toUpperCase()) : [] }];
+  });
+  return { bands, items, palettes };
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -123,4 +132,71 @@ export function bandRange(b: Band, money: (n: number) => string): string {
   if (b.min !== null) return `desde ${money(b.min)}`;
   if (b.max !== null) return `hasta ${money(b.max)}`;
   return "sin rango";
+}
+
+// ─────────── Lo que ve el cliente (sin costos) ───────────
+
+/** Versión pública del configurador: va en el documento publicado de la marca (tenant.customPages[...].data). */
+export type PublicItem = { id: string; name: string; kind: ItemKind; color: string; colorName: string; unit: string; price: number; photo: string; bands: BandId[] };
+export type ArrangementPublic = {
+  bands: Band[];
+  items: PublicItem[];
+  palettes: Palette[];
+  rounding: PricingRules["rounding"];
+  /** Fecha en que se calcularon los precios (ISO). */
+  pricedAt: string;
+};
+
+/** Arma la versión pública: precios de venta ya calculados, sin costos ni márgenes. */
+export function toPublic(cfg: ArrangementConfig, supplies: Map<string, Supply>, avgCost: (id: string) => number, rules: PricingRules, now = new Date()): ArrangementPublic {
+  const items: PublicItem[] = cfg.items.flatMap((it) => {
+    const s = supplies.get(it.supplyId);
+    if (!s || s.archived || !it.bands.length) return [];
+    const price = Math.round(unitPrice(it, unitCost(s, avgCost(s.id)), rules) * 100) / 100;
+    return [{ id: s.id, name: s.name, kind: it.kind, color: it.color, colorName: it.colorName.trim(), unit: s.unit, price, photo: s.photos[0] ?? "", bands: it.bands }];
+  });
+  const used = new Set(items.map((i) => i.color.toUpperCase()).filter(Boolean));
+  const palettes = cfg.palettes
+    .map((p) => ({ ...p, name: p.name.trim(), colors: p.colors.filter((c) => used.has(c)) }))
+    .filter((p) => p.name && p.colors.length);
+  return { bands: cfg.bands, items, palettes, rounding: rules.rounding, pricedAt: now.toISOString() };
+}
+
+export function normalizePublic(v: unknown): ArrangementPublic | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Partial<ArrangementPublic>;
+  if (!Array.isArray(o.items) || !Array.isArray(o.bands)) return null;
+  const cfg = normalizeConfig({ bands: o.bands, items: [], palettes: o.palettes });
+  const items = o.items.flatMap((x): PublicItem[] => {
+    const i = (x ?? {}) as Partial<PublicItem>;
+    if (typeof i.id !== "string" || typeof i.name !== "string" || typeof i.price !== "number") return [];
+    return [{ id: i.id, name: i.name, kind: i.kind && i.kind in KIND_LABEL ? i.kind : "flor", color: typeof i.color === "string" ? i.color : "", colorName: typeof i.colorName === "string" ? i.colorName : "", unit: typeof i.unit === "string" ? i.unit : "", price: Math.max(0, i.price), photo: typeof i.photo === "string" ? i.photo : "", bands: Array.isArray(i.bands) ? i.bands.filter(isBand) : [] }];
+  });
+  const rounding = o.rounding && ["none", "sol", "9", "10"].includes(o.rounding) ? o.rounding : "sol";
+  return { bands: cfg.bands, items, palettes: cfg.palettes, rounding, pricedAt: typeof o.pricedAt === "string" ? o.pricedAt : "" };
+}
+
+export type Choice = { id: string; qty: number };
+
+/** Precio estimado del arreglo para el cliente (con los precios publicados). Solo cuenta insumos de la banda. */
+export function estimate(data: ArrangementPublic, bandId: BandId, picks: Choice[]): { lines: { item: PublicItem; qty: number; amount: number }[]; total: number } {
+  const lines = picks.flatMap((p) => {
+    const item = data.items.find((i) => i.id === p.id && i.bands.includes(bandId));
+    const qty = Math.floor(p.qty);
+    return item && qty > 0 && qty <= 999 ? [{ item, qty, amount: Math.round(item.price * qty * 100) / 100 }] : [];
+  });
+  const sum = lines.reduce((n, l) => n + l.amount, 0);
+  return { lines, total: roundPrice(sum, data.rounding) };
+}
+
+/** Tono del color (0-360) para ordenar por colores; grises y blancos van después y lo sin color al final. */
+export function hue(hex: string): number {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return 999;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (d < 0.08) return 400 + max * 100;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
 }

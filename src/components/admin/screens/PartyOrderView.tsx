@@ -8,6 +8,7 @@ import { useOrdersFromDb } from "../AdminOrders";
 import { AdminPage, DemoNote } from "../AdminPage";
 import { AICheck, AIInfo, AIWhatsApp } from "../AdminIcons";
 import { waTo } from "./OrderView";
+import { ArrangementOrderDetail } from "@/custom-pages/configurador-arreglos/OrderDetail";
 
 /** Detalle de un pedido para fiesta (cotización) o de un mensaje del formulario de Contacto. Vive dentro de Pedidos: /admin/pedidos/<id>. */
 export function PartyOrderView({ id }: { id: string }) {
@@ -30,7 +31,7 @@ export function PartyOrderView({ id }: { id: string }) {
   const fee = parseFloat(cur.deliveryFee) || 0;
   const first = cur.name.split(" ")[0] ?? "";
   const [sl, sc] = partyStatus(cur);
-  const title = cur.contact ? `Mensaje ${cur.id}` : `Pedido ${cur.id}`;
+  const title = cur.contact ? `Mensaje ${cur.id}` : cur.arrangement ? `Arreglo a medida ${cur.id}` : `Pedido ${cur.id}`;
 
   return (
     <AdminPage title={title} back={{ href: "/admin/pedidos", label: "Pedidos" }}>
@@ -47,7 +48,9 @@ export function PartyOrderView({ id }: { id: string }) {
             <div className="stack g1"><p className="a-cap">{cur.id} · {cur.when}</p><h2 className="a-h2" style={{ fontSize: 20 }}>{cur.name}</h2><p className="a-cap">{cur.phone} · {cur.mail}</p></div>
             <span className={`st ${sc}`}>{sl}</span>
           </div>
-          {cur.contact ? (
+          {cur.arrangement ? (
+            <ArrangementOrderDetail req={cur} dbId={(cur as { dbId?: string }).dbId} />
+          ) : cur.contact ? (
             <dl className="kv">
               <dt>Motivo</dt><dd>{cur.reason || "—"}</dd>
             </dl>

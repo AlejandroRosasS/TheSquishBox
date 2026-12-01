@@ -1,5 +1,5 @@
 import { formatPrice } from "@/lib/format";
-import { dayLabel, isContactParty, orderCode, partyCode, type OrderRow } from "@/lib/db/orders";
+import { dayLabel, isArrangementParty, isContactParty, orderCode, partyCode, type OrderRow } from "@/lib/db/orders";
 
 export type AlertMessage = {
   /** Primera línea, también asunto del correo. */
@@ -8,6 +8,8 @@ export type AlertMessage = {
   lines: string[];
   /** Resumen en una sola línea (las variables de las plantillas de WhatsApp no aceptan saltos de línea). */
   oneLine: string;
+  /** Fotos para adjuntar (links temporales). Solo Telegram y correo; WhatsApp no las manda. */
+  photos?: string[];
   /** Link al pedido en el panel. */
   url: string;
 };
@@ -65,6 +67,29 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
         title: `Nuevo mensaje de contacto ${code}`,
         lines: [who, reason ? `Motivo: ${reason}` : "", str(c.email), str(p.idea)].filter(Boolean),
         oneLine: [code, str(c.name), reason, str(p.idea).replace(/\s+/g, " ").slice(0, 120)].filter(Boolean).join(" · "),
+        url: `${origin}/admin/pedidos/${code}`,
+      };
+    }
+    if (isArrangementParty(p)) {
+      const band = (p.band ?? {}) as Record<string, unknown>;
+      const lines = (Array.isArray(p.lines) ? p.lines : []) as Record<string, unknown>[];
+      const items = lines.map((l) => `• ${str(l.qty)} × ${str(l.name)}${str(l.colorName) ? ` (${str(l.colorName)})` : ""}`);
+      const nPhotos = Array.isArray(p.photos) ? p.photos.length : 0;
+      const est = Number(p.estimate);
+      const where = [str(d.district), date ? `para el ${date} (por confirmar)` : ""].filter(Boolean).join(" · ");
+      return {
+        title: `Nuevo arreglo a medida ${code}${est > 0 ? ` · aprox. ${formatPrice(est)}` : ""}`,
+        lines: [
+          who,
+          str(c.email),
+          `Banda: ${[str(band.name), str(band.range)].filter(Boolean).join(" · ")}`,
+          str(p.palette) ? `Paleta: ${str(p.palette)}` : "",
+          ...items,
+          where,
+          str(p.idea),
+          nPhotos ? `${nPhotos === 1 ? "1 foto" : `${nPhotos} fotos`} de referencia (abajo)` : "",
+        ].filter(Boolean),
+        oneLine: [code, str(c.name), str(band.name), est > 0 ? `aprox. ${formatPrice(est)}` : "", `${lines.length} ${lines.length === 1 ? "insumo" : "insumos"}`].filter(Boolean).join(" · "),
         url: `${origin}/admin/pedidos/${code}`,
       };
     }

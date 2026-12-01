@@ -50,7 +50,7 @@ export type Tenant = {
   salesChannels: string[];
   notes?: string;
   /** Páginas a medida prendidas por la marca (ver src/lib/customPages.ts), por clave de módulo. */
-  customPages?: Record<string, { enabled: boolean; label: string; path: string }>;
+  customPages?: Record<string, { enabled: boolean; label: string; path: string; /** Datos públicos del módulo (sin costos), los publica su panel. */ data?: unknown }>;
 };
 
 export type Variant = {

@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ORDER_COLUMNS, type OrderRow } from "@/lib/db/orders";
 import { CHANNEL_NAMES, type ChannelKey } from "./config";
-import { sendAlert } from "./channels";
+import { sendAlert, type SendResult } from "./channels";
 import { orderMessage, reviewMessage, type AlertMessage, type ReviewAlertRow } from "./message";
 import { tenantSlug } from "@/lib/tenant";
 import { migrateTelegramChat } from "./server";
+import { isArrangementParty } from "@/lib/db/orders";
+import { purgeArrangementPhotos, signedPhotoUrls } from "@/custom-pages/configurador-arreglos/server";
 
 type OutboxRow = {
   id: number;
@@ -92,6 +94,7 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
       batch.map(async (row) => {
         const channel = CHANNEL_NAMES[row.channel];
         let message: AlertMessage;
+        let prepError: string | null = null;
         if (isReview(row)) {
           const list = reviewsOf(row.request_id);
           if (!list.length) {
@@ -107,9 +110,17 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
             return;
           }
           message = orderMessage(order, origin, row.event);
+          // Arreglo a medida: las fotos de referencia van adjuntas (Telegram y correo) mientras existan.
+          const photos = isArrangementParty(order.party) && Array.isArray(order.party?.photos) ? (order.party.photos as string[]) : [];
+          if (row.event === "party_new" && photos.length && (row.channel === "telegram" || row.channel === "email")) {
+            const urls = await signedPhotoUrls(db, photos).catch(() => null);
+            // Sin links no se manda: se reintenta, para que las fotos no se borren sin haber salido.
+            if (urls?.length) message = { ...message, photos: urls };
+            else prepError = "No se pudieron preparar las fotos de referencia";
+          }
         }
         const brand = brands.get(row.tenant_id) ?? "";
-        const r = await sendAlert(row.channel, row.recipient, message, brand, `alert-${row.id}`);
+        const r: SendResult = prepError ? { ok: false, error: prepError } : await sendAlert(row.channel, row.recipient, message, brand, `alert-${row.id}`);
         if (r.migratedTo) {
           await migrateTelegramChat(db, row.recipient, r.migratedTo);
           await db.from("alert_outbox").update({ recipient: r.migratedTo }).eq("id", row.id);
@@ -138,6 +149,8 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
       }),
     );
   }
+  // Fotos de arreglos a medida que ya salieron por Telegram y correo (o con 3 días): se borran.
+  await purgeArrangementPhotos(db).catch(() => 0);
   return out;
 }
 

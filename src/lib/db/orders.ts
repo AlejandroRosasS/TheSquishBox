@@ -6,7 +6,9 @@ import { gaVisit } from "@/lib/analytics";
 /** Número de pedido visible: 42 → "0042". Las fiestas llevan prefijo: "F-0042"; los mensajes de Contacto, "C-0042". */
 export const orderCode = (n: number) => String(n).padStart(4, "0");
 /** `party`: el JSON guardado en orders.party (si es un mensaje de contacto, lleva kind "contact"). */
-export const partyCode = (n: number, party?: unknown) => `${isContactParty(party) ? "C" : "F"}-${orderCode(n)}`;
+export const partyCode = (n: number, party?: unknown) => `${isContactParty(party) ? "C" : isArrangementParty(party) ? "A" : "F"}-${orderCode(n)}`;
+/** Arreglo armado en el configurador a medida (Bloom): kind "arrangement". Código «A-0042». */
+export const isArrangementParty = (party: unknown) => !!party && typeof party === "object" && (party as Record<string, unknown>).kind === "arrangement";
 export const isContactParty = (party: unknown) => !!party && typeof party === "object" && (party as Record<string, unknown>).kind === "contact";
 
 // ─────────── Tienda: crear pedidos (sin sesión, vía RPC) ───────────
@@ -208,6 +210,21 @@ export function toAdminOrder(r: OrderRow, events: EventRow[], catalog: { product
 
 export type DbParty = PartyRequest & { dbId: string };
 
+function arrangementOf(p: Record<string, unknown>): NonNullable<PartyRequest["arrangement"]> {
+  const band = (p.band ?? {}) as Record<string, unknown>;
+  const lines = (Array.isArray(p.lines) ? p.lines : []) as Record<string, unknown>[];
+  const photos = Array.isArray(p.photos) ? p.photos.length : 0;
+  return {
+    band: str(band.name),
+    range: str(band.range),
+    palette: str(p.palette),
+    lines: lines.map((l) => ({ name: str(l.name), kind: str(l.kind), colorName: str(l.colorName), color: str(l.color), qty: Number(l.qty) || 0, unit: str(l.unit), amount: Number(l.amount) || 0 })),
+    estimate: Number(p.estimate) || 0,
+    photos: photos || Number(p.photosCount) || 0,
+    photosPurged: p.photosPurged === true,
+  };
+}
+
 export function toAdminParty(r: OrderRow): DbParty {
   const c = r.customer as Record<string, unknown>;
   const d = r.delivery as Record<string, unknown>;
@@ -218,6 +235,7 @@ export function toAdminParty(r: OrderRow): DbParty {
     id: partyCode(r.number, p),
     dbId: r.id,
     ...(isContactParty(p) ? { contact: true, reason: str(p.reason) } : {}),
+    ...(isArrangementParty(p) ? { arrangement: arrangementOf(p) } : {}),
     name: str(c.name),
     when: whenShort(r.created_at),
     phone: str(c.phone),
