@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { Photo, MediaProvider } from "@/components/Photo";
-import { SLOTS } from "@/lib/media";
+import { SLOTS, idealSize } from "@/lib/media";
 import type { AdminProduct } from "@/lib/admin/types";
 import { useAdmin } from "./AdminContext";
 import { useAdminMedia } from "./AdminMedia";
 import { FrameEditor } from "./FrameEditor";
 import { OriginTag, PhotoPicker, UploadButton } from "./PhotoPicker";
+import { SlotSizeHelp, SlotSizes } from "./ImageSize";
 import { AICrop, AIImage, AIInstagram, AIPlus, AIRefresh, AITrash, AIUp, AIUndo } from "./AdminIcons";
 
 /**
@@ -94,12 +95,15 @@ export function ProductPhotos({ product: p, onChange }: { product: AdminProduct;
         <button className="a-btn sm" type="button" onClick={() => setPicker({ mode: "add" })}><AIPlus size="sm" /> Agregar foto</button>
         <UploadButton className="a-btn sm" label="Subir fotos" onUploaded={(srcs) => set([...p.images, ...srcs])} />
       </div>
-      <p className="a-cap">En la tienda las fotos de producto se ven en vertical 4:5, en celular y en escritorio. Lo ideal: 1080 × 1350 px o más.</p>
+      <div className="row g3 wrap-row" style={{ alignItems: "center" }}>
+        <SlotSizes slot={SLOTS.product} />
+        <SlotSizeHelp slot={SLOTS.product} />
+      </div>
 
       <PhotoPicker
         open={!!picker}
         title={picker?.mode === "replace" ? `Reemplazar foto ${picker.index + 1}` : "Agregar foto"}
-        hint="Se verá en vertical 4:5. Después puedes encuadrarla."
+        hint={`Se verá en vertical 4:5. Tamaño ideal: ${idealSize(SLOTS.product.d)} (ancho × alto). Después puedes encuadrarla.`}
         exclude={picker?.mode === "add" ? p.images : []}
         onPick={pick}
         onClose={() => setPicker(null)}

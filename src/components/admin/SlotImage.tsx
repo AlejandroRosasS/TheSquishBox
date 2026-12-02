@@ -2,11 +2,12 @@
 
 import { useId, useState } from "react";
 import { MediaProvider, Photo } from "@/components/Photo";
-import { FORMATS, hasTwoFormats, sizeWarning, slotFor, frameOf, type FormatId } from "@/lib/media";
+import { FORMATS, hasTwoFormats, idealSize, sizeWarning, slotFor, frameOf, type FormatId } from "@/lib/media";
 import { useAdminMedia, useMeasure } from "./AdminMedia";
 import { FrameEditor } from "./FrameEditor";
 import { OriginTag, PhotoPicker } from "./PhotoPicker";
 import { AICrop, AIRefresh, AIUndo } from "./AdminIcons";
+import { SlotSizeHelp, SlotSizes } from "./ImageSize";
 
 type Value = { image: string; imageMobile?: string };
 
@@ -17,7 +18,7 @@ function Preview({ src, format, label, max = 260 }: { src: string; format: Forma
   const warn = sizeWarning(media[src]?.width, format, frameOf(media, src, format).zoom);
   return (
     <div className="stack g2">
-      <div className="row between"><b style={{ fontSize: 13 }}>{label}</b><span className="a-cap">{f.label}</span></div>
+      <b style={{ fontSize: 13 }}>{label}</b>
       <div className="slot-img" style={{ aspectRatio: `${f.w} / ${f.h}`, maxHeight: max }}>
         <MediaProvider mode="d"><Photo src={src} alt="" slot={format} /></MediaProvider>
         <OriginTag item={media[src]} />
@@ -49,7 +50,11 @@ export function SlotImage({ slotKey, value, onChange, compact }: { slotKey: stri
 
   return (
     <div className="a-field" role="group" aria-labelledby={id}>
-      <span id={id} style={{ fontSize: 13, fontWeight: 600 }}>{two ? "Fotos (escritorio y celular)" : "Foto"}</span>
+      <span className="row g2 wrap-row" style={{ alignItems: "center" }}>
+        <span id={id} style={{ fontSize: 13, fontWeight: 600 }}>{two ? "Fotos (escritorio y celular)" : "Foto"}</span>
+        <SlotSizeHelp slot={slot} />
+      </span>
+      <SlotSizes slot={slot} />
       <div className={two ? "slot-pair" : "stack"} style={two ? (compact ? { maxWidth: 320 } : undefined) : { maxWidth: compact ? 150 : 260 }}>
         <div className="stack g2">
           <Preview src={value.image} format={slot.d} label={two ? "Escritorio" : "En la tienda"} max={max} />
@@ -84,7 +89,7 @@ export function SlotImage({ slotKey, value, onChange, compact }: { slotKey: stri
       <PhotoPicker
         open={!!pick}
         title={pick === "m" ? "Foto para celular" : two ? "Foto para escritorio" : "Elegir foto"}
-        hint={`${slot.label} · ${FORMATS[pick === "m" ? slot.m : slot.d].label}. Recomendado: ${FORMATS[pick === "m" ? slot.m : slot.d].minW} px de ancho o más.`}
+        hint={`${slot.label} · ${FORMATS[pick === "m" ? slot.m : slot.d].label}. Tamaño ideal: ${idealSize(pick === "m" ? slot.m : slot.d)} (ancho × alto).`}
         onPick={choose}
         onClose={() => setPick(null)}
       />

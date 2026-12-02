@@ -637,3 +637,29 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
   .am-band-n { grid-column: 1 / -1; text-align: left; padding: 0; }
   .am-item-f, .am-sim { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tamaños ideales de imágenes (ImageSizesGuide) */
+.a-sizes { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.4; }
+.a-sizes th, .a-sizes td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--a-border); }
+.a-sizes th { font-size: 12px; color: var(--a-text-2); font-weight: 700; }
+.a-sizes tr:last-child td { border-bottom: 0; }
+
+/* Medidas ideales de una foto: escritorio y celular (SlotSizes) */
+.a-dims { margin: 0; display: grid; gap: 2px; font-size: 12px; line-height: 1.4; color: var(--a-text-2); }
+.a-dims > div { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.a-dims dt { font-weight: 600; min-width: 68px; }
+.a-dims dt::after { content: ":"; }
+.a-dims dd { margin: 0; }
+.a-dims b { color: var(--a-text); }
+
+/* Fotos › En la tienda: una fila por espacio de imagen (medidas a la izquierda, cómo se ve a la derecha) */
+.sp-row { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 20px; padding-top: 16px; border-top: 1px solid var(--a-border); }
+.sp-row:first-of-type { border-top: 0; padding-top: 0; }
+.sp-title { margin: 0; font-size: 15px; font-weight: 700; }
+.sp-shots { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.sp-shot { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sp-shot figcaption { overflow-wrap: anywhere; }
+.sp-logo { display: inline-flex; align-items: center; justify-content: center; padding: 16px; border-radius: 10px; background: var(--a-sunken); height: 112px; }
+.sp-logo img { height: 100%; width: auto; max-width: 240px; object-fit: contain; }
+@container page (max-width: 760px) { .sp-row { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+.sp-publish { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }

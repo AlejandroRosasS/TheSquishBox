@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Storefront } from "@/lib/types";
 import { useStoredDoc } from "@/lib/admin/useStoredDoc";
 import { FORMATS, SLOTS, hasTwoFormats, type FormatId, type MediaItem } from "@/lib/media";
@@ -10,10 +10,13 @@ import { useAdminMedia } from "../AdminMedia";
 import { AdminPage } from "../AdminPage";
 import { FrameEditor, type FrameTarget } from "../FrameEditor";
 import { OriginTag, Thumb, UploadButton } from "../PhotoPicker";
+import { StorePhotos } from "./StorePhotos";
 import { AICrop, AITrash } from "../AdminIcons";
 
 type Use = { label: string; href: string; format: FormatId; formatM?: FormatId; mobile?: boolean };
 type Filter = "all" | "ig" | "upload" | "unused";
+type TabId = "tienda" | "galeria";
+const TABS: { id: TabId; label: string }[] = [{ id: "tienda", label: "En la tienda" }, { id: "galeria", label: "Galería" }];
 
 const SECTION_LABEL: Record<string, string> = { hero: "Portada", partyBand: "Banda de pedido especial", inside: "¿Qué hay dentro?" };
 
@@ -22,6 +25,17 @@ export function PhotosView() {
   const { bundle, toast } = useAdmin();
   const { catalog } = useAdminCatalog();
   const { list, remove } = useAdminMedia();
+  const [tab, setTab] = useState<TabId>("tienda");
+  const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({ tienda: null, galeria: null });
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const i = TABS.findIndex((t) => t.id === tab);
+    const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+    if (next === null) return;
+    e.preventDefault();
+    const id = TABS[(next + TABS.length) % TABS.length].id;
+    setTab(id);
+    tabRefs.current[id]?.focus();
+  };
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<string | null>(null);
   const [texts] = useStoredDoc<Storefront>("texts");
@@ -77,22 +91,24 @@ export function PhotosView() {
       <div className="a-head">
         <div className="stack g1">
           <h1 className="a-h1">Fotos</h1>
-          <p className="a-sub">Las fotos de Instagram y las que subes. Elige dónde va cada una en Productos o en Textos, y aquí ajusta su encuadre en cada formato.</p>
+          <p className="a-sub">{tab === "tienda"
+            ? "Las fotos que hoy se ven en tu tienda, por página y sección, con el tamaño ideal para escritorio y celular."
+            : "Las fotos de Instagram y las que subes. Elige dónde va cada una en Productos o en Textos, y aquí ajusta su encuadre en cada formato."}</p>
         </div>
         <span className="only-d"><UploadButton className="a-btn primary" label="Subir fotos" /></span>
       </div>
 
-      <section className="a-card" aria-labelledby="ft-fmt">
-        <h2 className="a-h2" id="ft-fmt">Formatos de la tienda</h2>
-        <ul className="stack g1" style={{ margin: 0, paddingLeft: 18 }}>
-          <li><b>Productos:</b> vertical 4:5 en celular y escritorio (ideal 1080 × 1350 px).</li>
-          <li><b>Portada:</b> horizontal 16:9 en escritorio (1920 × 1080) y vertical 3:4 en celular (1080 × 1440). Conviene una foto para cada uno.</li>
-          <li><b>Accesos por línea:</b> vertical 4:5 en escritorio y horizontal 16:10 en celular.</li>
-          <li><b>Banda de pedido especial y «¿Qué hay dentro?»:</b> vertical 4:5.</li>
-        </ul>
-        <p className="a-cap">Las fotos de Instagram suelen ser cuadradas o 4:5 y de baja resolución: para la portada en escritorio sube una foto propia horizontal.</p>
-      </section>
+      <div className="a-seg a-tabs" role="tablist" aria-label="Secciones de fotos" onKeyDown={onTabKey}>
+        {TABS.map((t) => (
+          <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} id={`ft-tab-${t.id}`} type="button" role="tab" className={tab === t.id ? "on" : ""} aria-selected={tab === t.id} aria-controls={`ft-panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </div>
 
+      <div role="tabpanel" id="ft-panel-tienda" aria-labelledby="ft-tab-tienda" hidden={tab !== "tienda"}>
+        {tab === "tienda" && <StorePhotos />}
+      </div>
+
+      <div role="tabpanel" id="ft-panel-galeria" aria-labelledby="ft-tab-galeria" hidden={tab !== "galeria"} className={tab === "galeria" ? "stack g5" : undefined}>
       <div className="a-seg" role="radiogroup" aria-label="Mostrar" style={{ alignSelf: "flex-start", maxWidth: "100%", overflowX: "auto" }}>
         {([["all", "Todas"], ["ig", "De Instagram"], ["upload", "Tuyas"], ["unused", "Sin usar"]] as [Filter, string][]).map(([k, l]) => (
           <button key={k} type="button" role="radio" aria-checked={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{l} · {counts[k]}</button>
@@ -135,6 +151,7 @@ export function PhotosView() {
       ) : (
         <p className="a-sub">{filter === "upload" ? "Aún no subes fotos." : "No hay fotos para mostrar."}</p>
       )}
+      </div>
     </AdminPage>
   );
 }
