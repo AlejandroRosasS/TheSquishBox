@@ -662,3 +662,4 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .sp-logo { display: inline-flex; align-items: center; justify-content: center; padding: 16px; border-radius: 10px; background: var(--a-sunken); height: 112px; }
 .sp-logo img { height: 100%; width: auto; max-width: 240px; object-fit: contain; }
 @container page (max-width: 760px) { .sp-row { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+.sp-publish { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
