@@ -637,3 +637,9 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
   .am-band-n { grid-column: 1 / -1; text-align: left; padding: 0; }
   .am-item-f, .am-sim { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tamaños ideales de imágenes (ImageSizesGuide) */
+.a-sizes { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.4; }
+.a-sizes th, .a-sizes td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--a-border); }
+.a-sizes th { font-size: 12px; color: var(--a-text-2); font-weight: 700; }
+.a-sizes tr:last-child td { border-bottom: 0; }

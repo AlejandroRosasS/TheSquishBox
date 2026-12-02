@@ -13,6 +13,7 @@ import { useInventory } from "../AdminInventory";
 import { AdminPage, DemoNote } from "../AdminPage";
 import { dayLabel } from "../AdminSales";
 import { Thumb, UploadButton } from "../PhotoPicker";
+import { ImageSizeHint } from "../ImageSize";
 import { AIBox, AIClose, AIPlus, AISearch, AITrash } from "../AdminIcons";
 import { QuotesPanel, RecipesPanel } from "./QuotePanels";
 
@@ -266,6 +267,7 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: (id?: string)
       <div className="a-field">
         <span style={{ fontSize: 13, fontWeight: 600 }}>Fotos</span>
         <p className="a-cap">Para que quien compra o arma sepa exactamente cuál es.</p>
+        <ImageSizeHint spec="supply" />
         <div className="row g2" style={{ flexWrap: "wrap" }}>
           {f.photos.map((p) => (
             <span key={p} className="inv-photo"><Thumb src={p} alt={f.name} /><button type="button" className="a-btn ghost sm" aria-label="Quitar foto" onClick={() => setF({ ...f, photos: f.photos.filter((x) => x !== p) })}><AIClose size="sm" /></button></span>

@@ -7,6 +7,8 @@ import { useAdmin } from "../AdminContext";
 import { useAdminMedia } from "../AdminMedia";
 import { ColorField } from "../ColorField";
 import { PhotoPicker } from "../PhotoPicker";
+import { ImageSizeHint } from "../ImageSize";
+import { OTHER_IMAGES } from "@/lib/media";
 
 /** Nombre, subtítulo del panel y logo de la marca (parte del documento de Apariencia). */
 export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Brand) => void }) {
@@ -48,7 +50,8 @@ export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Bra
             {value.logo.type === "image" ? (
               <div className="stack g2">
                 <button className="a-btn" type="button" style={{ alignSelf: "flex-start" }} onClick={() => setPicking(true)}>{value.logo.image ? "Cambiar imagen" : "Elegir imagen"}</button>
-                <p className="a-cap">Se muestra con su forma: redonda, cuadrada o alargada, sin recortarla. Usa un PNG con fondo transparente o un JPG con su propio fondo, de al menos 400 px de alto.</p>
+                <p className="a-cap">Se muestra con su forma: redonda, cuadrada o alargada, sin recortarla.</p>
+                <ImageSizeHint spec="logo" />
               </div>
             ) : (
               <ColorField id="br-bg" label="Fondo del logo" hint="círculo detrás de las letras" value={value.logo.background ?? "#141018"} onChange={(hex) => setLogo({ background: hex })} />
@@ -82,7 +85,7 @@ export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Bra
       <PhotoPicker
         open={picking}
         title="Logo de la marca"
-        hint="Elige una imagen o sube una nueva. Se verá completa, con su forma."
+        hint={`Elige una imagen o sube una nueva. Se verá completa, con su forma. Tamaño ideal: ${OTHER_IMAGES.logo.size}.`}
         onPick={(src) => { setLogo({ type: "image", image: src }); setPicking(false); }}
         onClose={() => setPicking(false)}
       />

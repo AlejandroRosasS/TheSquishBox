@@ -10,6 +10,7 @@ import { refreshStore } from "@/app/admin/actions";
 import { asset } from "@/lib/assets";
 import { isPlaceholder } from "@/lib/legal";
 import type { Tenant } from "@/lib/types";
+import { ImageSizeHint } from "./ImageSize";
 
 type Yape = NonNullable<Tenant["payments"]["yape"]>;
 type TenantDoc = Tenant & Record<string, unknown>;
@@ -145,6 +146,7 @@ export function YapeSettings() {
           </div>
         </div>
         <span className="a-cap">En Yape: «Mi QR» › Descargar. Se muestra en el checkout junto al número.</span>
+        <ImageSizeHint spec="yapeQr" />
       </div>
       <div className="row between"><div><b>Cobrar con Yape en la tienda</b><p className="a-cap">Apagado, la tienda no muestra la opción de Yape.</p></div><Switch on={on} onChange={setOn} label="Cobrar con Yape" /></div>
       {error && <div className="a-banner warn" role="alert" style={{ fontSize: 13, padding: "10px 12px" }}><span>{error}</span></div>}

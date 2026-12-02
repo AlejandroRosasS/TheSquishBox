@@ -10,6 +10,7 @@ import { useAdminMedia } from "../AdminMedia";
 import { AdminPage } from "../AdminPage";
 import { FrameEditor, type FrameTarget } from "../FrameEditor";
 import { OriginTag, Thumb, UploadButton } from "../PhotoPicker";
+import { ImageSizesGuide, ImageSizesTable } from "../ImageSize";
 import { AICrop, AITrash } from "../AdminIcons";
 
 type Use = { label: string; href: string; format: FormatId; formatM?: FormatId; mobile?: boolean };
@@ -83,14 +84,12 @@ export function PhotosView() {
       </div>
 
       <section className="a-card" aria-labelledby="ft-fmt">
-        <h2 className="a-h2" id="ft-fmt">Formatos de la tienda</h2>
-        <ul className="stack g1" style={{ margin: 0, paddingLeft: 18 }}>
-          <li><b>Productos:</b> vertical 4:5 en celular y escritorio (ideal 1080 × 1350 px).</li>
-          <li><b>Portada:</b> horizontal 16:9 en escritorio (1920 × 1080) y vertical 3:4 en celular (1080 × 1440). Conviene una foto para cada uno.</li>
-          <li><b>Accesos por línea:</b> vertical 4:5 en escritorio y horizontal 16:10 en celular.</li>
-          <li><b>Banda de pedido especial y «¿Qué hay dentro?»:</b> vertical 4:5.</li>
-        </ul>
-        <p className="a-cap">Las fotos de Instagram suelen ser cuadradas o 4:5 y de baja resolución: para la portada en escritorio sube una foto propia horizontal.</p>
+        <div className="row between g2 wrap-row" style={{ alignItems: "center" }}>
+          <h2 className="a-h2" id="ft-fmt">Tamaño ideal de cada imagen</h2>
+          <ImageSizesGuide />
+        </div>
+        <ImageSizesTable />
+        <p className="a-cap">Cada carga de imagen del panel muestra su tamaño ideal. Las fotos de Instagram suelen ser cuadradas o 4:5: para la portada en escritorio sube una foto propia horizontal.</p>
       </section>
 
       <div className="a-seg" role="radiogroup" aria-label="Mostrar" style={{ alignSelf: "flex-start", maxWidth: "100%", overflowX: "auto" }}>
