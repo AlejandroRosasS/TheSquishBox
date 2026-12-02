@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
 import { useState } from "react";
 import { Logo } from "@/components/Logo";
@@ -9,18 +10,21 @@ import { ColorField } from "../ColorField";
 import { PhotoPicker } from "../PhotoPicker";
 import { ImageSizeHint } from "../ImageSize";
 import { OTHER_IMAGES } from "@/lib/media";
+import { asset } from "@/lib/assets";
+import { faviconOf } from "@/lib/brand";
 
 /** Nombre, subtítulo del panel y logo de la marca (parte del documento de Apariencia). */
 export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Brand) => void }) {
   const { bundle } = useAdmin();
   const { resolve } = useAdminMedia();
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<null | "logo" | "favicon">(null);
   const hasLetters = !!bundle.tenant.logo.lines?.length;
   const shown = withBrand(bundle.tenant, value);
   const setLogo = (patch: Partial<Brand["logo"]>) => onChange({ ...value, logo: { ...value.logo, ...patch } });
   const noName = !value.name.trim();
   const ink = bundle.storefront.brand.ink;
   const footerBg = bundle.tenant.brandColors[ink] ?? ink;
+  const fav = value.favicon || faviconOf(shown);
 
   return (
     <section className="a-card" aria-labelledby="ap-brand">
@@ -49,13 +53,24 @@ export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Bra
             )}
             {value.logo.type === "image" ? (
               <div className="stack g2">
-                <button className="a-btn" type="button" style={{ alignSelf: "flex-start" }} onClick={() => setPicking(true)}>{value.logo.image ? "Cambiar imagen" : "Elegir imagen"}</button>
+                <button className="a-btn" type="button" style={{ alignSelf: "flex-start" }} onClick={() => setPicking("logo")}>{value.logo.image ? "Cambiar imagen" : "Elegir imagen"}</button>
                 <p className="a-cap">Se muestra con su forma: redonda, cuadrada o alargada, sin recortarla.</p>
                 <ImageSizeHint spec="logo" />
               </div>
             ) : (
               <ColorField id="br-bg" label="Fondo del logo" hint="círculo detrás de las letras" value={value.logo.background ?? "#141018"} onChange={(hex) => setLogo({ background: hex })} />
             )}
+          </fieldset>
+
+          <fieldset className="stack g2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="a-label" style={{ marginBottom: 8 }}>Ícono de la pestaña (favicon)</legend>
+            <div className="row g3 wrap-row" style={{ alignItems: "center" }}>
+              {fav ? <img className="fav-prev" src={resolve(fav) ?? asset(bundle.tenant.slug, fav)} alt="" width={48} height={48} /> : <span className="fav-prev" aria-hidden="true" />}
+              <button className="a-btn" type="button" onClick={() => setPicking("favicon")}>{value.favicon ? "Cambiar ícono" : "Elegir ícono"}</button>
+              {value.favicon && <button className="a-btn ghost" type="button" onClick={() => { const next = { ...value }; delete next.favicon; onChange(next); }}>Usar el logo</button>}
+            </div>
+            <p className="a-cap">{value.favicon ? "Se ve en la pestaña del navegador y junto a tu tienda en Google." : "Hoy se usa tu logo. Sube un ícono cuadrado si el logo no se entiende en chiquito."}</p>
+            <ImageSizeHint spec="favicon" />
           </fieldset>
         </div>
 
@@ -71,6 +86,13 @@ export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Bra
               </div>
             </div>
           </div>
+          <div className="brand-prev">
+            <span className="a-cap">Pestaña del navegador</span>
+            <span className="fav-tab">
+              {fav ? <img src={resolve(fav) ?? asset(bundle.tenant.slug, fav)} alt="" width={16} height={16} /> : <span className="fav-none" />}
+              <span>{shown.name}</span>
+            </span>
+          </div>
           <div className="brand-prev store-tone">
             <span className="a-cap">Cabecera de la tienda</span>
             <Logo tenant={shown} resolve={resolve} />
@@ -83,11 +105,13 @@ export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Bra
       </div>
 
       <PhotoPicker
-        open={picking}
-        title="Logo de la marca"
-        hint={`Elige una imagen o sube una nueva. Se verá completa, con su forma. Tamaño ideal: ${OTHER_IMAGES.logo.size}.`}
-        onPick={(src) => { setLogo({ type: "image", image: src }); setPicking(false); }}
-        onClose={() => setPicking(false)}
+        open={!!picking}
+        title={picking === "favicon" ? "Ícono de la pestaña" : "Logo de la marca"}
+        hint={picking === "favicon"
+          ? `Cuadrado, con el símbolo o la inicial de tu marca. Tamaño ideal: ${OTHER_IMAGES.favicon.size}, PNG.`
+          : `Elige una imagen o sube una nueva. Se verá completa, con su forma. Tamaño ideal: ${OTHER_IMAGES.logo.size}.`}
+        onPick={(src) => { if (picking === "favicon") onChange({ ...value, favicon: src }); else setLogo({ type: "image", image: src }); setPicking(null); }}
+        onClose={() => setPicking(null)}
       />
     </section>
   );

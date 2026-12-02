@@ -17,6 +17,8 @@ export type Brand = {
     /** Fondo del logo con letras. */
     background?: string;
   };
+  /** Ícono de la pestaña (favicon). Vacío = se usa el logo. */
+  favicon?: string;
 };
 
 /** Documento publicado de Admin › Apariencia. `brand` falta en lo publicado antes de que existiera. */
@@ -34,7 +36,13 @@ export function brandOf(tenant: Tenant): Brand {
       ...(tenant.logo.image ? { image: tenant.logo.image } : {}),
       ...(tenant.logo.background ? { background: tenant.logo.background } : {}),
     },
+    ...(tenant.favicon ? { favicon: tenant.favicon } : {}),
   };
+}
+
+/** Imagen del ícono de la pestaña: el favicon propio o, si no hay, el logo con imagen. */
+export function faviconOf(tenant: Tenant): string | undefined {
+  return tenant.favicon || (tenant.logo.image ? tenant.logo.image : undefined);
 }
 
 /** Marca con la identidad publicada aplicada. Sin `brand` devuelve la misma marca. */
@@ -48,6 +56,7 @@ export function withBrand(tenant: Tenant, brand?: Partial<Brand> | null): Tenant
     ...tenant,
     name,
     panelSubtitle: brand.subtitle?.trim() || tenant.panelSubtitle,
+    ...(brand.favicon ? { favicon: brand.favicon } : {}),
     logo: {
       ...tenant.logo,
       type,

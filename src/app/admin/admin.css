@@ -663,3 +663,9 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .sp-logo img { height: 100%; width: auto; max-width: 240px; object-fit: contain; }
 @container page (max-width: 760px) { .sp-row { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 .sp-publish { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* Favicon (Apariencia) */
+.fav-prev { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--a-sunken); border: 1px solid var(--a-border); flex: none; display: inline-block; }
+.fav-tab { display: inline-flex; align-items: center; gap: 8px; max-width: 220px; padding: 8px 12px; border-radius: 10px 10px 0 0; background: #fff; border: 1px solid var(--a-border); border-bottom: 0; font-size: 12px; color: var(--a-text); }
+.fav-tab img, .fav-tab .fav-none { width: 16px; height: 16px; border-radius: 3px; object-fit: cover; flex: none; background: var(--a-sunken); }
+.fav-tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
