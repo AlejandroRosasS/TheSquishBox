@@ -7,7 +7,7 @@ import { useAdminMedia, useMeasure } from "./AdminMedia";
 import { FrameEditor } from "./FrameEditor";
 import { OriginTag, PhotoPicker } from "./PhotoPicker";
 import { AICrop, AIRefresh, AIUndo } from "./AdminIcons";
-import { IdealSize, SlotSizeHelp } from "./ImageSize";
+import { SlotSizeHelp, SlotSizes } from "./ImageSize";
 
 type Value = { image: string; imageMobile?: string };
 
@@ -23,7 +23,6 @@ function Preview({ src, format, label, max = 260 }: { src: string; format: Forma
         <MediaProvider mode="d"><Photo src={src} alt="" slot={format} /></MediaProvider>
         <OriginTag item={media[src]} />
       </div>
-      <IdealSize format={format} prefix="Ideal" />
       {warn && <p className="a-cap warn-txt" role="note">{warn}</p>}
     </div>
   );
@@ -55,6 +54,7 @@ export function SlotImage({ slotKey, value, onChange, compact }: { slotKey: stri
         <span id={id} style={{ fontSize: 13, fontWeight: 600 }}>{two ? "Fotos (escritorio y celular)" : "Foto"}</span>
         <SlotSizeHelp slot={slot} />
       </span>
+      <SlotSizes slot={slot} />
       <div className={two ? "slot-pair" : "stack"} style={two ? (compact ? { maxWidth: 320 } : undefined) : { maxWidth: compact ? 150 : 260 }}>
         <div className="stack g2">
           <Preview src={value.image} format={slot.d} label={two ? "Escritorio" : "En la tienda"} max={max} />

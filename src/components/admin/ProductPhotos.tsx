@@ -8,7 +8,7 @@ import { useAdmin } from "./AdminContext";
 import { useAdminMedia } from "./AdminMedia";
 import { FrameEditor } from "./FrameEditor";
 import { OriginTag, PhotoPicker, UploadButton } from "./PhotoPicker";
-import { IdealSize, SlotSizeHelp } from "./ImageSize";
+import { SlotSizeHelp, SlotSizes } from "./ImageSize";
 import { AICrop, AIImage, AIInstagram, AIPlus, AIRefresh, AITrash, AIUp, AIUndo } from "./AdminIcons";
 
 /**
@@ -95,10 +95,10 @@ export function ProductPhotos({ product: p, onChange }: { product: AdminProduct;
         <button className="a-btn sm" type="button" onClick={() => setPicker({ mode: "add" })}><AIPlus size="sm" /> Agregar foto</button>
         <UploadButton className="a-btn sm" label="Subir fotos" onUploaded={(srcs) => set([...p.images, ...srcs])} />
       </div>
-      <span className="row g2 wrap-row" style={{ alignItems: "center" }}>
-        <IdealSize format={SLOTS.product.d} />
+      <div className="row g3 wrap-row" style={{ alignItems: "center" }}>
+        <SlotSizes slot={SLOTS.product} />
         <SlotSizeHelp slot={SLOTS.product} />
-      </span>
+      </div>
 
       <PhotoPicker
         open={!!picker}

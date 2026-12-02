@@ -1,6 +1,6 @@
 "use client";
 
-import { FORMATS, OTHER_IMAGES, SLOTS, idealSize, slotSpec, type FormatId, type ImageSpec, type Slot } from "@/lib/media";
+import { FORMATS, OTHER_IMAGES, idealSize, slotSpec, type FormatId, type ImageSpec, type Slot } from "@/lib/media";
 import { HelpLink } from "./HelpLink";
 
 /**
@@ -8,15 +8,6 @@ import { HelpLink } from "./HelpLink";
  * Estándar del panel: toda carga de imagen muestra su tamaño ideal (ancho × alto en px y forma)
  * y un «¿Qué es esto?» con dónde se ve y cómo dejarla así. Las medidas salen de `lib/media.ts`.
  */
-
-/** «Ideal: 1080 × 1350 px» para una foto con formato. */
-export function IdealSize({ format, prefix = "Tamaño ideal" }: { format: FormatId; prefix?: string }) {
-  return (
-    <span className="a-cap">
-      {prefix}: <b style={{ color: "var(--a-text)" }}>{idealSize(format)}</b> <span className="sr-only">(ancho por alto), </span>· {FORMATS[format].label.toLowerCase()}
-    </span>
-  );
-}
 
 function General() {
   return (
@@ -65,33 +56,22 @@ export function ImageSizeHint({ spec }: { spec: keyof typeof OTHER_IMAGES }) {
   );
 }
 
+/** Medidas ideales de una sección, siempre para escritorio y para celular. */
+export function SlotSizes({ slot }: { slot: Slot }) {
+  const rows: [string, FormatId][] = [["Escritorio", slot.d], ["Celular", slot.m]];
+  return (
+    <dl className="a-dims">
+      {rows.map(([who, f]) => (
+        <div key={who}>
+          <dt>{who}</dt>
+          <dd><b>{idealSize(f)}</b> · {FORMATS[f].label.toLowerCase()}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** Ayuda de una sección con formato (portada, accesos, producto…). */
 export function SlotSizeHelp({ slot }: { slot: Slot }) {
   return <SizeHelp specs={slotSpec(slot)} />;
-}
-
-/** Tabla con el tamaño ideal de todas las imágenes de la tienda. */
-export function ImageSizesTable() {
-  const rows: ImageSpec[] = [...Object.values(SLOTS).flatMap((s) => slotSpec(s)), ...Object.values(OTHER_IMAGES)];
-  return (
-    <div style={{ overflowX: "auto" }}>
-      <table className="a-sizes">
-        <thead><tr><th scope="col">Imagen</th><th scope="col">Tamaño ideal (ancho × alto)</th><th scope="col">Forma</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.label}><td>{r.label}</td><td><b>{r.size}</b></td><td>{r.shape}</td></tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** «Ver tamaños ideales»: la tabla completa con la explicación general. */
-export function ImageSizesGuide() {
-  return (
-    <HelpLink title="Tamaño ideal de cada imagen de la tienda" label="¿Cómo dejo mi foto así?">
-      <General />
-    </HelpLink>
-  );
 }
