@@ -13,11 +13,15 @@ import { opportunities } from "@/lib/shopin/opportunities";
 import { costByBrand, loadCosts, usage30 } from "@/lib/shopin/costs";
 import { Channels, Funnel, Opportunities } from "@/components/shopin/Insights";
 import { conversion, perDay } from "@/components/shopin/format";
+import { launchState } from "@/lib/shopin/launch";
+import { LaunchCard } from "@/components/shopin/Launch";
 
-export default function FichaPage({ params }: { params: Promise<{ slug: string }> }) {
+type Search = Promise<{ creada?: string; cron?: string }>;
+
+export default function FichaPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   return (
     <Suspense fallback={<Loading />}>
-      <Ficha params={params} />
+      <Ficha params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -25,7 +29,7 @@ export default function FichaPage({ params }: { params: Promise<{ slug: string }
 const CHANNEL: Record<string, string> = { telegram: "Telegram", email: "Correo", whatsapp: "WhatsApp" };
 
 /** Ficha de una marca (solo lectura en S1): datos, cobro, equipo, módulos, avisos fallidos e historial. */
-async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
+async function Ficha({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   const access = await shopinAccess();
   if (access.state !== "ok") return <ShopinLogin access={access} />;
   const { slug } = await params;
@@ -39,12 +43,15 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
     );
   }
   const { brand: b } = d;
-  const [dom, ins, costs, usage] = await Promise.all([
+  const [dom, ins, costs, usage, launch, sp] = await Promise.all([
     b.domain ? checkDomain(b.domain) : null,
     b.ga ? gaInsights(b.ga.propertyId) : null,
     loadCosts(),
     usage30(),
+    launchState(b),
+    searchParams,
   ]);
+  const launchCard = <LaunchCard b={b} l={launch} canEdit={access.role === "owner"} />;
   const cost = costs.ready ? costByBrand(d.all, costs, usage).get(b.id) : undefined;
   const opps = opportunities(b, ins);
   const now = serverNow();
@@ -67,6 +74,14 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
           </a>
         )}
       </div>
+
+      {sp.creada && (
+        <p className="shp-ok" role="status">
+          Marca creada. Sigue la lista de lanzamiento: lo marcado como «Tú» se hace en Vercel, el DNS y el admin de la marca.
+          {sp.cron && <span className="warn"> El cron de avisos no se pudo crear: {sp.cron}</span>}
+        </p>
+      )}
+      {b.status === "pilot" && launchCard}
 
       <div className="a-grid2">
         <section className="a-card">
@@ -243,6 +258,7 @@ async function Ficha({ params }: { params: Promise<{ slug: string }> }) {
           </ul>
         )}
       </section>
+      {b.status !== "pilot" && launchCard}
     </ShopinShell>
   );
 }
