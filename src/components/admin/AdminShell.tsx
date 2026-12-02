@@ -13,7 +13,7 @@ import { useToday } from "@/lib/useToday";
 import { useRole } from "./useRole";
 import { useDb } from "./DbContext";
 import { canSee, isManager } from "@/lib/team/roles";
-import { AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand } from "./AdminIcons";
+import { AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle } from "./AdminIcons";
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
 
@@ -78,6 +78,7 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const store: Item[] = [
     { href: "/admin/apariencia", label: "Apariencia", icon: <AIPalette /> },
     { href: "/admin/textos", label: "Textos", icon: <AIText /> },
+    { href: "/admin/novedades", label: "Novedades", icon: <AISparkle /> },
     { href: "/admin/fotos", label: "Fotos", icon: <AIImage /> },
     { href: "/admin/seo", label: "SEO", icon: <AIGlobe /> },
   ];

@@ -53,14 +53,15 @@ function collectImages(...sources: unknown[]): string[] {
   return [...out].filter((x) => !/logo\./.test(x));
 }
 
-export function TextsView() {
+/** `section` abre esa sección de entrada (ej. «news» desde Novedades del menú). */
+export function TextsView({ section }: { section?: string } = {}) {
   const { bundle, demo, toast } = useAdmin();
   const { tenant, catalog } = bundle;
   const doc = useDoc<Storefront>("texts", bundle.storefront);
   const [appearance] = useStoredDoc<{ tokens: Tokens }>("appearance");
   const form = isContactForm(tenant) ? "contact" : "party";
   const sections = TEXT_SECTIONS.filter((s) => (!s.needsCustomOrder || tenant.customOrder.enabled) && (!s.form || s.form === form));
-  const [secId, setSecIdRaw] = useState(sections[1]?.id ?? sections[0].id);
+  const [secId, setSecIdRaw] = useState(sections.find((s) => s.id === section)?.id ?? sections[1]?.id ?? sections[0].id);
   /** Campo con foco en el editor (ej. "tiles.1.title"): la vista previa lo resalta. */
   const [fieldPath, setFieldPath] = useState<string | null>(null);
   const setSecId = (id: string) => { setSecIdRaw(id); setFieldPath(null); };
