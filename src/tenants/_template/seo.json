@@ -1,0 +1,26 @@
+{
+  "_note": "SEO base de una marca nueva. Se edita desde Admin › SEO.",
+  "siteTitle": "Tu tienda",
+  "titleTemplate": "%s · Tu tienda",
+  "description": "[Descripción de la tienda por definir]",
+  "shareImage": "",
+  "pages": {
+    "tienda": {
+      "title": "Tienda",
+      "description": ""
+    },
+    "fiesta": {
+      "title": "Pedidos especiales",
+      "description": ""
+    },
+    "carrito": {
+      "title": "Tu carrito",
+      "description": ""
+    }
+  },
+  "products": {},
+  "indexing": false,
+  "googleVerification": "",
+  "analyticsId": "",
+  "tagManagerId": ""
+}

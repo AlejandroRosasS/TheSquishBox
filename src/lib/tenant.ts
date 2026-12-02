@@ -1,5 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
-import { adminDemos, tenants, type TenantBundle } from "@/tenants";
+import { adminDemos, templateAdminDemoData, templateBundle, tenants, type TenantBundle } from "@/tenants";
 import { dbConfigured } from "@/lib/db/env";
 import { loadBundleFromDb } from "@/lib/db/bundle";
 import { withDefaults } from "@/lib/defaults";
@@ -14,10 +14,13 @@ export function tenantSlug(): string {
 
 export const tenantTag = (slug: string) => `tenant:${slug}`;
 
+/** Archivos de la marca en el repo, o la plantilla de marca nueva si solo existe en la base. */
+function filesOf(slug: string): TenantBundle {
+  return tenants[slug] ?? templateBundle(slug);
+}
+
 function fileBundle(slug: string): TenantBundle {
-  const bundle = tenants[slug];
-  if (!bundle) throw new Error(`Tenant desconocido: "${slug}". Revisa la variable TENANT.`);
-  return { ...bundle, appearance: null, source: "files" };
+  return { ...filesOf(slug), appearance: null, source: "files" };
 }
 
 /**
@@ -30,11 +33,15 @@ export async function getTenantBundle(): Promise<TenantBundle> {
   cacheTag(tenantTag(slug));
   if (!dbConfigured()) return hours(activeFileBundle(slug));
   const fromDb = await loadBundleFromDb(slug);
-  if (!fromDb) return hours(activeFileBundle(slug));
+  if (!fromDb) {
+    // Una marca sin carpeta en el repo tiene que estar en la base: con la plantilla sola se vería otra tienda.
+    if (!tenants[slug]) throw new Error(`La marca "${slug}" no está en la base ni en src/tenants. Revisa la variable TENANT.`);
+    return hours(activeFileBundle(slug));
+  }
   const { campaigns, nextPriceChange, ...rest } = fromDb;
   const now = Date.now();
-  const files = tenants[slug];
-  const storefront = files ? withDefaults(files.storefront, fromDb.storefront) : fromDb.storefront;
+  const files = filesOf(slug);
+  const storefront = withDefaults(files.storefront, fromDb.storefront);
   // Si una campaña empieza o termina pronto (o vence una novedad), la tienda se vuelve a armar a esa hora (como mínimo cada minuto).
   const nextNews = nextNewsExpiry(storefront, now);
   const untilChange = Math.min(
@@ -50,10 +57,10 @@ export async function getTenantBundle(): Promise<TenantBundle> {
     ...rest,
     catalog: applyCampaigns(fromDb.catalog, campaigns, now),
     // Nombre y logo publicados en Apariencia mandan sobre los datos de la marca.
-    tenant: withBrand(files ? withDefaults(files.tenant, fromDb.tenant) : fromDb.tenant, fromDb.appearance?.brand),
+    tenant: withBrand(withDefaults(files.tenant, fromDb.tenant), fromDb.appearance?.brand),
     // Las novedades vencidas ya no se muestran.
     storefront: withActiveNews(storefront, now),
-    seo: files ? withDefaults(files.seo, fromDb.seo) : fromDb.seo,
+    seo: withDefaults(files.seo, fromDb.seo),
     source: "db",
   };
 }
@@ -75,7 +82,5 @@ export function getFileBundle(): TenantBundle {
 }
 
 export function getAdminDemo(slug: string) {
-  const demo = adminDemos[slug];
-  if (!demo) throw new Error(`No hay datos de ejemplo del admin para "${slug}".`);
-  return demo;
+  return adminDemos[slug] ?? templateAdminDemoData;
 }
