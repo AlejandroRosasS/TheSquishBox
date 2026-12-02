@@ -30,7 +30,7 @@ type Shot = {
 type Pick = { title: string; format: FormatId; set: (src: string) => void };
 /** Un espacio de imagen de la tienda (una sección, un acceso, un producto…). */
 type Entry = { key: string; title: string; slot: Slot; href: string; edit: string; shots: Shot[] };
-type Group = { page: string; entries: Entry[] };
+type Group = { page: string; entries: Entry[]; link?: { href: string; label: string; note: string } };
 
 /** Escritorio y celular de una sección con foto (si usa la misma foto en ambos, igual se muestran los dos recortes). */
 function pair(slot: Slot, v: { image: string; imageMobile?: string }, put: (v: { image: string; imageMobile?: string }) => void): Shot[] {
@@ -150,6 +150,7 @@ export function StorePhotos() {
       setCatalog({ ...catalog, products: catalog.products.map((x) => (x.id === p.id ? { ...x, images, igImages, photosSynced: false } : x)) });
       toast(`Foto de «${p.name}» guardada`);
     };
+    const drafts = catalog.products.filter((p) => p.status === "draft").length;
     const products: Entry[] = catalog.products
       .filter((p) => p.status !== "draft" && p.images.length)
       .map((p) => ({ key: `p-${p.id}`, title: p.name, slot: SLOTS.product, href: `/admin/productos/${encodeURIComponent(p.id)}`, edit: "Agregar u ordenar fotos", shots: p.images.map((src, i) => ({ src, format: SLOTS.product.d, set: setProductPhoto(p, i) })) }));
@@ -160,9 +161,17 @@ export function StorePhotos() {
 
     return [
       { page: "Inicio", entries: home },
-      { page: "Productos (catálogo, página de producto y carrito)", entries: products },
+      {
+        page: "Productos (catálogo, página de producto y carrito)", entries: products,
+        link: {
+          href: "/admin/productos", label: "Ir a Productos",
+          note: drafts
+            ? `Aquí salen los productos publicados. Tienes ${drafts} ${drafts === 1 ? "borrador" : "borradores"} con más fotos por revisar en Productos.`
+            : "Para agregar, ordenar o quitar fotos de un producto, entra a Productos.",
+        },
+      },
       { page: "Otras páginas", entries: other },
-    ].filter((g) => g.entries.length);
+    ].filter((g) => g.entries.length || g.link);
   }, [sf, doc, catalog, setCatalog, toast, bundle.catalog, tenant]);
 
   const logo = tenant.logo.type === "image" && tenant.logo.image ? tenant.logo.image : null;
@@ -236,7 +245,11 @@ export function StorePhotos() {
 
       {groups.map((g, gi) => (
         <section className="a-card stack g3" key={g.page} aria-labelledby={`sp-g${gi}`}>
-          <h2 className="a-h2" id={`sp-g${gi}`}>{g.page}</h2>
+          <div className="row between g2 wrap-row" style={{ alignItems: "center" }}>
+            <h2 className="a-h2" id={`sp-g${gi}`}>{g.page}</h2>
+            {g.link && <Link className="a-btn sm" href={g.link.href}>{g.link.label}</Link>}
+          </div>
+          {g.link && <p className="a-cap" style={{ margin: 0 }}>{g.link.note}</p>}
           {g.entries.map((e) => <EntryRow key={e.key} e={e} onPick={setPick} />)}
         </section>
       ))}
