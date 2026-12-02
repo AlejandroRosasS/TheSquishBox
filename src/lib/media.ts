@@ -113,6 +113,16 @@ export const OTHER_IMAGES = {
     where: "En la cabecera de todas las páginas (64 px de alto), en el pie (112 px de alto) y en el menú del panel. Se muestra completo, sin recortes.",
     tip: "Si es alargado, que no sea más de 2 veces más ancho que alto: si no, se achica para entrar en la cabecera.",
   },
+  favicon: {
+    label: "Ícono de la pestaña (favicon)", size: "512 × 512 px", shape: "cuadrada 1:1, PNG",
+    where: "En la pestaña del navegador (16–32 px), en los favoritos, al guardar la tienda en la pantalla del celular y junto a tu tienda en los resultados de Google.",
+    tip: "Se ve muy chiquito: usa solo el símbolo o la inicial de tu marca, centrado y con buen contraste, sin textos largos. Si no subes uno, se usa tu logo.",
+  },
+  share: {
+    label: "Imagen al compartir", size: "1200 × 630 px", shape: "horizontal 1.91:1",
+    where: "La foto que sale cuando alguien comparte el link de tu tienda por WhatsApp, Facebook o Instagram. Los productos usan su primera foto.",
+    tip: "WhatsApp a veces la muestra cuadrada: deja lo importante al centro.",
+  },
   yapeQr: {
     label: "QR de Yape", size: "600 × 600 px o más", shape: "cuadrada 1:1",
     where: "En el pago, junto al número de Yape (132 × 132 px). Tiene que verse nítido para que lo puedan escanear.",

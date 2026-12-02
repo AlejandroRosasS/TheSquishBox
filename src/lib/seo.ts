@@ -1,3 +1,4 @@
+import { faviconOf } from "./brand";
 import type { Metadata } from "next";
 import type { TenantBundle } from "@/tenants";
 import type { Product, Seo, SeoPage } from "./types";
@@ -17,6 +18,14 @@ export function applyTemplate(seo: Seo, title: string): string {
 function shareImages(bundle: TenantBundle, image?: string) {
   const src = image || bundle.seo.shareImage;
   return src ? [{ url: asset(bundle.tenant.slug, src) }] : undefined;
+}
+
+/** Ícono de la pestaña y de Google, por marca (favicon propio o el logo). */
+function favicon(bundle: TenantBundle): Metadata["icons"] {
+  const src = faviconOf(bundle.tenant);
+  if (!src) return undefined;
+  const url = asset(bundle.tenant.slug, src);
+  return { icon: [{ url }], apple: [{ url }] };
 }
 
 /** URL pública de la tienda: el dominio de la marca si ya está definido; si no, la de Vercel. */
@@ -39,6 +48,7 @@ export function siteMetadata(bundle: TenantBundle): Metadata {
     metadataBase: siteUrl(tenant.domain),
     title: { default: seo.siteTitle, template: seo.titleTemplate },
     description: seo.description,
+    icons: favicon(bundle),
     openGraph: { type: "website", siteName: tenant.name, locale: tenant.locale.replace("-", "_"), title: seo.siteTitle, description: seo.description, images },
     twitter: { card: images ? "summary_large_image" : "summary", title: seo.siteTitle, description: seo.description },
     robots: seo.indexing ? undefined : { index: false, follow: false },

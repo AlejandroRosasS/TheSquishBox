@@ -24,6 +24,8 @@ export type Tenant = {
   fonts: { display: string; body: string; googleFontsUrl?: string };
   /** Subtítulo debajo del nombre en el menú del panel (se edita en Admin › Apariencia). */
   panelSubtitle?: string;
+  /** Ícono de la pestaña del navegador y de Google (cuadrado). Sin él se usa el logo con imagen. */
+  favicon?: string;
   logo: {
     /** "image": se muestra con su forma propia (redonda, cuadrada o alargada), sin recortarla. */
     type: "css" | "image";

@@ -1,8 +1,12 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { Storefront } from "@/lib/types";
+import type { Seo, Storefront } from "@/lib/types";
+import { useStoredDoc } from "@/lib/admin/useStoredDoc";
+import { faviconOf } from "@/lib/brand";
+import { asset } from "@/lib/assets";
 import type { AdminProduct } from "@/lib/admin/types";
 import { useDoc } from "@/lib/admin/useDoc";
 import { isContactForm } from "@/lib/customOrder";
@@ -110,6 +114,7 @@ export function StorePhotos() {
   const doc = useDoc<Storefront>("texts", bundle.storefront);
   const sf = doc.value;
   const [pick, setPick] = useState<Pick | null>(null);
+  const [seoDoc] = useStoredDoc<Seo>("seo");
 
   const groups = useMemo<Group[]>(() => {
     const T = (sec: string) => `/admin/textos?seccion=${sec}`;
@@ -161,6 +166,8 @@ export function StorePhotos() {
   }, [sf, doc, catalog, setCatalog, toast, bundle.catalog, tenant]);
 
   const logo = tenant.logo.type === "image" && tenant.logo.image ? tenant.logo.image : null;
+  const fav = faviconOf(tenant);
+  const share = (seoDoc.published ?? bundle.seo).shareImage;
 
   return (
     <div className="stack g5">
@@ -175,9 +182,9 @@ export function StorePhotos() {
         </div>
       )}
 
-      {logo && (
-        <section className="a-card stack g3" aria-labelledby="sp-all">
-          <h2 className="a-h2" id="sp-all">Todas las páginas</h2>
+      <section className="a-card stack g3" aria-labelledby="sp-all">
+        <h2 className="a-h2" id="sp-all">Todas las páginas</h2>
+        {logo && (
           <div className="sp-row">
             <div className="stack g2">
               <h3 className="sp-title">Logo</h3>
@@ -186,16 +193,46 @@ export function StorePhotos() {
             </div>
             <div className="sp-shots">
               <figure className="sp-shot">
-                <div className="sp-logo">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={resolve(logo) ?? logo} alt={`Logo de ${tenant.name}`} />
-                </div>
+                <div className="sp-logo"><img src={resolve(logo) ?? logo} alt={`Logo de ${tenant.name}`} /></div>
                 <figcaption className="a-cap">Se muestra completo, sin recorte. {OTHER_IMAGES.logo.shape}.</figcaption>
               </figure>
             </div>
           </div>
-        </section>
-      )}
+        )}
+        <div className="sp-row">
+          <div className="stack g2">
+            <h3 className="sp-title">Ícono de la pestaña (favicon)</h3>
+            <ImageSizeHint spec="favicon" />
+            <div><Link className="a-btn sm" href="/admin/apariencia">Cambiar en Apariencia</Link></div>
+          </div>
+          <div className="sp-shots">
+            <figure className="sp-shot">
+              {fav ? (
+                <div className="row g3" style={{ alignItems: "flex-end" }}>
+                  <img className="fav-prev" style={{ width: 96, height: 96 }} src={resolve(fav) ?? asset(tenant.slug, fav)} alt="" />
+                  <span className="fav-tab"><img src={resolve(fav) ?? asset(tenant.slug, fav)} alt="" width={16} height={16} /><span>{tenant.name}</span></span>
+                </div>
+              ) : <span className="a-cap">Sin ícono: el navegador muestra uno genérico.</span>}
+              <figcaption className="a-cap">{tenant.favicon ? "Ícono propio." : "Hoy se usa tu logo como ícono."} Así se ve en grande y en la pestaña.</figcaption>
+            </figure>
+          </div>
+        </div>
+        {share && (
+          <div className="sp-row">
+            <div className="stack g2">
+              <h3 className="sp-title">Imagen al compartir</h3>
+              <ImageSizeHint spec="share" />
+              <div><Link className="a-btn sm" href="/admin/seo">Cambiar en SEO</Link></div>
+            </div>
+            <div className="sp-shots">
+              <figure className="sp-shot" style={{ width: "min(100%, 400px)" }}>
+                <div className="slot-img" style={{ aspectRatio: "1200 / 630" }}><img src={resolve(share) ?? asset(tenant.slug, share)} alt="" /></div>
+                <figcaption className="a-cap">Así sale el link de tu tienda en WhatsApp y redes.</figcaption>
+              </figure>
+            </div>
+          </div>
+        )}
+      </section>
 
       {groups.map((g, gi) => (
         <section className="a-card stack g3" key={g.page} aria-labelledby={`sp-g${gi}`}>
