@@ -7,6 +7,8 @@ import { dbConfigured } from "@/lib/db/env";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
 import { SHOPIN_NAME, shopinMode } from "@/lib/shopin/mode";
 import { GA_PROPERTY_RE, forgetGa } from "@/lib/shopin/ga";
+import { randomBytes } from "node:crypto";
+import { newBrandDocs, normalizeDomain, validateNewBrand, type NewBrandInput } from "@/lib/shopin/newBrand";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -123,4 +125,129 @@ export async function setUsdRate(raw: string): Promise<Result> {
   if (error) return { ok: false, message: missing(error.message) };
   await audit(o.userId, "cost.usd_rate", null, { rate });
   return { ok: true };
+}
+
+/* ── Alta de marcas ── */
+
+const needs0025 = (m: string) => (/shopin_|base_domain|function .* does not exist/.test(m) ? "Falta correr la migración 0025 en Supabase." : m);
+
+/**
+ * Crea una marca nueva desde la plantilla: marca, documentos publicados, tú como dueño y su ficha.
+ * Con dominio, también crea su cron de avisos (cada minuto, a demo.<dominio>) con un secreto nuevo.
+ */
+export async function createBrand(raw: NewBrandInput): Promise<{ ok: true; slug: string; cron: boolean; cronError?: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const input: NewBrandInput = {
+    ...raw,
+    slug: raw.slug.trim().toLowerCase(),
+    name: raw.name.trim(),
+    baseDomain: raw.baseDomain ? normalizeDomain(raw.baseDomain) : "",
+    instagram: raw.instagram.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/.*$/, ""),
+  };
+  const invalid = validateNewBrand(input);
+  if (invalid) return { ok: false, message: invalid };
+
+  const db = serviceClient();
+  const docs = newBrandDocs(input, new Date().toISOString().slice(0, 10));
+  const { data: tenantId, error } = await db.rpc("shopin_create_brand", {
+    p_slug: input.slug,
+    p_name: input.name,
+    p_base_domain: input.baseDomain,
+    p_docs: docs,
+    p_owner: o.userId,
+  });
+  if (error) return { ok: false, message: needs0025(error.message) };
+  await audit(o.userId, "tenant.created", tenantId as string, { slug: input.slug, name: input.name, base_domain: input.baseDomain || null });
+
+  if (!input.baseDomain) return { ok: true, slug: input.slug, cron: false };
+  const cron = await scheduleCron(o.userId, tenantId as string, input.slug, `demo.${input.baseDomain}`, true);
+  return cron.ok ? { ok: true, slug: input.slug, cron: true } : { ok: true, slug: input.slug, cron: false, cronError: cron.message };
+}
+
+async function scheduleCron(actor: string, tenantId: string, slug: string, host: string, newSecret: boolean): Promise<Result> {
+  const secret = newSecret ? randomBytes(32).toString("hex") : null;
+  const url = `https://${host}/api/alerts/dispatch`;
+  const { error } = await serviceClient().rpc("shopin_set_alert_cron", { p_slug: slug, p_url: url, p_secret: secret });
+  if (error) return { ok: false, message: needs0025(error.message) };
+  await audit(actor, "cron.scheduled", tenantId, { url, new_secret: newSecret });
+  return { ok: true };
+}
+
+/** Crea (o mueve) el cron de avisos de una marca. Con `newSecret`, genera un CRON_SECRET nuevo (hay que pegarlo en Vercel). */
+export async function setAlertCron(slug: string, host: string, newSecret: boolean): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  if (!/^[a-z0-9.-]+$/.test(host)) return { ok: false, message: "Dominio inválido." };
+  const { data: t } = await serviceClient().from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  return scheduleCron(o.userId, t.id, slug, host, newSecret);
+}
+
+/** Muestra el CRON_SECRET de la marca para pegarlo en Vercel. Queda en el historial. */
+export async function revealCronSecret(slug: string): Promise<{ ok: true; secret: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data, error } = await db.rpc("shopin_cron_secret", { p_slug: slug });
+  if (error) return { ok: false, message: needs0025(error.message) };
+  if (!data) return { ok: false, message: "Esta marca todavía no tiene secreto del cron." };
+  await audit(o.userId, "cron.secret_viewed", t.id, {});
+  return { ok: true, secret: data as string };
+}
+
+/** Pone el dominio base (marca.com) de una marca en piloto: su tienda usa demo.<dominio> hasta pasar a producción. */
+export async function setBaseDomain(slug: string, raw: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const base = normalizeDomain(raw);
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(base)) return { ok: false, message: "El dominio va sin https ni www, por ejemplo «marca.com»." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data: acct } = await db.from("tenant_accounts").select("status").eq("tenant_id", t.id).maybeSingle();
+  if (acct && acct.status !== "pilot") return { ok: false, message: "La marca ya está en producción: el dominio no se cambia desde aquí." };
+  const { error } = await db
+    .from("tenant_accounts")
+    .upsert({ tenant_id: t.id, base_domain: base, updated_at: new Date().toISOString(), updated_by: o.userId }, { onConflict: "tenant_id" });
+  if (error) return { ok: false, message: needs0025(error.message) };
+  // La tienda en demo usa demo.<dominio> para sus enlaces (SEO, link de pago, correos).
+  const { data: docs } = await db.from("site_docs").select("stage, body").eq("tenant_id", t.id).eq("kind", "tenant");
+  for (const d of docs ?? []) {
+    await db.from("site_docs").update({ body: { ...(d.body as object), domain: `demo.${base}` }, updated_at: new Date().toISOString() }).eq("tenant_id", t.id).eq("kind", "tenant").eq("stage", d.stage);
+  }
+  await audit(o.userId, "tenant.base_domain", t.id, { base_domain: base });
+  return { ok: true };
+}
+
+/** Borra los pedidos de prueba de una marca en piloto y deja la numeración en 0. Pide escribir el identificador. */
+export async function resetTestOrders(slug: string, confirm: string): Promise<{ ok: true; deleted: number } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  if (confirm.trim() !== slug) return { ok: false, message: `Escribe «${slug}» para confirmar.` };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  // Respaldo en el historial antes de borrar (son pocos: la función se niega con más de 50).
+  const { data: backup } = await db.from("orders").select("*").eq("tenant_id", t.id);
+  const { data, error } = await db.rpc("shopin_reset_test_orders", { p_slug: slug });
+  if (error) return { ok: false, message: needs0025(error.message) };
+  await audit(o.userId, "orders.test_deleted", t.id, { deleted: data, backup: backup ?? [] });
+  return { ok: true, deleted: Number(data) || 0 };
+}
+
+/** Pasa la marca a producción: dominio www en sus documentos, estado «activa» y cron de avisos a www. Pide escribir el identificador. */
+export async function goLive(slug: string, confirm: string): Promise<{ ok: true; host: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  if (confirm.trim() !== slug) return { ok: false, message: `Escribe «${slug}» para confirmar.` };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data, error } = await db.rpc("shopin_go_live", { p_slug: slug });
+  if (error) return { ok: false, message: needs0025(error.message) };
+  await audit(o.userId, "tenant.go_live", t.id, { host: data });
+  return { ok: true, host: data as string };
 }

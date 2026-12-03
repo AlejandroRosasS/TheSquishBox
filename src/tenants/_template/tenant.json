@@ -1,0 +1,83 @@
+{
+  "slug": "_template",
+  "name": "Tu tienda",
+  "instagram": "[usuario por definir]",
+  "city": "Lima, Perú",
+  "tagline": "[Lema por definir]",
+  "motto": "[Frase por definir]",
+  "domain": "[dominio por definir]",
+  "whatsapp": "+51 9XX XXX XXX",
+  "currency": "PEN",
+  "locale": "es-PE",
+  "fonts": {
+    "display": "Fraunces",
+    "body": "Manrope",
+    "googleFontsUrl": "https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,400&family=Manrope:wght@400;500;600;700;800&display=swap"
+  },
+  "logo": {
+    "type": "css",
+    "lines": [
+      {
+        "text": "TU",
+        "color": "#FFFFFF"
+      },
+      {
+        "text": "Tienda",
+        "color": "#E6E1D6"
+      }
+    ],
+    "background": "#2F3A33"
+  },
+  "brandColors": {
+    "ink": "#2F3A33",
+    "cream": "#F4F1EA",
+    "gold": "#B08A4E",
+    "sage": "#5E7360",
+    "rose": "#D8A7A0",
+    "white": "#FCFAF6"
+  },
+  "defaultPalette": "original",
+  "palettes": {
+    "original": {
+      "name": "Original",
+      "bg": "#F4F1EA",
+      "surface": "#FCFAF6",
+      "primary": "#2F3A33",
+      "onPrimary": "#FCFAF6",
+      "accent": "#B08A4E",
+      "text": "#24291F",
+      "text2": "#5F5A50",
+      "border": "#E2DCCF"
+    }
+  },
+  "highlights": [],
+  "customOrder": {
+    "enabled": true,
+    "form": "contact",
+    "label": "Contacto",
+    "description": "Mensajes que llegan desde la página Contacto",
+    "adminLabel": "Mensajes de contacto",
+    "adminShort": "Contacto"
+  },
+  "payments": {
+    "provider": "culqi",
+    "methods": [
+      "yape"
+    ],
+    "yape": {
+      "phone": "+51 9XX XXX XXX",
+      "qr": ""
+    }
+  },
+  "fulfillment": {
+    "delivery": "Lima Metropolitana, tarifa por distrito (configurable)",
+    "pickup": "Recojo (dirección por definir)"
+  },
+  "salesChannels": [
+    "web",
+    "instagram",
+    "ferias",
+    "otros"
+  ],
+  "notes": "Plantilla de marca nueva: la usan las marcas que solo existen en la base (sin carpeta en el repo) y el alta desde Shopin. Lo que está entre corchetes o con XX es placeholder."
+}

@@ -34,6 +34,11 @@ async function Marcas() {
             {plural(totals.orders, "pedido", "pedidos")} y {money(totals.sales)} en ventas.
           </p>
         </div>
+        {access.role === "owner" && (
+          <Link className="a-btn primary" href="/shopin/nueva">
+            Nueva marca
+          </Link>
+        )}
       </div>
 
       <section className="a-card flush" aria-label="Lista de marcas">

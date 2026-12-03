@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { exchangeCode, fetchAccount, igMock } from "@/lib/instagram/graph";
-import { tenants } from "@/tenants";
+import { getTenantBundle } from "@/lib/tenant";
 import { currentMember, redirectUri, STATE_COOKIE } from "@/lib/instagram/auth";
 import { serviceClient } from "@/lib/db/service";
 import { syncTenant } from "@/lib/instagram/sync";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     const auth = igMock()
       ? { token: "mock", expiresAt: null }
       : await exchangeCode(code, redirectUri(req));
-    const profile = await fetchAccount(auth.token, tenants[me.slug]?.tenant.instagram);
+    const profile = await fetchAccount(auth.token, (await getTenantBundle()).tenant.instagram);
     const db = serviceClient();
     const { error } = await db.from("ig_accounts").upsert({
       tenant_id: me.tenantId,

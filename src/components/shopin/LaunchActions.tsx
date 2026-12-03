@@ -1,0 +1,171 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { goLive, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain } from "@/app/shopin/actions";
+
+type Msg = { ok: boolean; text: string } | null;
+
+function Status({ msg }: { msg: Msg }) {
+  if (!msg) return null;
+  return (
+    <p className={msg.ok ? "a-cap" : "shp-err"} role="status">
+      {msg.text}
+    </p>
+  );
+}
+
+/** Dominio base de la marca (marca.com). */
+export function BaseDomainForm({ slug }: { slug: string }) {
+  const [value, setValue] = useState("");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <form
+      className="shp-ga-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = await setBaseDomain(slug, value);
+          setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.message });
+          if (r.ok) router.refresh();
+        });
+      }}
+    >
+      <div className="a-field">
+        <label htmlFor="ln-domain">Dominio de la marca</label>
+        <input id="ln-domain" className="a-input" placeholder="marca.com" value={value} onChange={(e) => setValue(e.target.value)} disabled={pending} />
+      </div>
+      <button type="submit" className="a-btn primary" disabled={!value.trim() || pending}>
+        {pending ? "Guardando…" : "Guardar dominio"}
+      </button>
+      <Status msg={msg} />
+    </form>
+  );
+}
+
+/** Crea el cron de avisos (con secreto nuevo) o lo vuelve a apuntar. */
+export function CronButton({ slug, host, hasSecret, label }: { slug: string; host: string; hasSecret: boolean; label: string }) {
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <div className="shp-act">
+      <button
+        type="button"
+        className="a-btn"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await setAlertCron(slug, host, !hasSecret);
+            setMsg(r.ok ? { ok: true, text: hasSecret ? "Listo." : "Listo. Pega el CRON_SECRET nuevo en Vercel y haz Redeploy." } : { ok: false, text: r.message });
+            if (r.ok) router.refresh();
+          })
+        }
+      >
+        {pending ? "Creando…" : label}
+      </button>
+      <Status msg={msg} />
+    </div>
+  );
+}
+
+/** Variables para pegar en el proyecto de Vercel de la marca (Settings › Environment Variables › Import .env). */
+export function EnvBlock({ slug, text, hasSecret }: { slug: string; text: string; hasSecret: boolean }) {
+  const [shown, setShown] = useState(text);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="stack g2">
+      <pre className="shp-env" aria-label="Variables para Vercel">
+        {shown}
+      </pre>
+      <div className="shp-act">
+        {hasSecret && shown === text && (
+          <button
+            type="button"
+            className="a-btn"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const r = await revealCronSecret(slug);
+                if (!r.ok) return setMsg({ ok: false, text: r.message });
+                setShown(text.replace(/^CRON_SECRET=.*$/m, `CRON_SECRET=${r.secret}`));
+              })
+            }
+          >
+            Mostrar secreto
+          </button>
+        )}
+        <button
+          type="button"
+          className="a-btn"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(shown);
+              setMsg({ ok: true, text: "Copiado." });
+            } catch {
+              setMsg({ ok: false, text: "No se pudo copiar: selecciona el texto a mano." });
+            }
+          }}
+        >
+          Copiar
+        </button>
+        <Status msg={msg} />
+      </div>
+    </div>
+  );
+}
+
+/** Botón que pide escribir el identificador de la marca antes de correr algo que no se deshace. */
+export function ConfirmAction({ slug, kind, label, warning }: { slug: string; kind: "reset" | "golive"; label: string; warning: string }) {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  if (!open)
+    return (
+      <div className="shp-act">
+        <button type="button" className="a-btn" onClick={() => setOpen(true)}>
+          {label}
+        </button>
+        <Status msg={msg} />
+      </div>
+    );
+  const id = `cf-${kind}`;
+  return (
+    <form
+      className="shp-confirm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = kind === "reset" ? await resetTestOrders(slug, confirm) : await goLive(slug, confirm);
+          if (!r.ok) return setMsg({ ok: false, text: r.message });
+          setMsg({ ok: true, text: "deleted" in r ? `Listo: ${r.deleted} pedidos borrados.` : `Listo: la marca usa ${r.host}. Ahora cambia las variables en Vercel y haz Redeploy.` });
+          setOpen(false);
+          setConfirm("");
+          router.refresh();
+        });
+      }}
+    >
+      <p className="a-cap">{warning}</p>
+      <div className="a-field">
+        <label htmlFor={id}>
+          Escribe <strong>{slug}</strong> para confirmar
+        </label>
+        <input id={id} className="a-input" autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={pending} />
+      </div>
+      <div className="shp-act">
+        <button type="submit" className="a-btn primary" disabled={confirm.trim() !== slug || pending}>
+          {pending ? "Un momento…" : label}
+        </button>
+        <button type="button" className="a-btn" onClick={() => setOpen(false)} disabled={pending}>
+          Cancelar
+        </button>
+      </div>
+      <Status msg={msg} />
+    </form>
+  );
+}

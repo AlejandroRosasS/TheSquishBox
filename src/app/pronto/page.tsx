@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
-import { getFileBundle } from "@/lib/tenant";
+import { getTenantBundle } from "@/lib/tenant";
 import { asset } from "@/lib/assets";
 import { Logo } from "@/components/Logo";
 import { whatsappLink } from "@/lib/format";
@@ -14,8 +14,8 @@ const FALLBACK = {
   photos: [] as string[],
 };
 
-export function generateMetadata(): Metadata {
-  const { tenant, storefront } = getFileBundle();
+export async function generateMetadata(): Promise<Metadata> {
+  const { tenant, storefront } = await getTenantBundle();
   return {
     title: { absolute: `${tenant.name} · Muy pronto` },
     description: (storefront.comingSoon ?? FALLBACK).metaDescription,
@@ -114,8 +114,9 @@ function Editorial({ tenant, cs }: { tenant: Tenant; cs: typeof FALLBACK & { wha
   );
 }
 
-export default function ComingSoon() {
-  const { tenant, storefront } = getFileBundle();
+/** Sale de lo publicado (base), así funciona también para una marca sin carpeta en el repo. */
+export default async function ComingSoon() {
+  const { tenant, storefront } = await getTenantBundle();
   const cs = { ...FALLBACK, ...storefront.comingSoon };
   if (cs.layout === "editorial") return <Editorial tenant={tenant} cs={cs} />;
   const style = Object.fromEntries(Object.entries(cs.colors ?? {}).map(([k, v]) => [`--${k}`, v])) as CSSProperties;

@@ -12,6 +12,11 @@ import bloomStorefront from "./bloom/storefront.json";
 import bloomSeo from "./bloom/seo.json";
 import bloomAdminDemo from "./bloom/admin-demo.json";
 import bloomMedia from "./bloom/media.json";
+import templateTenant from "./_template/tenant.json";
+import templateCatalog from "./_template/catalog.json";
+import templateStorefront from "./_template/storefront.json";
+import templateSeo from "./_template/seo.json";
+import templateAdminDemo from "./_template/admin-demo.json";
 import sharedLegal from "./_shared/legal.json";
 import { withDefaults } from "@/lib/defaults";
 import type { MediaMap } from "@/lib/media";
@@ -64,3 +69,20 @@ export const tenants: Record<string, TenantBundle> = {
     media: bloomMedia as MediaMap,
   },
 };
+
+/**
+ * Plantilla de marca nueva (src/tenants/_template). La usan las marcas que solo existen en la base
+ * (sin carpeta en el repo): completa las claves que falten en lo publicado y arma «en construcción»
+ * mientras la base no responde. También es la base de los documentos que crea el alta desde Shopin.
+ */
+export function templateBundle(slug: string): TenantBundle {
+  return {
+    tenant: { ...(templateTenant as Tenant), slug },
+    catalog: templateCatalog as unknown as Catalog,
+    storefront: storefrontOf(templateStorefront),
+    seo: templateSeo as Seo,
+    media: {},
+  };
+}
+
+export const templateAdminDemoData = templateAdminDemo as unknown as AdminDemo;

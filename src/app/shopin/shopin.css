@@ -56,3 +56,31 @@
   .shp-kv dd { margin-bottom: 8px; }
 }
 @media (max-width: 760px) { .shp-me span { display: none; } .shp-me { margin-left: auto; } }
+
+/* Alta de marcas */
+.shp-new { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
+.shp-new > .shp-err, .shp-new > button, .shp-new-colors { grid-column: 1 / -1; }
+.shp-new > button { justify-self: start; }
+.shp-new-colors { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; }
+.shp-new-colors .a-cap { flex-basis: 100%; margin: 0; }
+.shp-color { width: 88px; height: 44px; padding: 2px; border: 1px solid var(--a-border); border-radius: 10px; background: var(--a-surface); cursor: pointer; }
+@media (max-width: 760px) { .shp-new { grid-template-columns: minmax(0, 1fr); } }
+.shp-ok { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--a-green-bg); color: var(--a-green); }
+.shp-launch-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.shp-launch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 980px) { .shp-launch { grid-template-columns: minmax(0, 1fr); } }
+.shp-launch-t { margin: 0; font-size: 14px; font-weight: 800; }
+.shp-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.shp-step { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: start; }
+.shp-step .a-cap { overflow-wrap: anywhere; }
+.shp-step-i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; border: 1.5px solid var(--a-border); color: var(--a-text-2); }
+.shp-step.done .shp-step-i { background: var(--a-green); border-color: transparent; color: #fff; }
+.shp-step.unknown .shp-step-i { border-style: dashed; }
+.shp-launch-acts { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; border-top: 1px solid var(--a-border); padding-top: 16px; }
+.shp-launch-acts > * { flex: 1 1 280px; }
+.shp-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.shp-act p { flex-basis: 100%; margin: 0; }
+.shp-confirm { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--a-border); border-radius: 12px; }
+.shp-confirm p { margin: 0; }
+.shp-env-d summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.shp-env { margin: 0; padding: 12px; border-radius: 10px; background: var(--a-sunken); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

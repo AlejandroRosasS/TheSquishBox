@@ -1,0 +1,354 @@
+{
+  "_note": "Textos base de una marca nueva. Se editan en Admin › Textos; lo que está entre corchetes o con XX es placeholder.",
+  "brand": {
+    "ink": "ink",
+    "emphasis": "gold",
+    "highlights": [
+      {
+        "bg": "ink",
+        "fg": "#FBF8F2"
+      },
+      {
+        "bg": "gold",
+        "fg": "#FBF8F2"
+      },
+      {
+        "bg": "sage",
+        "fg": "#FBF8F2"
+      },
+      {
+        "bg": "rose",
+        "fg": "ink"
+      }
+    ]
+  },
+  "announce": "Delivery en Lima · Coordinamos tu entrega por WhatsApp",
+  "nav": [
+    {
+      "label": "Tienda",
+      "href": "/tienda"
+    },
+    {
+      "label": "Contacto",
+      "href": "/contacto"
+    }
+  ],
+  "hero": {
+    "image": "/tenants/_shared/por-definir.svg",
+    "alt": "Foto principal por definir",
+    "eyebrow": "Tu tienda",
+    "title": "Lo que te gusta, *a un clic*",
+    "lead": "Elige, paga con Yape y coordinamos la entrega por WhatsApp.",
+    "primaryCta": {
+      "label": "Ver productos",
+      "href": "/tienda"
+    },
+    "secondaryCta": {
+      "label": "Escríbenos",
+      "href": "/contacto"
+    }
+  },
+  "highlights": [
+    {
+      "label": "Productos",
+      "href": "/tienda"
+    },
+    {
+      "label": "Contacto",
+      "href": "/contacto"
+    },
+    {
+      "label": "Clientes",
+      "href": "#modelos"
+    },
+    {
+      "label": "Tips",
+      "href": "#tips"
+    }
+  ],
+  "tiles": [
+    {
+      "image": "/tenants/_shared/por-definir.svg",
+      "alt": "Foto por definir",
+      "eyebrow": "Compra directa",
+      "title": "Productos",
+      "href": "/tienda"
+    },
+    {
+      "image": "/tenants/_shared/por-definir.svg",
+      "alt": "Foto por definir",
+      "eyebrow": "Escríbenos",
+      "title": "Pedidos especiales",
+      "href": "/contacto"
+    },
+    {
+      "image": "/tenants/_shared/por-definir.svg",
+      "alt": "Foto por definir",
+      "eyebrow": "Hablemos",
+      "title": "Contacto",
+      "href": "/contacto"
+    }
+  ],
+  "featured": {
+    "eyebrow": "Destacados",
+    "title": "Lo *más pedido*",
+    "productIds": [],
+    "viewAll": "Ver todos",
+    "viewAllMobile": "Ver todos los productos"
+  },
+  "partyBand": {
+    "image": "/tenants/_shared/por-definir.svg",
+    "alt": "Foto por definir",
+    "eyebrow": "Pedidos especiales",
+    "title": "¿Buscas algo *especial*?",
+    "lead": "Cuéntanos qué necesitas y te enviamos una propuesta con su precio.",
+    "steps": [
+      "Escríbenos con tu idea",
+      "Te enviamos la propuesta y el precio",
+      "Pagas y coordinamos la entrega"
+    ],
+    "cta": "Escríbenos"
+  },
+  "inside": {
+    "image": "/tenants/_shared/por-definir.svg",
+    "alt": "Foto por definir",
+    "eyebrow": "Nuestra historia",
+    "title": "[Título de la historia por definir]",
+    "lead": "[Quiénes somos, por definir]",
+    "body": "[Cómo trabajamos, por definir]"
+  },
+  "models": {
+    "eyebrow": "Clientes",
+    "title": "Así lucen *en casa* de nuestros clientes",
+    "footnote": "Etiquétanos en Instagram para aparecer aquí.",
+    "max": 6,
+    "photos": []
+  },
+  "tips": {
+    "eyebrow": "Tips",
+    "title": "Para que *te dure más*",
+    "items": []
+  },
+  "news": {
+    "showOnHome": true,
+    "eyebrow": "Novedades",
+    "title": "Lo *último* que publicamos",
+    "items": []
+  },
+  "footer": {
+    "about": "[Descripción corta de la marca por definir]",
+    "shop": [
+      {
+        "label": "Productos",
+        "href": "/tienda"
+      },
+      {
+        "label": "Pedidos especiales",
+        "href": "/contacto"
+      }
+    ],
+    "help": [
+      {
+        "label": "Entregas en Lima",
+        "href": "/entregas"
+      },
+      {
+        "label": "Cambios y devoluciones",
+        "href": "/cambios-y-devoluciones"
+      },
+      {
+        "label": "Contáctanos",
+        "href": "/contacto"
+      }
+    ]
+  },
+  "business": {
+    "legalName": "[Razón social por definir]",
+    "ruc": "[RUC por definir]",
+    "address": "[Dirección por definir]",
+    "email": "[correo por definir]",
+    "phone": "+51 9XX XXX XXX",
+    "hours": "[Horario por definir]"
+  },
+  "catalog": {
+    "title": "Nuestros *productos*",
+    "lead": "Elige el tuyo y coordinamos la entrega por WhatsApp.",
+    "allLabel": "Todos",
+    "priceRanges": [
+      {
+        "label": "Hasta S/ 50",
+        "max": 50
+      },
+      {
+        "label": "S/ 50 – S/ 100",
+        "min": 50,
+        "max": 100
+      },
+      {
+        "label": "Más de S/ 100",
+        "min": 100
+      }
+    ],
+    "partyCta": {
+      "title": "¿No encuentras lo que buscas?",
+      "text": "Escríbenos y lo vemos juntos.",
+      "cta": "Escríbenos"
+    }
+  },
+  "product": {
+    "variantQuestion": "Opción",
+    "partyHint": "¿Buscas algo distinto? [Escríbenos](/contacto).",
+    "deliveryNote": "**Entrega coordinada.** Después de tu compra te escribimos por WhatsApp para acordar fecha y hora. El delivery se calcula según tu distrito.",
+    "tipsTitle": "Tips",
+    "tipsText": "",
+    "soldOutAllText": "Déjanos tu correo y te avisamos cuando vuelva.",
+    "soldOutVariantText": "Déjanos tu correo y te avisamos cuando vuelva. Mientras tanto, elige otra opción.",
+    "moreTitle": "También te puede *gustar*"
+  },
+  "reviews": {
+    "showOnHome": true,
+    "eyebrow": "Reseñas",
+    "title": "Lo que dicen nuestros *clientes*",
+    "productTitle": "Reseñas",
+    "verifiedLabel": "Compra verificada",
+    "replyLabel": "Respuesta de la tienda",
+    "formTitle": "¿Qué te pareció tu pedido?",
+    "formLead": "Califica cada producto. Tu reseña ayuda a otras personas a elegir y nos ayuda a mejorar.",
+    "nameHelp": "Así aparecerá tu nombre en la tienda. Por ejemplo: Ana R.",
+    "commentPlaceholder": "Cuéntanos qué te gustó, cómo llegó, para quién era…",
+    "submit": "Enviar mi reseña",
+    "thanksTitle": "¡Gracias por tu *reseña*!",
+    "thanksText": "La revisamos y la publicamos en la tienda en unos días.",
+    "invalidTitle": "Este link ya no está disponible",
+    "invalidText": "Puede que haya vencido o que esté incompleto. Escríbenos por WhatsApp y te mandamos uno nuevo.",
+    "whatsappMessage": "Hola {nombre}, gracias por tu compra en {marca}. ¿Nos cuentas qué te pareció? Te toma un minuto: {link}",
+    "emailSubject": "¿Qué te pareció tu pedido?",
+    "emailText": "Hola {nombre}, gracias por tu compra en {marca}. Nos encantaría saber qué te pareció. Te toma un minuto.",
+    "emailButton": "Dejar mi reseña"
+  },
+  "cart": {
+    "emptyTitle": "Tu carrito está *vacío*",
+    "emptyLead": "Elige un producto o escríbenos si buscas algo especial.",
+    "emptyPrimary": {
+      "label": "Ver productos",
+      "href": "/tienda"
+    },
+    "emptySecondary": {
+      "label": "Escríbenos",
+      "href": "/contacto"
+    },
+    "popularTitle": "Los más pedidos",
+    "popularIds": [],
+    "deliveryNote": "Coordinamos fecha y hora por WhatsApp después de tu compra."
+  },
+  "checkout": {
+    "deliveryLabel": "Lima Metropolitana",
+    "pickupLabel": "Recojo · Gratis",
+    "pickupNote": "**Punto de recojo**\n[Dirección], Lima · [Horario de recojo]",
+    "giftHint": "La escribimos a mano en una tarjeta. 120 caracteres máx.",
+    "deliveryRatesAreExample": false,
+    "deliveryRates": {
+      "Barranco": 15,
+      "Jesús María": 15,
+      "La Molina": 25,
+      "Lince": 12,
+      "Magdalena del Mar": 15,
+      "Miraflores": 15,
+      "Pueblo Libre": 18,
+      "San Borja": 18,
+      "San Isidro": 15,
+      "San Miguel": 18,
+      "Santiago de Surco": 20,
+      "Surquillo": 12,
+      "Chorrillos": 25,
+      "Callao": null,
+      "Ate": null,
+      "Los Olivos": null
+    },
+    "defaultDistrict": "Miraflores"
+  },
+  "policies": {
+    "shipRegion": "LMA"
+  },
+  "confirmation": {
+    "title": "¡Gracias, {name}! *Tu pedido está confirmado*",
+    "lead": "Te enviamos el resumen a {email}.",
+    "collectNote": "Te escribiremos por WhatsApp para coordinar la entrega y confirmar el costo final del delivery."
+  },
+  "party": {
+    "productId": "",
+    "eyebrow": "Pedidos especiales",
+    "title": "Cuéntanos *tu idea*",
+    "lead": "Te respondemos por WhatsApp con una propuesta y su precio.",
+    "image": "/tenants/_shared/por-definir.svg",
+    "imageAlt": "Foto por definir",
+    "steps": [
+      {
+        "title": "Envías tu idea",
+        "text": "Qué buscas y para cuándo."
+      },
+      {
+        "title": "Te cotizamos",
+        "text": "Te escribimos por WhatsApp con la propuesta."
+      },
+      {
+        "title": "Confirmas y pagas",
+        "text": "Y coordinamos la entrega."
+      }
+    ],
+    "quantityQuestion": "¿Cuántos?",
+    "quantities": [
+      "1",
+      "2",
+      "3",
+      "5"
+    ],
+    "otherQuantityLabel": "Otra cantidad",
+    "defaultQuantity": "1",
+    "boxQuestion": "¿Qué buscas?",
+    "boxes": [
+      {
+        "name": "Otro",
+        "sizes": [
+          {
+            "name": "A definir",
+            "price": 0
+          }
+        ]
+      }
+    ],
+    "sizeQuestion": "Tamaño",
+    "unsureLabel": "Aún no sé",
+    "extrasLabel": "Extras",
+    "extrasOptions": [
+      "Aún no sé"
+    ],
+    "districts": [
+      "Surco",
+      "Miraflores",
+      "San Isidro",
+      "La Molina",
+      "San Borja",
+      "Otro distrito de Lima"
+    ],
+    "commentsPlaceholder": "Cuéntanos qué necesitas, para cuándo y cualquier detalle.",
+    "footnote": "Respondemos en horario de atención. Sin compromiso.",
+    "sentTitle": "Recibimos *tu idea*",
+    "sentLead": "Gracias, {name}. Te escribiremos por WhatsApp al {phone} con una propuesta y su precio."
+  },
+  "notFound": {
+    "image": "/tenants/_shared/por-definir.svg",
+    "alt": "Foto por definir",
+    "title": "Esta página *no está aquí*",
+    "lead": "La página que buscas se movió o ya no existe. Pero hay mucho por ver en la tienda."
+  },
+  "comingSoon": {
+    "layout": "editorial",
+    "metaDescription": "Nuestra tienda online está en construcción. Muy pronto podrás comprar aquí.",
+    "tape": "Tienda en construcción",
+    "title": "Muy pronto *abrimos*",
+    "lead": "Estamos preparando nuestra tienda online. Mientras tanto, mira las novedades y escríbenos por Instagram.",
+    "photos": [],
+    "whatsappLabel": "Escríbenos por WhatsApp"
+  }
+}
