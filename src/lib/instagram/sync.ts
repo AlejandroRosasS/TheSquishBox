@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseCaption } from "./caption";
-import { download, fetchMedia, IgError, mediaImages, type IgMedia } from "./graph";
+import { download, fetchMedia, IgError, mediaImages, mediaVideos, type IgMedia } from "./graph";
+import { MAX_VIDEO_MB, NO_VIDEO, planFromRpc } from "@/lib/video";
 
 /**
  * Trae los posts de la cuenta conectada a la bandeja (ig_posts).
@@ -11,6 +12,8 @@ import { download, fetchMedia, IgError, mediaImages, type IgMedia } from "./grap
  *   no las reemplazó por fotos propias (photos_synced), también las fotos que se ven en la tienda.
  * - El texto del producto solo se actualiza si nadie lo editó (sigue igual al caption anterior).
  * - Nunca se tocan nombre, precio, opciones, stock ni línea: eso es del equipo.
+ * - Videos (módulo pagado, solo si la marca lo tiene): el MP4 de reels y videos se copia a
+ *   media/<slug>/ig/<id>.mp4, pegado a su portada. Pocos por pasada (pesan) y sin pasar el cupo.
  * - Escaneo completo (una vez al día): los posts que ya no están en Instagram se marcan como borrados.
  */
 
@@ -18,8 +21,12 @@ export type SyncResult =
   | { ok: true; added: number; updated: number; removed: number; username: string }
   | { ok: false; reason: "not-connected" | "unknown-tenant" | "error"; message: string };
 
-type PostRow = { id: string; ig_media_id: string; caption: string; ig_children: string[]; images: string[]; state: string; product_id: string | null; deleted_at: string | null };
-type ProductRow = { id: string; ig_post_id: string; images: string[]; ig_images: string[]; photos_synced: boolean; description: string };
+/** Video copiado de un post. src vacío = no se pudo (muy pesado): no se vuelve a intentar. */
+type IgVideo = { id: string; src: string; poster: string };
+type PostRow = { id: string; ig_media_id: string; caption: string; ig_children: string[]; images: string[]; videos?: IgVideo[]; state: string; product_id: string | null; deleted_at: string | null };
+type ProductRow = { id: string; ig_post_id: string; images: string[]; ig_images: string[]; photos_synced: boolean; description: string; extra: Record<string, unknown> | null };
+
+const VIDEOS_PER_RUN = 3; // cada video pesa varios MB: el resto se copia en la siguiente pasada
 
 const RECENT = 25; // posts que se revisan en cada pasada corta
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -38,11 +45,13 @@ export async function syncTenant(db: SupabaseClient, slug: string, opts: { full?
 
     const media = await fetchMedia(acct.access_token, acct.ig_user_id, opts.full ? null : RECENT, slug);
     const ids = media.map((m) => m.id);
+    const plan = await db.rpc("video_plan", { tenant_slug: slug }).then((r) => (r.error ? NO_VIDEO : planFromRpc(r.data)));
     const [{ data: lines }, { data: posts }, { data: products }] = await Promise.all([
       db.from("product_lines").select("id, name").eq("tenant_id", tenant.id),
-      db.from("ig_posts").select("id, ig_media_id, caption, ig_children, images, state, product_id, deleted_at").eq("tenant_id", tenant.id),
-      db.from("products").select("id, ig_post_id, images, ig_images, photos_synced, description").eq("tenant_id", tenant.id).not("ig_post_id", "is", null),
+      db.from("ig_posts").select(`id, ig_media_id, caption, ig_children, images, state, product_id, deleted_at${plan.enabled ? ", videos" : ""}`).eq("tenant_id", tenant.id),
+      db.from("products").select("id, ig_post_id, images, ig_images, photos_synced, description, extra").eq("tenant_id", tenant.id).not("ig_post_id", "is", null),
     ]);
+    const budget = { left: VIDEOS_PER_RUN, mb: Math.max(0, plan.quotaMb - plan.usedMb) };
     const byMedia = new Map((posts as PostRow[] | null ?? []).map((p) => [p.ig_media_id, p]));
     const productOf = new Map((products as ProductRow[] | null ?? []).map((p) => [p.ig_post_id, p]));
 
@@ -56,6 +65,7 @@ export async function syncTenant(db: SupabaseClient, slug: string, opts: { full?
       const caption = m.caption ?? "";
       const picsChanged = !prev || !same(children, prev.ig_children) || prev.images.length !== pics.length;
       const images = picsChanged ? await copyImages(db, slug, tenant.id, m, pics) : prev.images;
+      const videos = plan.enabled ? await copyVideos(db, slug, m, pics, images, prev?.videos ?? [], budget) : null;
       const suggestion = parseCaption(caption, lines ?? []);
       const state = product ? "done" : prev ? (prev.state === "done" ? "new" : prev.state) : suggestion.kind;
 
@@ -69,6 +79,7 @@ export async function syncTenant(db: SupabaseClient, slug: string, opts: { full?
         taken_at: m.timestamp ?? null,
         ig_children: children,
         images,
+        ...(videos ? { videos } : {}),
         state,
         suggestion,
         product_id: product?.id ?? null,
@@ -87,6 +98,13 @@ export async function syncTenant(db: SupabaseClient, slug: string, opts: { full?
           if (product.photos_synced) patch.images = images;
         }
         if (prev && prev.caption !== caption && product.description.trim() === prev.caption.trim()) patch.description = caption;
+        if (videos) {
+          const ready = videos.filter((x) => x.src).map(({ src, poster }) => ({ src, poster }));
+          const extra = product.extra ?? {};
+          if (JSON.stringify(extra.igVideos ?? []) !== JSON.stringify(ready)) {
+            patch.extra = { ...extra, igVideos: ready, ...(product.photos_synced ? { videos: ready } : {}) };
+          }
+        }
         if (Object.keys(patch).length) await db.from("products").update(patch).eq("id", product.id);
       }
     }
@@ -112,6 +130,58 @@ export async function syncTenant(db: SupabaseClient, slug: string, opts: { full?
     await db.from("ig_accounts").update({ status: "error", last_error: message }).eq("tenant_id", tenant.id);
     return { ok: false, reason: "error", message };
   }
+}
+
+/**
+ * Copia los videos nuevos de un post (los ya copiados se conservan). Respeta el cupo de la marca,
+ * el límite por archivo y cuántos se bajan por pasada.
+ */
+async function copyVideos(
+  db: SupabaseClient,
+  slug: string,
+  m: IgMedia,
+  pics: { id: string }[],
+  images: string[],
+  prev: IgVideo[],
+  budget: { left: number; mb: number },
+): Promise<IgVideo[]> {
+  const out: IgVideo[] = [];
+  for (const v of mediaVideos(m)) {
+    const poster = images[pics.findIndex((p) => p.id === v.id)];
+    if (!poster) continue;
+    const had = prev.find((x) => x.id === v.id);
+    if (had) {
+      out.push({ ...had, poster });
+      continue;
+    }
+    if (budget.left <= 0 || budget.mb <= 0) continue; // en la próxima pasada (o cuando amplíen el cupo)
+    budget.left--;
+    try {
+      const res = await fetch(v.url, { cache: "no-store" });
+      if (!res.ok) continue;
+      const size = Number(res.headers.get("content-length")) || 0;
+      if (size > MAX_VIDEO_MB * 1048576) {
+        await res.body?.cancel();
+        out.push({ id: v.id, src: "", poster }); // muy pesado: no se reintenta
+        continue;
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const mb = bytes.byteLength / 1048576;
+      if (mb > MAX_VIDEO_MB) {
+        out.push({ id: v.id, src: "", poster });
+        continue;
+      }
+      if (mb > budget.mb) continue;
+      const key = `${slug}/ig/${v.id}.mp4`;
+      const { error } = await db.storage.from("media").upload(key, bytes, { contentType: "video/mp4", upsert: true, cacheControl: "31536000" });
+      if (error) continue;
+      budget.mb -= mb;
+      out.push({ id: v.id, src: db.storage.from("media").getPublicUrl(key).data.publicUrl, poster });
+    } catch {
+      // Un video que falla no frena la sincronización: se reintenta en la próxima pasada.
+    }
+  }
+  return out;
 }
 
 /** Copia las fotos al bucket "media" y las registra en la biblioteca de Fotos (origin 'ig'). */

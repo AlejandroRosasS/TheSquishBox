@@ -135,6 +135,16 @@ export function mediaImages(m: IgMedia): { id: string; url: string }[] {
   return m.media_type === "CAROUSEL_ALBUM" && m.children?.data.length ? m.children.data.flatMap(pick) : pick(m);
 }
 
+/**
+ * Videos de un post (reel, video o videos dentro de un carrusel), con el mismo id que su portada en
+ * mediaImages(). Si Meta no da el archivo (música con derechos), no aparece: queda solo la portada.
+ */
+export function mediaVideos(m: IgMedia): { id: string; url: string }[] {
+  const pick = (x: { id: string; media_type: string; media_url?: string }) =>
+    x.media_type === "VIDEO" && x.media_url && /^https:\/\//.test(x.media_url) ? [{ id: x.id, url: x.media_url }] : [];
+  return m.media_type === "CAROUSEL_ALBUM" && m.children?.data.length ? m.children.data.flatMap(pick) : pick(m);
+}
+
 /** Baja una foto (las URLs de Instagram vencen, por eso se copian a nuestro storage). */
 export async function download(url: string): Promise<{ bytes: Uint8Array; type: string }> {
   if (url.startsWith("file:")) {

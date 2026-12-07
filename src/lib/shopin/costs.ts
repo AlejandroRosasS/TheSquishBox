@@ -3,7 +3,7 @@ import type { Brand } from "./data";
 
 /** Costos de la plataforma y cuánto cuesta servir cada marca. Solo servidor, después de shopinAccess() = ok. */
 
-export type CostSplit = "shared" | "per_brand" | "per_whatsapp" | "per_email";
+export type CostSplit = "shared" | "per_brand" | "per_whatsapp" | "per_email" | "per_video_gb";
 export type Cost = { id: number; label: string; amount: number; currency: "PEN" | "USD"; split: CostSplit };
 
 export const SPLIT_LABEL: Record<CostSplit, string> = {
@@ -11,6 +11,7 @@ export const SPLIT_LABEL: Record<CostSplit, string> = {
   per_brand: "Por cada marca al mes",
   per_whatsapp: "Por cada WhatsApp enviado",
   per_email: "Por cada correo enviado",
+  per_video_gb: "Por cada GB de video servido",
 };
 
 export type CostsState = { ready: true; costs: Cost[]; usdPen: number | null } | { ready: false };
@@ -31,17 +32,31 @@ export async function loadCosts(): Promise<CostsState> {
   };
 }
 
-export type Usage = { whatsapp: number; email: number };
+/** `videoGb`: GB de video servidos (estimado: tamaño × reproducciones; módulo de videos, migración 0028). */
+export type Usage = { whatsapp: number; email: number; videoGb: number; videoPlays: number };
+const NO_USAGE: Usage = { whatsapp: 0, email: 0, videoGb: 0, videoPlays: 0 };
 
-/** Avisos enviados en los últimos 30 días por marca (lo que cobra WhatsApp y el servicio de correo). */
+/** Uso de los últimos 30 días por marca: avisos enviados (WhatsApp, correo) y videos reproducidos. */
 export async function usage30(): Promise<Map<string, Usage>> {
-  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
-  const { data } = await serviceClient().from("alert_outbox").select("tenant_id, channel").eq("status", "sent").gte("created_at", since);
+  const since = new Date(Date.now() - 30 * 86_400_000);
+  const db = serviceClient();
+  const [alerts, videos] = await Promise.all([
+    db.from("alert_outbox").select("tenant_id, channel").eq("status", "sent").gte("created_at", since.toISOString()),
+    // Sin la migración 0028 no hay tabla: se ignora.
+    db.from("video_usage").select("tenant_id, plays, bytes").gte("day", since.toISOString().slice(0, 10)),
+  ]);
   const out = new Map<string, Usage>();
-  for (const r of data ?? []) {
-    const u = out.get(r.tenant_id) ?? { whatsapp: 0, email: 0 };
+  const get = (id: string) => out.get(id) ?? { ...NO_USAGE };
+  for (const r of alerts.data ?? []) {
+    const u = get(r.tenant_id);
     if (r.channel === "whatsapp") u.whatsapp += 1;
     else if (r.channel === "email") u.email += 1;
+    out.set(r.tenant_id, u);
+  }
+  for (const r of videos.error ? [] : (videos.data ?? [])) {
+    const u = get(r.tenant_id);
+    u.videoPlays += Number(r.plays) || 0;
+    u.videoGb += (Number(r.bytes) || 0) / 1024 ** 3;
     out.set(r.tenant_id, u);
   }
   return out;
@@ -60,7 +75,7 @@ export function costByBrand(brands: Brand[], state: Extract<CostsState, { ready:
   const live = brands.filter((b) => b.status !== "closed");
   const out = new Map<string, BrandCost>();
   for (const b of brands) {
-    const u = usage.get(b.id) ?? { whatsapp: 0, email: 0 };
+    const u = usage.get(b.id) ?? NO_USAGE;
     const lines: BrandCost["lines"] = [];
     let missingRate = false;
     if (b.status !== "closed") {
@@ -71,7 +86,15 @@ export function costByBrand(brands: Brand[], state: Extract<CostsState, { ready:
           continue;
         }
         const amount =
-          c.split === "shared" ? pen / Math.max(1, live.length) : c.split === "per_brand" ? pen : c.split === "per_whatsapp" ? pen * u.whatsapp : pen * u.email;
+          c.split === "shared"
+            ? pen / Math.max(1, live.length)
+            : c.split === "per_brand"
+              ? pen
+              : c.split === "per_whatsapp"
+                ? pen * u.whatsapp
+                : c.split === "per_video_gb"
+                  ? pen * u.videoGb
+                  : pen * u.email;
         if (amount > 0) lines.push({ label: c.label, amount });
       }
     }

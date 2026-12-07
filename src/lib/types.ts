@@ -94,6 +94,13 @@ export type Campaign = {
  */
 export type ProductKind = "simple" | "options";
 
+/**
+ * Video de un producto. Va "pegado" a una de sus fotos (`poster`, que debe estar en `images`):
+ * la tienda muestra esa foto con un botón de play y el video carga recién al tocarlo.
+ * Así la portada sigue siendo una foto (Google Shopping la exige) y la página no se vuelve pesada.
+ */
+export type ProductVideo = { src: string; poster: string };
+
 export type Product = {
   id: string;
   name: string;
@@ -107,6 +114,8 @@ export type Product = {
   description: string;
   variants: Variant[];
   images: string[];
+  /** Videos (MP4) sobre algunas fotos. Solo con Supabase; sin videos, no viene. */
+  videos?: ProductVideo[];
   /** false = se vende sin contar unidades (siempre disponible salvo que se marque agotado). */
   trackStock?: boolean;
   /** Pedido mínimo por línea del carrito (unidades de una misma opción). Si falta, 1. */

@@ -15,6 +15,7 @@ import { Channels, Funnel, Opportunities } from "@/components/shopin/Insights";
 import { conversion, perDay } from "@/components/shopin/format";
 import { launchState } from "@/lib/shopin/launch";
 import { LaunchCard } from "@/components/shopin/Launch";
+import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 
 type Search = Promise<{ creada?: string; cron?: string }>;
 
@@ -221,6 +222,20 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
               </li>
             ))}
           </ul>
+        </section>
+        <section className="a-card">
+          <h2 className="a-label">Videos en productos (plan Deluxe)</h2>
+          {d.video ? (
+            <VideoModuleForm
+              slug={b.slug}
+              video={d.video}
+              plays30={usage.get(b.id)?.videoPlays ?? 0}
+              gb30={usage.get(b.id)?.videoGb ?? 0}
+              canEdit={access.role === "owner"}
+            />
+          ) : (
+            <p className="a-cap">Falta correr la migración 0028 en Supabase.</p>
+          )}
         </section>
       </div>
 

@@ -87,6 +87,8 @@ export function googleFeedXml(bundle: TenantBundle, origin: string, listed: bool
         tag("link", abs(options ? variantPath(p, v) : productPath(p))),
         tag("image_link", img(photos[0])),
         ...photos.slice(1, 11).map((src) => tag("additional_image_link", img(src))),
+        // Videos (módulo pagado): extra opcional; la foto principal sigue siendo obligatoria. MP4 directo, URL estable.
+        ...(p.videos ?? []).filter((x) => /^https:\/\//.test(x.src)).slice(0, 10).map((x) => tag("video_link", x.src)),
         tag("availability", variantAvailable(p, v) ? "in_stock" : "out_of_stock"),
         tag("price", money(sale ? sale.regular : v.price, tenant.currency)),
         ...(sale

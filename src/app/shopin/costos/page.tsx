@@ -69,6 +69,9 @@ async function Costos() {
                   <span className="c-m a-cap">
                     Cuesta {money(c.total)} · paga {b.monthlyFee == null ? "nada" : money(b.monthlyFee)}
                   </span>
+                  {c.usage.videoPlays > 0 && (
+                    <span className="a-cap">Videos 30 días: {c.usage.videoPlays} reproducciones · {c.usage.videoGb.toFixed(2)} GB</span>
+                  )}
                 </span>
                 <span role="cell" className="c-d num">{c.usage.whatsapp}</span>
                 <span role="cell" className="c-d num">{c.usage.email}</span>
@@ -85,7 +88,7 @@ async function Costos() {
         <h2 className="a-label">Costos de la plataforma</h2>
         <p className="a-cap">
           Carga lo que pagas cada mes (Vercel, Supabase, dominio, correos, WhatsApp). Los fijos se reparten entre las marcas que no están de baja; WhatsApp y correo se cobran por
-          cada aviso enviado en los últimos 30 días.
+          cada aviso enviado en los últimos 30 días, y el video por cada GB servido (reproducciones × peso del video).
         </p>
         <CostsEditor costs={state.costs} usdPen={state.usdPen} canEdit={access.role === "owner"} />
       </section>

@@ -1,4 +1,4 @@
-import type { Line, Product } from "@/lib/types";
+import type { Line, Product, ProductVideo } from "@/lib/types";
 
 export type OrderStatus = "nuevo" | "prep" | "listo" | "espera" | "transito" | "entregado" | "cancelado";
 /** `name` y `variantLabel`: copia guardada al comprar (pedidos de la base), por si el producto cambia o se borra. */
@@ -85,6 +85,8 @@ export type IgPost = {
   /** Solo con Instagram conectado (datos reales de ig_posts). */
   mediaId?: string;
   images?: string[];
+  /** Videos copiados del post (módulo de videos), pegados a su portada. */
+  videos?: ProductVideo[];
   /** Precio sugerido desde el caption por opción (mismo orden que variants); null = el caption no lo dice. */
   prices?: (number | null)[];
   permalink?: string;
@@ -118,7 +120,7 @@ export type AdminDemo = {
  * `igPostId`: id del post en Meta del que salió el producto (products.ig_post_id).
  * `photosSynced`: false cuando el equipo cambió las fotos a mano; la sincronización ya no las toca.
  */
-export type AdminProduct = Product & { stockMode?: "stock" | "none"; available?: boolean; lowAlert?: boolean; igSynced?: boolean; igImages?: string[]; photosSynced?: boolean; igPostId?: string };
+export type AdminProduct = Product & { stockMode?: "stock" | "none"; available?: boolean; lowAlert?: boolean; igSynced?: boolean; igImages?: string[]; igVideos?: ProductVideo[]; photosSynced?: boolean; igPostId?: string };
 export type AdminCatalog = {
   lines: Line[];
   products: AdminProduct[];

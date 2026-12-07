@@ -16,6 +16,8 @@ import { IconInstagram, IconMinus, IconPlus, IconTruck } from "@/components/Icon
 import { Stars } from "@/components/reviews/Stars";
 import { countText, ratingText } from "@/lib/reviews";
 import { gaItem, track } from "@/lib/analytics";
+import { videoFor } from "@/lib/video";
+import { GalleryVideo, VideoMark } from "./GalleryVideo";
 
 export function ProductView({ product: p, lineLabel }: { product: Product; lineLabel: string }) {
   const { tenant, catalog, storefront: sf } = useStore();
@@ -87,13 +89,15 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
           <div className="gallery only-d">
             <div className="gthumbs">
               {images.map((src, i) => (
-                <button key={src} className={`gthumb ${img === i ? "on" : ""}`} type="button" aria-label={`Ver foto ${i + 1}`} aria-pressed={img === i} onClick={() => setImg(i)}>
+                <button key={src} className={`gthumb ${img === i ? "on" : ""}`} type="button" aria-label={videoFor(p, src) ? `Ver video ${i + 1}` : `Ver foto ${i + 1}`} aria-pressed={img === i} onClick={() => setImg(i)}>
                   <Photo src={src} alt="" slot={SLOTS.product} />
+                  {videoFor(p, src) && <VideoMark />}
                 </button>
               ))}
             </div>
             <div className={`ph r45 ${allOut ? "dim" : ""}`} style={{ borderRadius: 24 }}>
               <Photo src={images[img]} alt={`${p.name}, foto ${img + 1}`} slot={SLOTS.product} />
+              {videoFor(p, images[img]) && <GalleryVideo key={images[img]} video={videoFor(p, images[img])!} label={`${p.name}, video ${img + 1}`} />}
               {allOut && <span className="tag badge sold">Agotado</span>}
             </div>
           </div>
@@ -111,6 +115,7 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
               {images.map((src, i) => (
                 <div key={src} className={`ph r45 ${allOut ? "dim" : ""}`}>
                   <Photo src={src} alt={`${p.name}, foto ${i + 1}`} slot={SLOTS.product} />
+                  {videoFor(p, src) && <GalleryVideo video={videoFor(p, src)!} label={`${p.name}, video ${i + 1}`} active={img === i} />}
                   {allOut && i === 0 && <span className="tag badge sold">Agotado</span>}
                 </div>
               ))}
