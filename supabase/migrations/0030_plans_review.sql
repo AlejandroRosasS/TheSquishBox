@@ -4,6 +4,7 @@
 --   días de aviso antes del cambio, % para «estás cerca» y correo que recibe copia de cada aviso.
 -- · tenant_accounts.plan_next / plan_next_at: cambio de plan programado (la revisión diaria lo aplica ese día).
 -- · plan_months: foto de cada mes cerrado (visitas, pedidos, si pasó el tope) para contar meses seguidos.
+-- · Tope mensual de avisos por correo y Telegram por plan: al llegar se cortan (los pedidos siguen en el admin).
 -- · plan_notices: cada correo de aviso enviado (uno por tipo y periodo: nunca se repite).
 -- Se puede correr más de una vez.
 
@@ -22,6 +23,8 @@ create table if not exists public.plan_months (
   plan text not null,
   visits integer not null default 0,
   orders integer not null default 0,
+  emails integer not null default 0,    -- avisos por correo del mes (enviados + cortados por tope)
+  telegram integer not null default 0,  -- avisos por Telegram del mes (enviados + cortados por tope)
   over boolean not null default false,  -- pasó el tope de visitas o de pedidos de su plan
   created_at timestamptz not null default now(),
   primary key (tenant_id, period)
@@ -30,10 +33,20 @@ alter table public.plan_months enable row level security;
 drop policy if exists "meses: plataforma ve" on public.plan_months;
 create policy "meses: plataforma ve" on public.plan_months for select using (public.is_platform_admin());
 
+alter table public.plan_months add column if not exists emails integer not null default 0;
+alter table public.plan_months add column if not exists telegram integer not null default 0;
+
+-- Tope mensual de avisos por plan (editable en Shopin › Planes). Solo agrega las claves que falten.
+update public.platform_settings p set value = p.value
+  || jsonb_build_object('free',   coalesce(p.value->'free', '{}'::jsonb)   || '{"emails": 100, "telegram": 300}'::jsonb   || coalesce(p.value->'free', '{}'::jsonb))
+  || jsonb_build_object('pro',    coalesce(p.value->'pro', '{}'::jsonb)    || '{"emails": 1000, "telegram": 3000}'::jsonb || coalesce(p.value->'pro', '{}'::jsonb))
+  || jsonb_build_object('deluxe', coalesce(p.value->'deluxe', '{}'::jsonb) || '{"emails": null, "telegram": null}'::jsonb || coalesce(p.value->'deluxe', '{}'::jsonb))
+ where p.key = 'plans';
+
 create table if not exists public.plan_notices (
   id bigint generated always as identity primary key,
   tenant_id uuid not null references public.tenants(id) on delete cascade,
-  kind text not null,                   -- near, over, scheduled, remind7, remind1, changed
+  kind text not null,                   -- near, over, scheduled, remind7, remind1, changed, emails_cut, telegram_cut
   period text not null,                 -- 'AAAA-MM' o la fecha del cambio: evita repetir el mismo aviso
   sent_to text[] not null default '{}',
   ok boolean not null default true,
@@ -79,6 +92,21 @@ begin
                        and status <> 'cancelled' and payment_status not in ('failed', 'refunded')
                        and (created_at at time zone 'America/Lima')::date >= m1
                        and (created_at at time zone 'America/Lima')::date < m0),
+    -- Avisos del mes: enviados + cortados por el tope del plan (cuentan para pasar de plan).
+    'emails', (select count(*) from public.alert_outbox where tenant_id = tid and channel = 'email'
+                and (status = 'sent' or last_error like 'Tope del plan%')
+                and (coalesce(sent_at, created_at) at time zone 'America/Lima')::date >= m0),
+    'telegram', (select count(*) from public.alert_outbox where tenant_id = tid and channel = 'telegram'
+                and (status = 'sent' or last_error like 'Tope del plan%')
+                and (coalesce(sent_at, created_at) at time zone 'America/Lima')::date >= m0),
+    'prev_emails', (select count(*) from public.alert_outbox where tenant_id = tid and channel = 'email'
+                and (status = 'sent' or last_error like 'Tope del plan%')
+                and (coalesce(sent_at, created_at) at time zone 'America/Lima')::date >= m1
+                and (coalesce(sent_at, created_at) at time zone 'America/Lima')::date < m0),
+    'prev_telegram', (select count(*) from public.alert_outbox where tenant_id = tid and channel = 'telegram'
+                and (status = 'sent' or last_error like 'Tope del plan%')
+                and (coalesce(sent_at, created_at) at time zone 'America/Lima')::date >= m1
+                and (coalesce(sent_at, created_at) at time zone 'America/Lima')::date < m0),
     -- Meses cerrados seguidos sobre el tope (los más recientes, hasta el último mes que no pasó).
     'over_months', (select count(*) from public.plan_months
                      where tenant_id = tid and over

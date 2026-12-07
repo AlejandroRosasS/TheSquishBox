@@ -1,7 +1,8 @@
 import { serviceClient } from "@/lib/db/service";
 import { sendTeamEmail } from "@/lib/team/email";
+import { ownerEmails } from "@/lib/team/owners";
 import { todayLima } from "@/lib/news";
-import { nextPlan, overLimit, PLAN_LABEL, soles, topPct, usageFromRpc, type PlanId, type PlanLimits, type Usage } from "@/lib/plans";
+import { lastMonth, nextPlan, overLimit, thisMonth, PLAN_LABEL, soles, topPct, usageFromRpc, type PlanId, type PlanLimits, type Usage } from "@/lib/plans";
 import { listBrands, type Brand } from "./data";
 
 /**
@@ -37,6 +38,8 @@ function includes(l: PlanLimits): string {
     l.storageMb == null ? "espacio sin límite" : `${l.storageMb >= 1024 ? `${l.storageMb / 1024} GB` : `${l.storageMb} MB`} de fotos`,
     l.visits == null ? "visitas sin límite" : `${n(l.visits)} visitas al mes`,
     l.orders == null ? "pedidos sin límite" : `${n(l.orders)} pedidos web al mes`,
+    l.emails == null ? "avisos por correo sin límite" : `${n(l.emails)} avisos por correo al mes`,
+    l.telegram == null ? "avisos por Telegram sin límite" : `${n(l.telegram)} por Telegram`,
   ];
   if (l.videoMb > 0) parts.push("videos en tus productos");
   return parts.join(", ");
@@ -55,9 +58,9 @@ function mailFor(kind: string, b: Brand, u: Usage, to: PlanId | null, at: string
       return {
         subject: `Tu tienda ${b.name} está creciendo`,
         lines: [
-          `Este mes ya usaste más del ${u.rules.nearPct} % de lo que incluye tu plan ${plan}: ${n(u.visits)} visitas, ${n(u.orders)} pedidos web y ${n(u.storageMb)} MB de fotos.`,
+          `Este mes ya usaste más del ${u.rules.nearPct} % de lo que incluye tu plan ${plan}: ${n(u.visits)} visitas, ${n(u.orders)} pedidos web, ${n(u.emails)} avisos por correo, ${n(u.telegram)} por Telegram y ${n(u.storageMb)} MB de fotos.`,
           `Tu plan incluye ${includes(cur)}.`,
-          to ? `Si pasas el tope de visitas o de pedidos ${months === 1 ? "en un mes" : `${months} meses seguidos`}, tu tienda pasará al plan ${nextTxt}, siempre con ${u.rules.noticeDays} días de aviso.` : "",
+          to ? `Si pasas algún tope del mes (visitas, pedidos o avisos) ${months === 1 ? "en un mes" : `${months} meses seguidos`}, tu tienda pasará al plan ${nextTxt}, siempre con ${u.rules.noticeDays} días de aviso.` : "",
           "No tienes que hacer nada por ahora. Tu tienda sigue igual.",
         ].filter(Boolean),
       };
@@ -65,7 +68,8 @@ function mailFor(kind: string, b: Brand, u: Usage, to: PlanId | null, at: string
       return {
         subject: `Tu tienda ${b.name} pasó el tope de su plan este mes`,
         lines: [
-          `Este mes llevas ${n(u.visits)} visitas y ${n(u.orders)} pedidos web. Tu plan ${plan} incluye ${includes(cur)}.`,
+          `Este mes llevas ${n(u.visits)} visitas, ${n(u.orders)} pedidos web, ${n(u.emails)} avisos por correo y ${n(u.telegram)} por Telegram. Tu plan ${plan} incluye ${includes(cur)}.`,
+          "Tus pedidos siempre entran a Pedidos en el admin. Si llegas al tope de avisos por correo o Telegram, ese canal se pausa hasta fin de mes.",
           to
             ? u.overMonths + 1 >= months
               ? `Si el próximo mes vuelve a pasar, tu tienda pasará al plan ${nextTxt}. Te avisaremos con ${u.rules.noticeDays} días de anticipación.`
@@ -96,13 +100,6 @@ function mailFor(kind: string, b: Brand, u: Usage, to: PlanId | null, at: string
         lines: [`Desde hoy tu tienda está en el plan ${PLAN_LABEL[u.plan]}, que incluye ${includes(cur)}.`, "Tu tienda y tus pedidos siguen igual."],
       };
   }
-}
-
-async function ownerEmails(tenantId: string): Promise<string[]> {
-  const db = serviceClient();
-  const { data } = await db.from("tenant_members").select("user_id").eq("tenant_id", tenantId).eq("role", "owner");
-  const emails = await Promise.all((data ?? []).map(async (m) => (await db.auth.admin.getUserById(m.user_id)).data.user?.email ?? null));
-  return emails.filter((e): e is string => Boolean(e));
 }
 
 /** Manda un aviso una sola vez por (marca, tipo, periodo). Devuelve false si ya se había mandado. */
@@ -168,10 +165,10 @@ export async function reviewPlans(today = todayLima()): Promise<ReviewLine[]> {
     // 1. Foto del mes que cerró (solo si ya se contaban visitas ese mes).
     const prev = prevPeriod(today);
     if (u.countingSince && period(u.countingSince) <= prev) {
-      const over = overLimit(u.prevVisits, u.prevOrders, u.plans[u.plan]);
+      const over = overLimit(lastMonth(u), u.plans[u.plan]);
       const { data } = await db
         .from("plan_months")
-        .upsert({ tenant_id: b.id, period: prev, plan: u.plan, visits: u.prevVisits, orders: u.prevOrders, over }, { onConflict: "tenant_id,period", ignoreDuplicates: true })
+        .upsert({ tenant_id: b.id, period: prev, plan: u.plan, visits: u.prevVisits, orders: u.prevOrders, emails: u.prevEmails, telegram: u.prevTelegram, over }, { onConflict: "tenant_id,period", ignoreDuplicates: true })
         .select("period");
       if (data?.length) {
         actions.push(`mes ${prev} guardado${over ? " (pasó el tope)" : ""}`);
@@ -219,7 +216,7 @@ export async function reviewPlans(today = todayLima()): Promise<ReviewLine[]> {
 
     // 4. Avisos del mes en curso.
     const cur = u.plans[u.plan];
-    if (overLimit(u.visits, u.orders, cur)) {
+    if (overLimit(thisMonth(u), cur)) {
       if (await notify(b, u, "over", period(today), to, null)) actions.push("aviso: pasó el tope este mes");
     } else if (topPct(u, cur) >= u.rules.nearPct) {
       if (await notify(b, u, "near", period(today), to, null)) actions.push("aviso: cerca del tope");

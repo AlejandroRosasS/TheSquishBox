@@ -11,6 +11,8 @@ const FIELDS: Field[] = [
   { key: "storageMb", label: "Espacio de fotos", unit: "MB", optional: true },
   { key: "visits", label: "Visitas al mes", unit: "", optional: true },
   { key: "orders", label: "Pedidos web al mes", unit: "", optional: true },
+  { key: "emails", label: "Avisos por correo al mes", unit: "", optional: true },
+  { key: "telegram", label: "Avisos por Telegram al mes", unit: "", optional: true },
   { key: "videoMb", label: "Espacio de videos", unit: "MB (0 = sin videos)", optional: false },
 ];
 
@@ -68,7 +70,7 @@ export function PlansEditor({ plans, rules, canEdit }: { plans: Record<PlanId, P
             </fieldset>
           ))}
         </div>
-        <p className="a-cap">Deja vacío un tope para «sin límite». El espacio de fotos no hace pasar de plan; las visitas y los pedidos web sí.</p>
+        <p className="a-cap">Deja vacío un tope para «sin límite». El espacio de fotos no hace pasar de plan; las visitas, los pedidos web y los avisos sí. Al llegar al tope de correos o de Telegram, ese canal se corta hasta fin de mes (se avisa por el otro canal); los pedidos siguen entrando al admin.</p>
       </section>
 
       <section className="a-card">
