@@ -187,6 +187,10 @@ export function SeoView() {
               </div>
             </div>
             <div className="stack g4" style={{ padding: "16px 20px" }}>
+              <div className="stack g1">
+                <b>Líneas</b>
+                <p className="a-cap">Lo que elijas aquí lo heredan todos los productos de la línea.</p>
+              </div>
               {usedLines.length === 0 && <p className="a-cap">Aún no tienes productos publicados.</p>}
               {usedLines.map((l) => (
                 <GoogleCategoryPicker key={l.id} label={l.name} value={gcat.lines?.[l.id]} onChange={(v) => setLineCat(l.id, v)} />
@@ -194,8 +198,8 @@ export function SeoView() {
             </div>
             <div className="stack g4" style={{ padding: "16px 20px", borderTop: "1px solid var(--a-border)" }}>
               <div className="stack g1">
-                <b>Por producto</b>
-                <p className="a-cap">Cada producto usa la categoría de su línea. Cámbiala solo si un producto va en otra categoría.</p>
+                <b>Productos</b>
+                <p className="a-cap">Heredan la categoría de su línea. Cámbiala solo si un producto va en otra.</p>
               </div>
               {listed.map((p) => (
                 <GoogleCategoryPicker key={p.id} label={p.name} value={ownCat(p.id, p.line)} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
