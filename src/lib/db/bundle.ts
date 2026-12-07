@@ -99,6 +99,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
       // Sin stock en ninguna variante = la marca vende sin contar unidades.
       ...(p.product_variants.length && p.product_variants.every((v) => v.stock === null) ? { trackStock: false } : {}),
       ...(Number(p.extra?.minQty) > 1 ? { minQty: Number(p.extra.minQty) } : {}),
+      ...(Array.isArray(p.extra?.oldSlugs) && p.extra.oldSlugs.length ? { oldSlugs: (p.extra.oldSlugs as unknown[]).filter((s): s is string => typeof s === "string") } : {}),
       ...(ratings.has(p.slug) ? { rating: { avg: ratings.get(p.slug)!.sum / ratings.get(p.slug)!.count, count: ratings.get(p.slug)!.count } } : {}),
       variants: [...p.product_variants]
         .sort((a, b) => a.position - b.position)

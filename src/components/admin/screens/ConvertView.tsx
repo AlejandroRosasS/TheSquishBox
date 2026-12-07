@@ -7,11 +7,13 @@ import { useState } from "react";
 import { asset } from "@/lib/assets";
 import type { AdminProduct } from "@/lib/admin/types";
 import { ensureLine, freeId, productFromPost } from "@/lib/admin/newProduct";
+import { cleanSlug, slugProblem, takenSlugs } from "@/lib/admin/renameProduct";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { AdminPage, BackLink, Switch } from "../AdminPage";
 import { useIg } from "./useIg";
 
-type Item = { name: string; line: string; mode: "stock" | "none"; vars: { label: string; price: string; cost: string; qty: number }[] };
+/** slug: dirección elegida a mano (sin tocar = se sugiere desde el nombre). */
+type Item = { name: string; slug?: string; line: string; mode: "stock" | "none"; vars: { label: string; price: string; cost: string; qty: number }[] };
 
 
 export function ConvertView() {
@@ -36,13 +38,21 @@ export function ConvertView() {
 
   const commit = (status: AdminProduct["status"]) => {
     if (status !== "draft" && missingPrice) return toast("Falta el precio de alguna variante");
-    const ids = new Set(catalog.products.map((p) => p.id));
+    const ids = takenSlugs(catalog.products);
+    // Direcciones escritas a mano: se validan antes de crear nada.
+    for (const p of selected) {
+      const own = get(p.id).slug;
+      if (own === undefined) continue;
+      const problem = slugProblem(cleanSlug(own), ids);
+      if (problem) return toast(`${get(p.id).name || "Producto"}: ${problem}`);
+      ids.add(cleanSlug(own));
+    }
     const newProducts: AdminProduct[] = [];
     const costs = { ...catalog.costs };
     const { catalog: withLine, line: fallbackLine } = ensureLine(catalog);
     selected.forEach((p) => {
       const it = get(p.id);
-      const id = freeId(it.name, ids, p.id);
+      const id = it.slug !== undefined ? cleanSlug(it.slug) : freeId(it.name, ids, p.id);
       ids.add(id);
       const product = productFromPost(p, {
         id,
@@ -76,6 +86,14 @@ export function ConvertView() {
               <div className="stack g2"><div className="pic"><img src={asset(tenant.slug, p.img)} alt="" /></div><span className="a-cap">{p.reel ? "Reel" : "Post"}</span></div>
               <div className="stack g4">
                 <div className="a-field"><label htmlFor={`n-${p.id}`}>Nombre</label><input id={`n-${p.id}`} className="a-input" value={it.name} onChange={(e) => set(p.id, { name: e.target.value })} /><span className="a-cap">Sugerido desde el caption. Puedes cambiarlo.</span></div>
+                <div className="a-field">
+                  <label htmlFor={`s-${p.id}`}>Dirección en la tienda</label>
+                  <div className="row g2">
+                    <span className="a-cap" aria-hidden="true">/p/</span>
+                    <input id={`s-${p.id}`} className="a-input" spellCheck={false} autoCapitalize="none" autoComplete="off" value={it.slug ?? freeId(it.name, takenSlugs(catalog.products), p.id)} onChange={(e) => set(p.id, { slug: e.target.value.toLowerCase().replace(/\s+/g, "-") })} onBlur={() => it.slug !== undefined && set(p.id, { slug: cleanSlug(it.slug) })} />
+                  </div>
+                  <span className="a-cap">Te la sugerimos desde el nombre: cámbiala por palabras que la gente buscaría.</span>
+                </div>
                 {p.caption && <div className="cap">{p.caption}</div>}
                 <div className="g4c">
                   {it.vars.map((v, i) => (

@@ -115,6 +115,8 @@ export type Product = {
   rating?: { avg: number; count: number };
   /** Id en la base (uuid), solo con Supabase. */
   dbId?: string;
+  /** Direcciones anteriores (/p/<vieja>): redirigen a la actual. */
+  oldSlugs?: string[];
 };
 
 export type Line = { id: string; name: string; order: number };

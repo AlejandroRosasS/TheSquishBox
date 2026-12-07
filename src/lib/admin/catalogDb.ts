@@ -18,7 +18,7 @@ type ProductRow = {
   product_variants: VariantRow[];
 };
 
-type Extra = { lowAlert?: boolean; igSynced?: boolean; minQty?: number };
+type Extra = { lowAlert?: boolean; igSynced?: boolean; minQty?: number; oldSlugs?: string[] };
 
 /** Fila de la base → producto editable. Sin stock en ninguna variante = «Sin control de stock». */
 export function productFromRow(r: ProductRow): AdminProduct {
@@ -51,6 +51,7 @@ export function productFromRow(r: ProductRow): AdminProduct {
     lowAlert: extra.lowAlert !== false,
     igSynced: extra.igSynced ?? false,
     ...(Number(extra.minQty) > 1 ? { minQty: Number(extra.minQty) } : {}),
+    ...(extra.oldSlugs?.length ? { oldSlugs: extra.oldSlugs } : {}),
     ...(r.ig_post_id ? { igPostId: r.ig_post_id } : {}),
     igImages: r.ig_images ?? [],
     photosSynced: r.photos_synced,
@@ -64,7 +65,12 @@ function storeStatus(p: AdminProduct): AdminProduct["status"] {
 }
 
 function productRow(tenantId: string, p: AdminProduct, position: number) {
-  const extra: Extra = { lowAlert: p.lowAlert !== false, igSynced: !!p.igSynced, ...(minQty(p) > 1 ? { minQty: minQty(p) } : {}) };
+  const extra: Extra = {
+    lowAlert: p.lowAlert !== false,
+    igSynced: !!p.igSynced,
+    ...(minQty(p) > 1 ? { minQty: minQty(p) } : {}),
+    ...(p.oldSlugs?.length ? { oldSlugs: p.oldSlugs } : {}),
+  };
   return {
     tenant_id: tenantId,
     slug: p.id,
@@ -141,6 +147,20 @@ function check<T extends { error: { message: string } | null }>(r: T): T {
   return r;
 }
 
+/** Precios y topes de campaña van por slug: al cambiar la dirección se mueven a la nueva. */
+async function renameInCampaigns(client: SupabaseClient, tenantId: string, from: string, to: string) {
+  const { data, error } = await client.from("price_campaigns").select("id, prices, limits").eq("tenant_id", tenantId);
+  if (error) return; // sin campañas (o sin la migración): nada que mover
+  for (const c of (data ?? []) as { id: string; prices: Record<string, unknown> | null; limits?: Record<string, unknown> | null }[]) {
+    const patch: Record<string, unknown> = {};
+    for (const col of ["prices", "limits"] as const) {
+      const obj = c[col];
+      if (obj && from in obj) patch[col] = Object.fromEntries(Object.entries(obj).map(([k, v]) => [k === from ? to : k, v]));
+    }
+    if (Object.keys(patch).length) check(await client.from("price_campaigns").update(patch).eq("id", c.id));
+  }
+}
+
 /**
  * Escribe en la base solo lo que cambió entre `prev` y `next`.
  * Devuelve los ids de producto actualizados (slug → uuid) y los ids de variantes nuevas.
@@ -168,8 +188,25 @@ export async function saveCatalogDiff(
   if (changedLines.length)
     check(await client.from("product_lines").upsert(changedLines.map(({ l, position }) => ({ tenant_id: tenantId, id: l.id, name: l.name, position }))));
 
-  // Productos borrados (sus variantes se borran en cascada)
+  // Cambios de dirección (slug): la fila del producto se conserva (uuid, opciones, reseñas) y solo cambia el slug.
   const nextSlugs = new Set(next.products.map((p) => p.id));
+  const prevSlugs = new Set(prev.products.map((p) => p.id));
+  const renames = new Map<string, string>();
+  for (const p of next.products) {
+    const from = p.oldSlugs?.at(-1);
+    if (!prevSlugs.has(p.id) && from && prevSlugs.has(from) && !nextSlugs.has(from)) renames.set(from, p.id);
+  }
+  for (const [from, to] of renames) {
+    check(await client.from("products").update({ slug: to }).eq("tenant_id", tenantId).eq("slug", from));
+    if (outIds[from]) {
+      outIds[to] = outIds[from];
+      delete outIds[from];
+    }
+    await renameInCampaigns(client, tenantId, from, to);
+  }
+  if (renames.size) prev = { ...prev, products: prev.products.map((p) => (renames.has(p.id) ? { ...p, id: renames.get(p.id)! } : p)) };
+
+  // Productos borrados (sus variantes se borran en cascada)
   const goneProducts = prev.products.filter((p) => !nextSlugs.has(p.id)).map((p) => p.id);
   if (goneProducts.length) {
     check(await client.from("products").delete().eq("tenant_id", tenantId).in("slug", goneProducts));
