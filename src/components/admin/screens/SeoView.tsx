@@ -101,6 +101,10 @@ export function SeoView() {
     return c && c.id !== gcat.lines?.[lineId]?.id ? c : undefined;
   };
   const listed = catalog.products.filter((p) => p.status !== "draft");
+  // Productos agrupados en el mismo orden que las líneas de arriba.
+  const lineIdx = (id: string) => { const i = catalog.lines.findIndex((l) => l.id === id); return i < 0 ? Infinity : i; };
+  const byLine = [...listed].sort((a, b) => lineIdx(a.line) - lineIdx(b.line));
+  const lineName = (id: string) => catalog.lines.find((l) => l.id === id)?.name ?? "Sin línea";
   const feedUrl = `${validDomain(host) ? `https://${validDomain(host)}` : ""}/feeds/google.xml`;
   const usedLines = catalog.lines.filter((l) => catalog.products.some((p) => p.status !== "draft" && p.line === l.id));
 
@@ -201,8 +205,8 @@ export function SeoView() {
                 <b>Productos</b>
                 <p className="a-cap">Heredan la categoría de su línea. Cámbiala solo si un producto va en otra.</p>
               </div>
-              {listed.map((p) => (
-                <GoogleCategoryPicker key={p.id} label={p.name} value={ownCat(p.id, p.line)} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
+              {byLine.map((p) => (
+                <GoogleCategoryPicker key={p.id} label={`${lineName(p.line)} \\ ${p.name}`} value={ownCat(p.id, p.line)} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
               ))}
             </div>
           </section>
