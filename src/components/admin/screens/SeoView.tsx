@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { ImageSizeHint } from "../ImageSize";
 import { isContactForm, PARTY_ROUTE } from "@/lib/customOrder";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Seo, SeoPage } from "@/lib/types";
 import { asset } from "@/lib/assets";
 import { applyTemplate, SEO_LIMITS } from "@/lib/seo";
@@ -89,6 +89,13 @@ export function SeoView() {
     if (v) products[productId] = v; else delete products[productId];
     set({ googleCategories: { ...gcat, products } });
   };
+  // Solo se listan los productos con categoría propia (o recién agregados);
+  // el resto hereda la de su línea y no hace falta mostrarlo.
+  const [adding, setAdding] = useState<string[]>([]);
+  const addId = useId();
+  const listed = catalog.products.filter((p) => p.status !== "draft");
+  const exceptionProducts = listed.filter((p) => gcat.products?.[p.id] || adding.includes(p.id));
+  const addable = listed.filter((p) => !exceptionProducts.includes(p));
   const feedUrl = `${validDomain(host) ? `https://${validDomain(host)}` : ""}/feeds/google.xml`;
   const usedLines = catalog.lines.filter((l) => catalog.products.some((p) => p.status !== "draft" && p.line === l.id));
 
@@ -180,14 +187,30 @@ export function SeoView() {
                 <GoogleCategoryPicker key={l.id} label={l.name} value={gcat.lines?.[l.id]} onChange={(v) => setLineCat(l.id, v)} />
               ))}
             </div>
-            <details className="a-details" style={{ padding: "4px 20px", borderTop: "1px solid var(--a-border)" }}>
-              <summary><span>Excepciones por producto</span>{Object.keys(gcat.products ?? {}).length > 0 && <span className="mod">{Object.keys(gcat.products ?? {}).length}</span>}</summary>
-              <div className="stack g4" style={{ paddingBottom: 16 }}>
-                {catalog.products.filter((p) => p.status !== "draft").map((p) => (
-                  <GoogleCategoryPicker key={p.id} label={p.name} value={gcat.products?.[p.id]} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
-                ))}
+            <div className="stack g3" style={{ padding: "16px 20px", borderTop: "1px solid var(--a-border)" }}>
+              <div className="stack g1">
+                <b>Excepciones por producto</b>
+                <p className="a-cap">Opcional. Solo para un producto que deba ir en una categoría distinta a la de su línea; los demás usan la de su línea.</p>
               </div>
-            </details>
+              {exceptionProducts.map((p) => {
+                const same = !!gcat.products?.[p.id] && gcat.products[p.id].id === gcat.lines?.[p.line]?.id;
+                return (
+                  <div key={p.id} className="stack g1">
+                    <GoogleCategoryPicker label={p.name} value={gcat.products?.[p.id]} inherited={gcat.lines?.[p.line]?.path} defaultOpen={!gcat.products?.[p.id]} onChange={(v) => { setProductCat(p.id, v); if (!v) setAdding((a) => a.filter((x) => x !== p.id)); }} />
+                    {same && <p className="a-cap">Es la misma categoría de su línea: puedes quitarla, no cambia nada en Google.</p>}
+                  </div>
+                );
+              })}
+              {addable.length > 0 && (
+                <div className="a-field">
+                  <label className="a-label" htmlFor={addId}>Agregar excepción</label>
+                  <select id={addId} className="a-select" value="" onChange={(e) => { const v = e.target.value; if (v) setAdding((a) => [...a, v]); }}>
+                    <option value="">Elige un producto…</option>
+                    {addable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
           </section>
 
           <section className="a-card" aria-labelledby="seo-adv">
