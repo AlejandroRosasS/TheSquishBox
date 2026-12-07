@@ -148,7 +148,6 @@ export function AppearanceView() {
           </div>
           <p className="a-sub">Nombre, logo y colores de tu tienda, sin ayuda técnica. Los colores de este panel no cambian.</p>
         </div>
-        {presets[tenant.defaultPalette] && <button className="a-btn" type="button" onClick={() => pick(tenant.defaultPalette)}>Restaurar paleta original</button>}
       </div>
 
       {justPublished && (
@@ -162,7 +161,12 @@ export function AppearanceView() {
       <BrandCard value={brand} onChange={setBrand} />
 
       <section className="a-card" aria-labelledby="ap-pal">
-        <h2 className="a-h2" id="ap-pal">Paletas</h2>
+        <div className="row between g3" style={{ flexWrap: "wrap" }}>
+          <h2 className="a-h2" id="ap-pal">Paletas</h2>
+          {presets[tenant.defaultPalette] && doc.value.key !== tenant.defaultPalette && (
+            <button className="a-btn" type="button" onClick={() => pick(tenant.defaultPalette)}>Restaurar paleta original</button>
+          )}
+        </div>
         <p className="a-cap">Elige una para empezar, cambia los colores en Personalizar y guárdala con un nombre. Quita con ✕ las que no te sirven (la que está en uso no se puede quitar).</p>
         <div className="pal-grid">
           {Object.entries(presets).map(([k, p]) => {
