@@ -24,14 +24,16 @@ function loadTaxonomy(): Promise<TaxonomyEntry[]> {
  * Elegir una categoría de la taxonomía oficial de Google (buscador por palabras o por número).
  * `inherited`: lo que se usa si no se elige nada (ej. la categoría de la línea), solo para mostrarlo.
  */
-export function GoogleCategoryPicker({ label, value, inherited, onChange }: {
+export function GoogleCategoryPicker({ label, value, inherited, onChange, defaultOpen = false }: {
   label: string;
   value?: GoogleCategory;
   inherited?: string;
   onChange: (v: GoogleCategory | undefined) => void;
+  /** Abre el buscador de entrada (al agregar una excepción nueva). */
+  defaultOpen?: boolean;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [q, setQ] = useState("");
   const [list, setList] = useState<TaxonomyEntry[] | null>(null);
   const [error, setError] = useState("");
