@@ -5,6 +5,7 @@ import { publicClient } from "./public";
 import { UNTRACKED_STOCK } from "@/lib/catalog";
 import { storeCampaignsFrom } from "@/lib/campaigns";
 import { PUBLIC_REVIEW_COLUMNS, type PublicReviewRow, type Review } from "@/lib/reviews";
+import { liveVideos, parseVideos, planFromRpc } from "@/lib/video";
 
 export type DbBundle = {
   tenant: Tenant;
@@ -39,7 +40,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
   if (error) throw new Error(`Supabase: ${error.message}`);
   if (!t) return null;
 
-  const [docs, lines, products, media, culqi, camp, revs] = await Promise.all([
+  const [docs, lines, products, media, culqi, camp, revs, vplan] = await Promise.all([
     db.from("site_docs").select("kind, body").eq("tenant_id", t.id).eq("stage", "published"),
     db.from("product_lines").select("id, name, position").eq("tenant_id", t.id).order("position"),
     db.from("products")
@@ -54,7 +55,10 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
     db.rpc("store_campaigns", { tenant_slug: slug }),
     // Sin la migración 0017 no hay reseñas: la tienda sigue sin estrellas.
     db.from("reviews").select(PUBLIC_REVIEW_COLUMNS).eq("tenant_id", t.id).eq("status", "approved").order("created_at", { ascending: false }).limit(500),
+    // Videos = módulo pagado. Sin la migración 0028 o sin el módulo, la tienda muestra solo fotos.
+    db.rpc("video_plan", { tenant_slug: slug }),
   ]);
+  const videosOn = !vplan.error && planFromRpc(vplan.data).enabled;
   const campData = !camp.error && camp.data ? (camp.data as { campaigns?: unknown; next_change?: string | null }) : null;
   for (const r of [docs, lines, products, media]) if (r.error) throw new Error(`Supabase: ${r.error.message}`);
 
@@ -96,6 +100,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
       ...(p.options_label ? { optionsLabel: p.options_label } : {}),
       description: p.description,
       images: p.images,
+      ...(videosOn && liveVideos(p.images, parseVideos(p.extra?.videos)).length ? { videos: liveVideos(p.images, parseVideos(p.extra?.videos)) } : {}),
       // Sin stock en ninguna variante = la marca vende sin contar unidades.
       ...(p.product_variants.length && p.product_variants.every((v) => v.stock === null) ? { trackStock: false } : {}),
       ...(Number(p.extra?.minQty) > 1 ? { minQty: Number(p.extra.minQty) } : {}),

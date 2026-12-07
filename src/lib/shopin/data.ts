@@ -145,6 +145,8 @@ export type BrandDetail = {
   all: Brand[];
   members: Member[];
   modules: Modules;
+  /** Módulo de videos (adicional pagado). null = falta la migración 0028. */
+  video: { enabled: boolean; quotaMb: number; usedMb: number } | null;
   alerts: FailedAlert[];
   audit: AuditRow[];
 };
@@ -159,7 +161,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
   const brand = all.find((b) => b.slug === slug);
   if (!brand) return null;
   const db = serviceClient();
-  const [members, doc, inv, alerts, audit] = await Promise.all([
+  const [members, doc, inv, alerts, audit, vacct, vused] = await Promise.all([
     db.from("tenant_members").select("user_id, role, created_at").eq("tenant_id", brand.id).order("created_at"),
     db.from("site_docs").select("body").eq("tenant_id", brand.id).eq("kind", "tenant").eq("stage", "published").maybeSingle(),
     db.from("inv_settings").select("enabled").eq("tenant_id", brand.id).maybeSingle(),
@@ -171,7 +173,10 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
       .order("created_at", { ascending: false })
       .limit(10),
     db.from("platform_audit").select("id, action, actor, detail, at").eq("tenant_id", brand.id).order("at", { ascending: false }).limit(20),
+    db.from("tenant_accounts").select("video_enabled, video_quota_mb").eq("tenant_id", brand.id).maybeSingle(),
+    db.rpc("video_used_mb", { tenant_slug: slug }),
   ]);
+  const video = vacct.error || vused.error ? null : { enabled: Boolean(vacct.data?.video_enabled), quotaMb: Number(vacct.data?.video_quota_mb ?? 500), usedMb: Number(vused.data) || 0 };
 
   // Correos del equipo: vienen de Auth (no están en tablas públicas).
   const people: Member[] = await Promise.all(
@@ -189,6 +194,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
     { label: "Inventario y cotizador", on: Boolean(inv.data?.enabled) },
     { label: "Pago con tarjeta (Culqi)", on: brand.culqi !== "off", detail: brand.culqi === "test" ? "modo prueba" : brand.culqi === "live" ? "en vivo" : undefined },
     { label: "Instagram", on: brand.ig?.status === "ok", detail: brand.ig ? `@${brand.ig.username}` : undefined },
+    ...(video ? [{ label: "Videos en productos (adicional)", on: video.enabled, detail: `${Math.round(video.usedMb)} de ${video.quotaMb} MB` }] : []),
   ];
 
   return {
@@ -196,6 +202,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
     all,
     members: people,
     modules,
+    video,
     alerts: (alerts.data ?? []).map((a) => ({ id: a.id, channel: a.channel, event: a.event, label: a.label, error: a.last_error, at: a.created_at })),
     audit: (audit.data ?? []) as AuditRow[],
   };

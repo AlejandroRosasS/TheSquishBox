@@ -88,7 +88,7 @@ async function ownerOnly(): Promise<{ ok: true; userId: string } | { ok: false; 
   return { ok: true, userId: a.userId };
 }
 
-const SPLITS = ["shared", "per_brand", "per_whatsapp", "per_email"] as const;
+const SPLITS = ["shared", "per_brand", "per_whatsapp", "per_email", "per_video_gb"] as const;
 const missing = (m: string) => (/platform_(costs|settings)/.test(m) ? "Falta correr la migración 0024 en Supabase." : m);
 
 /** Agrega un costo de la plataforma (Vercel, Supabase, WhatsApp por mensaje…). */
@@ -271,5 +271,25 @@ export async function markLaunchStep(slug: string, step: string, done: boolean):
   const { error } = await db.from("platform_settings").upsert({ key, value: marks, updated_at: new Date().toISOString() });
   if (error) return { ok: false, message: missing(error.message) };
   await audit(o.userId, done ? "launch.step_marked" : "launch.step_unmarked", t.id, { step });
+  return { ok: true };
+}
+
+/**
+ * Módulo de videos (adicional pagado) de una marca: prendido/apagado y cupo en MB.
+ * Apagado: la tienda deja de mostrar videos (los archivos se conservan) y el equipo no puede subir más.
+ */
+export async function setVideoModule(slug: string, enabled: boolean, rawQuota: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const quota = Math.round(Number(rawQuota.replace(",", ".")));
+  if (!Number.isFinite(quota) || quota < 0 || quota > 100000) return { ok: false, message: "El cupo va en MB, de 0 a 100000 (100 GB)." };
+  const db = serviceClient();
+  const { data: tenant } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!tenant) return { ok: false, message: "No existe esa marca." };
+  const { error } = await db
+    .from("tenant_accounts")
+    .upsert({ tenant_id: tenant.id, video_enabled: enabled, video_quota_mb: quota, updated_at: new Date().toISOString(), updated_by: o.userId }, { onConflict: "tenant_id" });
+  if (error) return { ok: false, message: /video_/.test(error.message) ? "Falta correr la migración 0028 en Supabase." : error.message };
+  await audit(o.userId, "tenant.video_module", tenant.id, { enabled, quota_mb: quota });
   return { ok: true };
 }

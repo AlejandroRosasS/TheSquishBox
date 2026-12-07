@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AdminCatalog, AdminProduct } from "./types";
 import type { Line, Variant } from "@/lib/types";
 import { minQty } from "@/lib/catalog";
+import { parseVideos } from "@/lib/video";
 
 /**
  * Catálogo del admin ↔ Supabase.
@@ -18,7 +19,7 @@ type ProductRow = {
   product_variants: VariantRow[];
 };
 
-type Extra = { lowAlert?: boolean; igSynced?: boolean; minQty?: number; oldSlugs?: string[] };
+type Extra = { lowAlert?: boolean; igSynced?: boolean; minQty?: number; oldSlugs?: string[]; videos?: unknown; igVideos?: unknown };
 
 /** Fila de la base → producto editable. Sin stock en ninguna variante = «Sin control de stock». */
 export function productFromRow(r: ProductRow): AdminProduct {
@@ -35,6 +36,8 @@ export function productFromRow(r: ProductRow): AdminProduct {
     ...(r.options_label ? { optionsLabel: r.options_label } : {}),
     description: r.description,
     images: r.images ?? [],
+    ...(parseVideos(extra.videos).length ? { videos: parseVideos(extra.videos) } : {}),
+    ...(parseVideos(extra.igVideos).length ? { igVideos: parseVideos(extra.igVideos) } : {}),
     variants: variants.map(
       (v): Variant => ({
         id: v.key,
@@ -70,6 +73,9 @@ function productRow(tenantId: string, p: AdminProduct, position: number) {
     igSynced: !!p.igSynced,
     ...(minQty(p) > 1 ? { minQty: minQty(p) } : {}),
     ...(p.oldSlugs?.length ? { oldSlugs: p.oldSlugs } : {}),
+    // Videos (módulo pagado): se guardan aunque apaguen el módulo; la tienda solo los muestra con el módulo activo.
+    ...(p.videos?.length ? { videos: p.videos } : {}),
+    ...(p.igVideos?.length ? { igVideos: p.igVideos } : {}),
   };
   return {
     tenant_id: tenantId,

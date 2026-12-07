@@ -65,6 +65,7 @@ export function productFromPost(
     variants,
     images,
     igImages: images,
+    ...(post.videos?.length ? { videos: post.videos, igVideos: post.videos } : {}),
     photosSynced: true,
     stockMode: mode,
     available: true,

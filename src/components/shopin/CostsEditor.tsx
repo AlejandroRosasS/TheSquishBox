@@ -10,6 +10,7 @@ const SPLITS: { value: CostSplit; label: string }[] = [
   { value: "per_brand", label: "Por cada marca al mes" },
   { value: "per_whatsapp", label: "Por cada WhatsApp enviado" },
   { value: "per_email", label: "Por cada correo enviado" },
+  { value: "per_video_gb", label: "Por cada GB de video servido" },
 ];
 
 /** Alta y baja de costos de la plataforma + tipo de cambio. Solo dueños. */

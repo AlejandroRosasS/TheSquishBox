@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { dataKey, usePersisted } from "@/lib/admin/storage";
 import type { IgPost } from "@/lib/admin/types";
 import type { CaptionSuggestion } from "@/lib/instagram/caption";
+import { parseVideos } from "@/lib/video";
 import { useAdmin } from "../AdminContext";
 import { useDb } from "../DbContext";
 
@@ -23,6 +24,8 @@ type PostRow = {
   permalink: string | null;
   caption: string;
   images: string[];
+  /** Solo con la migración 0028 (módulo de videos). */
+  videos?: unknown;
   state: "new" | "content" | "done" | "hidden";
   suggestion: Partial<CaptionSuggestion>;
   deleted_at: string | null;
@@ -36,6 +39,7 @@ function toPost(r: PostRow): IgPost {
     mediaId: r.ig_media_id,
     img: r.images[0] ?? "",
     images: r.images,
+    ...(parseVideos(r.videos).length ? { videos: parseVideos(r.videos) } : {}),
     kind: r.state === "hidden" ? "content" : r.state,
     name: s.name || r.caption.split("\n")[0].slice(0, 60) || "Post sin texto",
     reel: r.media_type === "VIDEO" || r.product_type === "REELS",
@@ -68,7 +72,7 @@ export function useIg() {
       client.from("ig_accounts").select("username, picture, status, last_error, last_sync_at").eq("tenant_id", tenantId).maybeSingle(),
       client
         .from("ig_posts")
-        .select("id, ig_media_id, media_type, product_type, permalink, caption, images, state, suggestion, deleted_at")
+        .select("*") // con o sin la columna videos (migración 0028)
         .eq("tenant_id", tenantId)
         .neq("state", "hidden")
         .order("taken_at", { ascending: false })
