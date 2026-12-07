@@ -1,4 +1,4 @@
-import type { Tenant } from "./types";
+import type { PaletteTokens, Tenant } from "./types";
 import type { Tokens } from "./publishedTheme";
 
 /**
@@ -22,7 +22,11 @@ export type Brand = {
 };
 
 /** Documento publicado de Admin › Apariencia. `brand` falta en lo publicado antes de que existiera. */
-export type AppearanceDoc = { key: string | null; tokens: Tokens; brand?: Brand };
+/**
+ * saved = paletas guardadas por la marca desde Apariencia; hidden = paletas de fábrica que la marca quitó.
+ * `key` apunta a una paleta de fábrica o guardada (null = personalizada sin guardar).
+ */
+export type AppearanceDoc = { key: string | null; tokens: Tokens; brand?: Brand; saved?: Record<string, PaletteTokens>; hidden?: string[] };
 
 export const PANEL_SUBTITLE = "Panel de la tienda";
 

@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { asset } from "@/lib/assets";
 import type { AdminProduct } from "@/lib/admin/types";
+import { ensureLine, freeId, productFromPost } from "@/lib/admin/newProduct";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { AdminPage, BackLink, Switch } from "../AdminPage";
 import { useIg } from "./useIg";
 
 type Item = { name: string; line: string; mode: "stock" | "none"; vars: { label: string; price: string; cost: string; qty: number }[] };
 
-const slugify = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 export function ConvertView() {
   const { bundle, toast } = useAdmin();
@@ -39,22 +39,27 @@ export function ConvertView() {
     const ids = new Set(catalog.products.map((p) => p.id));
     const newProducts: AdminProduct[] = [];
     const costs = { ...catalog.costs };
+    const { catalog: withLine, line: fallbackLine } = ensureLine(catalog);
     selected.forEach((p) => {
       const it = get(p.id);
-      let id = slugify(it.name) || p.id;
-      while (ids.has(id)) id = `${id}-2`;
+      const id = freeId(it.name, ids, p.id);
       ids.add(id);
-      const variants = it.vars.map((v, i) => ({ id: it.vars.length === 1 ? "unica" : String(i + 1), label: v.label, price: parseFloat(v.price) || 0, priceIsReference: false, stock: it.mode === "stock" ? v.qty : 99 }));
-      costs[id] = Object.fromEntries(variants.map((v, i) => [v.id, parseFloat(it.vars[i].cost) || 0]));
-      const images = p.images?.length ? p.images : [p.img];
-      newProducts.push({ id, name: it.name, line: it.line, status, kind: variants.length > 1 ? "options" : "simple", description: p.caption ?? "", variants, images, igImages: images, photosSynced: true, stockMode: it.mode, available: true, lowAlert: true, igSynced: true, igPostId: p.mediaId });
+      const product = productFromPost(p, {
+        id,
+        line: it.line || fallbackLine,
+        name: it.name,
+        status,
+        mode: it.mode,
+        vars: it.vars.map((v) => ({ label: v.label, price: parseFloat(v.price) || 0, qty: v.qty })),
+      });
+      costs[id] = Object.fromEntries(product.variants.map((v, i) => [v.id, parseFloat(it.vars[i].cost) || 0]));
+      newProducts.push(product);
     });
-    setCatalog({ ...catalog, products: [...catalog.products, ...newProducts], costs });
+    setCatalog({ ...withLine, products: [...catalog.products, ...newProducts], costs });
     void markConverted(selected.map((p) => p.id));
     toast(status === "draft" ? "Guardados como borradores" : `${newProducts.length} ${newProducts.length === 1 ? "producto publicado" : "productos publicados"}`);
     router.push("/admin/productos");
   };
-
   return (
     <AdminPage title="Convertir en producto" back={{ href: "/admin/instagram", label: "Instagram" }} topRight={<span className="a-cap">{selected.length} posts</span>}>
       <div className="a-head">
@@ -81,7 +86,7 @@ export function ConvertView() {
                   ))}
                 </div>
                 <div className="a-grid2">
-                  <div className="a-field"><label htmlFor={`l-${p.id}`}>Línea</label><select id={`l-${p.id}`} className="a-select" value={it.line} onChange={(e) => set(p.id, { line: e.target.value })}>{catalog.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></div>
+                  <div className="a-field"><label htmlFor={`l-${p.id}`}>Línea</label>{catalog.lines.length ? <select id={`l-${p.id}`} className="a-select" value={it.line} onChange={(e) => set(p.id, { line: e.target.value })}>{catalog.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select> : <span className="a-cap" id={`l-${p.id}`}>Se crea la línea «Productos». Puedes renombrarla en Productos.</span>}</div>
                   <div className="a-field"><span style={{ fontSize: 13, fontWeight: 600 }}>Inventario</span>
                     <div className="a-seg" role="radiogroup" aria-label="Inventario" style={{ width: "100%" }}>
                       <button className={it.mode === "none" ? "on" : ""} type="button" role="radio" aria-checked={it.mode === "none"} onClick={() => set(p.id, { mode: "none" })}>Sin stock</button>

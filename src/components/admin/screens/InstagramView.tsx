@@ -4,7 +4,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { asset } from "@/lib/assets";
-import { useAdmin } from "../AdminContext";
+import { useRouter } from "next/navigation";
+import { useAdmin, useAdminCatalog } from "../AdminContext";
+import { ensureLine, freeId, productFromPost } from "@/lib/admin/newProduct";
 import { AdminPage, DemoNote } from "../AdminPage";
 import { AICheck, AIChevron, AIPlay, AIRefresh } from "../AdminIcons";
 import { Logo } from "@/components/Logo";
@@ -20,7 +22,9 @@ type Tab = "all" | "new" | "done" | "content" | "news";
 export function InstagramView() {
   const { bundle, toast } = useAdmin();
   const { tenant } = bundle;
-  const { posts, st, setSt, live, loading, account, hide, sync: runSync } = useIg();
+  const { posts, st, setSt, live, loading, account, hide, markConverted, sync: runSync } = useIg();
+  const { catalog, setCatalog } = useAdminCatalog();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("all");
   const [syncing, setSyncing] = useState(false);
   const news = useNews();
@@ -30,6 +34,18 @@ export function InstagramView() {
   const inTab = (p: IgPost, k: Tab) => k === "all" || (k === "news" ? news.ids.has(p.id) : p.kind === k);
   const list = posts.filter((p) => inTab(p, tab));
   const sel = st.sel.filter((id) => posts.some((p) => p.id === id && p.kind !== "done"));
+  // Un solo post: se crea como borrador y se abre el editor completo (descripción, fotos, opciones, todo).
+  const convertOne = () => {
+    const post = posts.find((p) => p.id === sel[0]);
+    if (!post) return;
+    const { catalog: withLine, line } = ensureLine(catalog, post.line);
+    const id = freeId(post.name, new Set(catalog.products.map((p) => p.id)), post.id);
+    const product = productFromPost(post, { id, line });
+    setCatalog({ ...withLine, products: [...catalog.products, product], costs: { ...catalog.costs, [id]: {} } });
+    void markConverted([post.id]);
+    toast("Producto creado como borrador: completa precio y detalles");
+    router.push(`/admin/productos/${encodeURIComponent(id)}`);
+  };
   const toggle = (id: string) => setSt((s) => ({ ...s, sel: s.sel.includes(id) ? s.sel.filter((x) => x !== id) : [...s.sel, id] }));
   const sync = async () => {
     setSyncing(true);
@@ -130,7 +146,7 @@ export function InstagramView() {
         <div className="row g2">
           <button className="a-btn ghost sm" type="button" disabled={!sel.length} onClick={() => setSt((s) => ({ ...s, sel: [] }))}>Limpiar</button>
           <button className="a-btn" type="button" disabled={!sel.length || !news.ready} aria-expanded={newsOpen} onClick={() => setNewsOpen(true)}>Poner en Novedades</button>
-          {sel.length ? <Link className="a-btn primary" href="/admin/instagram/convertir">Convertir en producto<AIChevron size="sm" /></Link> : <button className="a-btn primary" type="button" disabled>Convertir en producto</button>}
+          {sel.length === 1 ? <button className="a-btn primary" type="button" onClick={convertOne}>Convertir en producto<AIChevron size="sm" /></button> : sel.length ? <Link className="a-btn primary" href="/admin/instagram/convertir">Convertir {sel.length} en productos<AIChevron size="sm" /></Link> : <button className="a-btn primary" type="button" disabled>Convertir en producto</button>}
         </div>
       </div>
     </AdminPage>

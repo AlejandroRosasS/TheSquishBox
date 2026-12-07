@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
+import { envSiteUrl } from "@/lib/siteUrl";
 
-/** Dominio para los links "Ver en el panel": SITE_URL si está, si no el de la petición. */
+/** Dominio para los links "Ver en el panel": SITE_URL si es válido, si no el de la petición. */
 export function siteOrigin(req: NextRequest): string {
-  return (process.env.SITE_URL?.trim() || req.nextUrl.origin).replace(/\/+$/, "");
+  return (envSiteUrl() ?? req.nextUrl.origin).replace(/\/+$/, "");
 }

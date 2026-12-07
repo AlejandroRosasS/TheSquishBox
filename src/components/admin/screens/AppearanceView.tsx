@@ -48,15 +48,22 @@ const GROUPS: { title: string; fields: { k: TokenKey; label: string; hint: strin
 export function AppearanceView() {
   const { bundle, toast } = useAdmin();
   const { tenant } = bundle;
-  const presets = tenant.palettes;
-  const base: Appearance = useMemo(() => ({ key: tenant.defaultPalette, tokens: toTokens(presets[tenant.defaultPalette]), brand: brandOf(tenant) }), [tenant, presets]);
+  const factory = tenant.palettes;
+  const base: Appearance = useMemo(() => ({ key: tenant.defaultPalette, tokens: toTokens(factory[tenant.defaultPalette]), brand: brandOf(tenant) }), [tenant, factory]);
   const doc = useDoc<Appearance>("appearance", base);
   const db = useDb();
   const [mode, setMode] = useState<"m" | "d">("m");
   const [justPublished, setJustPublished] = useState(false);
   const texts = useTextsDraft();
   const v = doc.value.tokens;
+  // Paletas que ve la marca: las de fábrica que no quitó + las que guardó ella.
+  const hidden = useMemo(() => new Set(doc.value.hidden ?? []), [doc.value.hidden]);
+  const presets: Record<string, PaletteTokens> = useMemo(
+    () => ({ ...Object.fromEntries(Object.entries(factory).filter(([k]) => !hidden.has(k))), ...(doc.value.saved ?? {}) }),
+    [factory, hidden, doc.value.saved],
+  );
   const name = doc.value.key ? presets[doc.value.key]?.name ?? "Personalizada" : "Personalizada";
+  const [newName, setNewName] = useState("");
 
   const set = (k: TokenKey, hex: string) => {
     setJustPublished(false);
@@ -65,6 +72,34 @@ export function AppearanceView() {
   const pick = (key: string) => {
     setJustPublished(false);
     doc.edit((prev) => ({ ...prev, key, tokens: toTokens(presets[key]) }));
+  };
+  const savePalette = () => {
+    const label = newName.trim();
+    if (!label) return toast("Ponle un nombre a la paleta");
+    if (Object.values(presets).some((p) => p.name.trim().toLocaleLowerCase("es") === label.toLocaleLowerCase("es"))) return toast("Ya hay una paleta con ese nombre");
+    const slug = label.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "paleta";
+    let key = `mia-${slug}`;
+    for (let n = 2; key in factory || key in (doc.value.saved ?? {}); n++) key = `mia-${slug}-${n}`;
+    setJustPublished(false);
+    doc.edit((prev) => ({ ...prev, key, saved: { ...(prev.saved ?? {}), [key]: { name: label, ...prev.tokens } } }));
+    setNewName("");
+    toast(`Paleta «${label}» guardada. Publica para que la tienda la use.`);
+  };
+  const removePalette = (key: string) => {
+    if (key === doc.value.key || Object.keys(presets).length <= 1) return;
+    setJustPublished(false);
+    doc.edit((prev) => {
+      if (prev.saved && key in prev.saved) {
+        const rest = { ...prev.saved };
+        delete rest[key];
+        return { ...prev, saved: rest };
+      }
+      return { ...prev, hidden: [...(prev.hidden ?? []), key] };
+    });
+  };
+  const restoreHidden = () => {
+    setJustPublished(false);
+    doc.edit((prev) => ({ ...prev, hidden: [] }));
   };
 
   const checks = [
@@ -113,7 +148,7 @@ export function AppearanceView() {
           </div>
           <p className="a-sub">Nombre, logo y colores de tu tienda, sin ayuda técnica. Los colores de este panel no cambian.</p>
         </div>
-        <button className="a-btn" type="button" onClick={() => pick(tenant.defaultPalette)}>Restaurar paleta original</button>
+        {presets[tenant.defaultPalette] && <button className="a-btn" type="button" onClick={() => pick(tenant.defaultPalette)}>Restaurar paleta original</button>}
       </div>
 
       {justPublished && (
@@ -128,23 +163,43 @@ export function AppearanceView() {
 
       <section className="a-card" aria-labelledby="ap-pal">
         <h2 className="a-h2" id="ap-pal">Paletas</h2>
+        <p className="a-cap">Elige una para empezar. Si personalizas los colores, guárdala con un nombre. Quita con ✕ las que no te sirven (la que está en uso no se puede quitar).</p>
         <div className="pal-grid">
           {Object.entries(presets).map(([k, p]) => {
             const on = doc.value.key === k;
+            const canRemove = !on && Object.keys(presets).length > 1;
             return (
-              <button key={k} className={`pal-card ${on ? "on" : ""}`} type="button" onClick={() => pick(k)} aria-pressed={on}>
-                <span className="swatch-row" aria-hidden="true">
-                  <i style={{ background: p.bg }} /><i style={{ background: p.primary }} /><i style={{ background: p.accent }} /><i style={{ background: p.text }} />
-                </span>
-                <span className="row between">
-                  <b style={{ fontSize: 13 }}>{p.name}</b>
-                  {k === tenant.defaultPalette && <span className="a-cap">Original</span>}
-                </span>
-              </button>
+              <div key={k} className="pal-wrap">
+                <button className={`pal-card ${on ? "on" : ""}`} type="button" onClick={() => pick(k)} aria-pressed={on}>
+                  <span className="swatch-row" aria-hidden="true">
+                    <i style={{ background: p.bg }} /><i style={{ background: p.primary }} /><i style={{ background: p.accent }} /><i style={{ background: p.text }} />
+                  </span>
+                  <span className="row between">
+                    <b style={{ fontSize: 13 }}>{p.name}</b>
+                    {k === tenant.defaultPalette ? <span className="a-cap">Original</span> : doc.value.saved && k in doc.value.saved ? <span className="a-cap">Tuya</span> : null}
+                  </span>
+                </button>
+                {canRemove && (
+                  <button className="pal-x" type="button" aria-label={`Quitar la paleta ${p.name}`} title="Quitar paleta" onClick={() => removePalette(k)}><span aria-hidden="true">✕</span></button>
+                )}
+              </div>
             );
           })}
         </div>
-        {!doc.value.key && <p className="a-cap">Estás usando una paleta <b>personalizada</b>. Elige una de arriba para volver a empezar desde ella.</p>}
+        {!doc.value.key && (
+          <form className="pal-save" onSubmit={(e) => { e.preventDefault(); savePalette(); }}>
+            <div className="a-field grow">
+              <label htmlFor="pal-name">Estás usando colores <b>personalizados</b>. Guárdalos como paleta:</label>
+              <input id="pal-name" className="a-input" value={newName} maxLength={40} placeholder="Ej.: Navidad" onChange={(e) => setNewName(e.target.value)} />
+            </div>
+            <button className="a-btn primary" type="submit">Guardar como paleta</button>
+          </form>
+        )}
+        {hidden.size > 0 && (
+          <button className="a-btn sm ghost" type="button" style={{ alignSelf: "flex-start" }} onClick={restoreHidden}>
+            Volver a mostrar {hidden.size === 1 ? "la paleta quitada" : `las ${hidden.size} paletas quitadas`}
+          </button>
+        )}
       </section>
 
       <div className="ap-cols">
