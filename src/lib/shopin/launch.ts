@@ -81,7 +81,7 @@ export async function launchState(b: Brand): Promise<Launch> {
   const db = serviceClient();
   const [acct, docs, secret, orders, crons, cronSecret, marksRow] = await Promise.all([
     db.from("tenant_accounts").select("base_domain").eq("tenant_id", b.id).maybeSingle(),
-    db.from("site_docs").select("kind, body").eq("tenant_id", b.id).eq("stage", "published").in("kind", ["tenant", "storefront", "seo", "notifications"]),
+    db.from("site_docs").select("kind, body").eq("tenant_id", b.id).eq("stage", "published").in("kind", ["tenant", "storefront", "seo", "notifications", "appearance"]),
     db.from("analytics_secrets").select("tenant_id").eq("tenant_id", b.id).maybeSingle(),
     db.from("orders").select("id", { count: "exact", head: true }).eq("tenant_id", b.id),
     db.rpc("shopin_alert_crons"),
@@ -100,6 +100,9 @@ export async function launchState(b: Brand): Promise<Launch> {
   const tenant = (doc.tenant ?? {}) as { payments?: { yape?: { phone?: string; qr?: string } }; logo?: { type?: string; image?: string } };
   const storefront = (doc.storefront ?? {}) as { business?: { ruc?: string; legalName?: string } };
   const seo = (doc.seo ?? {}) as { googleVerification?: string; analyticsId?: string; tagManagerId?: string; merchantId?: string; indexing?: boolean };
+  // El logo que sube la marca en Admin › Apariencia vive en el doc «appearance» y pisa al del doc «tenant».
+  const brandLogo = ((doc.appearance ?? {}) as { brand?: { logo?: { type?: string; image?: string } } }).brand?.logo;
+  const hasLogo = brandLogo ? brandLogo.type === "image" && !!(brandLogo.image || tenant.logo?.image) : tenant.logo?.type === "image" && !!tenant.logo.image;
   const notif = (doc.notifications ?? {}) as { channels?: { telegram?: { recipients?: unknown[] } } };
 
   const base = (acct.data?.base_domain as string | null) ?? null;
@@ -160,7 +163,7 @@ export async function launchState(b: Brand): Promise<Launch> {
         { id: "instagram", label: "Instagram conectado", state: st(b.ig?.status === "ok"), detail: b.ig ? `@${b.ig.username}` : "Admin › Instagram", who: "alejandro" },
         { id: "yape", label: "Yape y QR cargados", state: st(isSet(tenant.payments?.yape?.phone) && !!tenant.payments?.yape?.qr), detail: "Admin › Ajustes", who: "marca" },
         { id: "legal", label: "Razón social y RUC", state: st(isSet(storefront.business?.ruc) && isSet(storefront.business?.legalName)), detail: "Admin › Textos › Contacto y empresa", who: "marca" },
-        { id: "logo", label: "Logo de la marca", state: st(tenant.logo?.type === "image" && !!tenant.logo.image), detail: "Admin › Apariencia", who: "marca" },
+        { id: "logo", label: "Logo de la marca", state: st(hasLogo), detail: "Admin › Apariencia", who: "marca" },
       ],
     },
     {
