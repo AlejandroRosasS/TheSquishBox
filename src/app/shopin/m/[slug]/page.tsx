@@ -224,7 +224,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           </ul>
         </section>
         <section className="a-card">
-          <h2 className="a-label">Videos en productos (adicional)</h2>
+          <h2 className="a-label">Videos en productos (plan Deluxe)</h2>
           {d.video ? (
             <VideoModuleForm
               slug={b.slug}

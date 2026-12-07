@@ -114,7 +114,7 @@ export function ProductVideoTools({ product: p, plan, onAdd, onPlanChange }: {
           <span>
             <b>Videos en tus productos</b>
             <span className="a-cap" style={{ display: "block" }}>
-              Es un adicional de tu plan: muestra tus reels en la galería del producto. Pídelo a quien administra tu tienda para activarlo.
+              Viene en el plan Deluxe: muestra tus reels en la galería del producto. Pídelo a quien administra tu tienda para activarlo.
             </span>
           </span>
         </span>

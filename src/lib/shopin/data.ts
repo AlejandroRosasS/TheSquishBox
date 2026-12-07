@@ -194,7 +194,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
     { label: "Inventario y cotizador", on: Boolean(inv.data?.enabled) },
     { label: "Pago con tarjeta (Culqi)", on: brand.culqi !== "off", detail: brand.culqi === "test" ? "modo prueba" : brand.culqi === "live" ? "en vivo" : undefined },
     { label: "Instagram", on: brand.ig?.status === "ok", detail: brand.ig ? `@${brand.ig.username}` : undefined },
-    ...(video ? [{ label: "Videos en productos (adicional)", on: video.enabled, detail: `${Math.round(video.usedMb)} de ${video.quotaMb} MB` }] : []),
+    ...(video ? [{ label: "Videos en productos (plan Deluxe)", on: video.enabled, detail: `${Math.round(video.usedMb)} de ${video.quotaMb} MB` }] : []),
   ];
 
   return {
