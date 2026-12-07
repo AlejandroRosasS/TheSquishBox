@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getTenantBundle } from "@/lib/tenant";
 import { storeStyle } from "@/lib/theme";
 import { StoreProvider } from "@/components/StoreContext";
@@ -30,7 +31,12 @@ export async function StoreShell({ children }: { children: React.ReactNode }) {
   const live = merchantId || !bundle.seo.merchantId ? bundle : { ...bundle, seo: { ...bundle.seo, merchantId: "" } };
   return (
     <>
-      {!preview && dbConfigured() && bundle.source !== "files" && <VisitCounter slug={tenant.slug} />}
+      {!preview && dbConfigured() && bundle.source !== "files" && (
+        // usePathname dentro: sin Suspense, Next 16 no puede prerenderizar páginas como /pedido/[id] (falló producción tras #101).
+        <Suspense fallback={null}>
+          <VisitCounter slug={tenant.slug} />
+        </Suspense>
+      )}
       {gtmId && <TagManager id={gtmId} />}
       {gaId && <Analytics id={gaId} />}
       {merchantId && bundle.seo.merchantBadge && (
