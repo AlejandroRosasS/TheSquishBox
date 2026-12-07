@@ -41,3 +41,13 @@ test("post a producto: precios solo si el caption los dice", () => {
   assert.deepEqual(q.variants.map((v) => v.price), [10, 0]);
   assert.equal(q.kind, "options");
 });
+
+import { has, parseDoh } from "../src/lib/shopin/dns.ts";
+
+test("DNS: lee TXT con y sin comillas, NXDOMAIN = sin registros", () => {
+  const r = parseDoh({ Status: 0, Answer: [{ name: "x.com.", type: 16, data: '"google-site-verification=abc"' }, { name: "x.com.", type: 16, data: "v=spf1 include:amazonses.com ~all" }] });
+  assert.equal(has(r, (v) => v.startsWith("google-site-verification=")), true);
+  assert.equal(has(r, (v) => v.startsWith("v=spf1")), true);
+  assert.deepEqual(parseDoh({ Status: 3 }), { ok: true, values: [], types: [] });
+  assert.equal(has(parseDoh({ Status: 2 }), () => true), null);
+});
