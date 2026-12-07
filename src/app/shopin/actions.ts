@@ -293,3 +293,93 @@ export async function setVideoModule(slug: string, enabled: boolean, rawQuota: s
   await audit(o.userId, "tenant.video_module", tenant.id, { enabled, quota_mb: quota });
   return { ok: true };
 }
+
+/* ── Planes (Free, Pro, Deluxe) ── */
+
+const needs0030 = (m: string) => (/plan_next|plan_months|plan_notices|comped|plan_rules/.test(m) ? "Falta correr las migraciones 0029 y 0030 en Supabase." : m);
+
+/** Precios, topes y reglas de los planes (valen para todas las marcas). */
+export async function savePlans(rawPlans: Record<string, Record<string, string>>, rawRules: Record<string, string>): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { PLAN_IDS, PLAN_LABEL } = await import("@/lib/plans");
+  const plans: Record<string, Record<string, number | null>> = {};
+  for (const id of PLAN_IDS) {
+    const r = rawPlans[id] ?? {};
+    const val = (k: string, allowNull: boolean): number | null | string => {
+      const t = (r[k] ?? "").trim().replace(",", ".");
+      if (!t) return allowNull ? null : `Falta ${k} en ${PLAN_LABEL[id]}.`;
+      const v = Number(t);
+      return Number.isFinite(v) && v >= 0 ? v : `${PLAN_LABEL[id]}: «${t}» no es un número válido.`;
+    };
+    const fields = { price: val("price", false), storageMb: val("storageMb", true), visits: val("visits", true), orders: val("orders", true), videoMb: val("videoMb", false) };
+    const bad = Object.values(fields).find((v) => typeof v === "string");
+    if (bad) return { ok: false, message: bad as string };
+    plans[id] = fields as Record<string, number | null>;
+  }
+  const int = (k: string, min: number, max: number, label: string): number | string => {
+    const v = Math.round(Number((rawRules[k] ?? "").replace(",", ".")));
+    return Number.isFinite(v) && v >= min && v <= max ? v : `${label}: de ${min} a ${max}.`;
+  };
+  const rules = {
+    overMonths: int("overMonths", 1, 12, "Meses seguidos"),
+    noticeDays: int("noticeDays", 0, 90, "Días de aviso"),
+    nearPct: int("nearPct", 50, 99, "Aviso «estás cerca»"),
+    copyEmail: (rawRules.copyEmail ?? "").trim(),
+  };
+  const badRule = [rules.overMonths, rules.noticeDays, rules.nearPct].find((v) => typeof v === "string");
+  if (badRule) return { ok: false, message: badRule as string };
+  if (rules.copyEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(rules.copyEmail)) return { ok: false, message: "El correo de copia no es válido." };
+  const now = new Date().toISOString();
+  const { error } = await serviceClient().from("platform_settings").upsert([
+    { key: "plans", value: plans, updated_at: now },
+    { key: "plan_rules", value: rules, updated_at: now },
+  ]);
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "plans.saved", null, { plans, rules });
+  return { ok: true };
+}
+
+/** Corre ahora la revisión diaria de planes (la misma del cron). */
+export async function runPlanReview(): Promise<{ ok: true; lines: { slug: string; actions: string[] }[] } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { reviewPlans } = await import("@/lib/shopin/planReview");
+  try {
+    const lines = await reviewPlans();
+    await audit(o.userId, "plans.review", null, { lines });
+    return { ok: true, lines };
+  } catch (e) {
+    return { ok: false, message: needs0030(e instanceof Error ? e.message : "No se pudo revisar.") };
+  }
+}
+
+/** Cambia el plan de una marca a mano (excepciones) y/o la deja gratis. Cancela cualquier cambio programado. */
+export async function setBrandPlan(slug: string, plan: string, comped: boolean): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { PLAN_IDS, plansFrom } = await import("@/lib/plans");
+  const { applyPlan } = await import("@/lib/shopin/planReview");
+  if (!(PLAN_IDS as string[]).includes(plan)) return { ok: false, message: "Plan no válido." };
+  const db = serviceClient();
+  const { data: tenant } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!tenant) return { ok: false, message: "No existe esa marca." };
+  const { data: s } = await db.from("platform_settings").select("value").eq("key", "plans").maybeSingle();
+  const { error } = await applyPlan(tenant.id, plan as "free", plansFrom(s?.value), comped, o.userId);
+  if (error) return { ok: false, message: needs0030(error.message) };
+  await audit(o.userId, "tenant.plan", tenant.id, { plan, comped });
+  return { ok: true };
+}
+
+/** Cancela el cambio de plan programado de una marca (sigue en su plan actual). */
+export async function cancelPlanChange(slug: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const { data: tenant } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!tenant) return { ok: false, message: "No existe esa marca." };
+  const { error } = await db.from("tenant_accounts").update({ plan_next: null, plan_next_at: null, updated_at: new Date().toISOString(), updated_by: o.userId }).eq("tenant_id", tenant.id);
+  if (error) return { ok: false, message: needs0030(error.message) };
+  await audit(o.userId, "tenant.plan_next_cancel", tenant.id, {});
+  return { ok: true };
+}

@@ -18,8 +18,35 @@ export const DEFAULT_PLANS: Record<PlanId, PlanLimits> = {
   deluxe: { price: 69.9, storageMb: 5120, visits: 100000, orders: null, videoMb: 5120 },
 };
 
+/** Reglas del paso de plan (platform_settings 'plan_rules', editables en Shopin › Planes). */
+export type PlanRules = { overMonths: number; noticeDays: number; nearPct: number; copyEmail: string };
+export const DEFAULT_RULES: PlanRules = { overMonths: 2, noticeDays: 30, nearPct: 80, copyEmail: "contacto@prep4sales.com" };
+
+export function rulesFrom(raw: unknown): PlanRules {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const int = (v: unknown, d: number, min: number, max: number) => {
+    const n = Math.round(num(v, d));
+    return n < min || n > max ? d : n;
+  };
+  return {
+    overMonths: int(r.overMonths, DEFAULT_RULES.overMonths, 1, 12),
+    noticeDays: int(r.noticeDays, DEFAULT_RULES.noticeDays, 0, 90),
+    nearPct: int(r.nearPct, DEFAULT_RULES.nearPct, 50, 99),
+    copyEmail: typeof r.copyEmail === "string" ? r.copyEmail.trim() : DEFAULT_RULES.copyEmail,
+  };
+}
+
+/** Plan al que se pasa cuando se supera el tope (Deluxe ya es el último). */
+export const nextPlan = (p: PlanId): PlanId | null => (p === "free" ? "pro" : p === "pro" ? "deluxe" : null);
+
 export type Usage = {
   plan: PlanId;
+  /** Cambio de plan programado (fase 2) y su fecha AAAA-MM-DD. */
+  planNext: PlanId | null;
+  planNextAt: string | null;
+  /** Meses cerrados seguidos sobre el tope. */
+  overMonths: number;
+  rules: PlanRules;
   /** Gratis por decisión de la plataforma (pilotos y marcas clave). */
   comped: boolean;
   storageMb: number;
@@ -55,6 +82,10 @@ export function usageFromRpc(data: unknown): Usage | null {
   if (!r || typeof r !== "object") return null;
   return {
     plan: isPlan(r.plan) ? r.plan : "free",
+    planNext: isPlan(r.plan_next) ? r.plan_next : null,
+    planNextAt: typeof r.plan_next_at === "string" ? r.plan_next_at : null,
+    overMonths: num(r.over_months),
+    rules: rulesFrom(r.rules),
     comped: Boolean(r.comped),
     storageMb: num(r.storage_mb),
     videoMb: num(r.video_mb),
@@ -100,6 +131,17 @@ export function meters(u: Usage): Meter[] {
   ];
   if (l.videoMb > 0 || u.videoMb > 0) list.push(meter("video", "Espacio de videos", u.videoMb, l.videoMb || 0, fmtMb, ""));
   return list;
+}
+
+/** ¿Pasó el tope de visitas o de pedidos de su plan? (el espacio no cuenta para pasar de plan). */
+export function overLimit(visits: number, orders: number, l: PlanLimits): boolean {
+  return (l.visits != null && visits > l.visits) || (l.orders != null && orders > l.orders);
+}
+
+/** Mayor porcentaje usado entre visitas, pedidos y espacio (para «estás cerca»). */
+export function topPct(u: Pick<Usage, "visits" | "orders" | "storageMb">, l: PlanLimits): number {
+  const pct = (used: number, max: number | null) => (max ? (used / max) * 100 : 0);
+  return Math.max(pct(u.visits, l.visits), pct(u.orders, l.orders), pct(u.storageMb, l.storageMb));
 }
 
 export const soles = (n: number) => `S/ ${n.toFixed(2)}`;

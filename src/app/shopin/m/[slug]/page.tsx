@@ -17,6 +17,7 @@ import { launchState } from "@/lib/shopin/launch";
 import { LaunchCard } from "@/components/shopin/Launch";
 import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 import { PlanMeters, planName } from "@/components/PlanMeters";
+import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
 
 type Search = Promise<{ creada?: string; cron?: string }>;
 
@@ -138,14 +139,24 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
       </div>
 
       <section className="a-card">
-        <h2 className="a-label">Consumo de este mes</h2>
+        <h2 className="a-label">Plan y consumo de este mes</h2>
         {d.usage ? (
           <>
+            <BrandPlanForm
+              slug={b.slug}
+              plan={d.usage.plan}
+              comped={d.usage.comped}
+              planNext={d.usage.planNext}
+              planNextAt={d.usage.planNextAt}
+              plans={d.usage.plans}
+              canEdit={access.role === "owner"}
+            />
             <PlanMeters usage={d.usage} />
             <p className="a-cap">
               Mes anterior: {d.usage.prevVisits.toLocaleString("es-PE")} visitas y {d.usage.prevOrders} pedidos web.{" "}
               {d.usage.countingSince ? `Visitas contadas desde el ${date(d.usage.countingSince)} (contador propio, sin robots ni el equipo de la marca).` : "El contador de visitas todavía no registra ninguna."}
-              {d.usage.comped && " No se le cobra: Pro gratis."}
+              {d.usage.overMonths > 0 && ` Lleva ${d.usage.overMonths} ${d.usage.overMonths === 1 ? "mes" : "meses"} seguidos sobre el tope (pasa de plan a los ${d.usage.rules.overMonths}).`}
+              {d.usage.comped && " No se le cobra ni recibe avisos."}
             </p>
           </>
         ) : (
@@ -242,6 +253,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         </section>
         <section className="a-card">
           <h2 className="a-label">Videos en productos (plan Deluxe)</h2>
+          <p className="a-cap">Se prenden y apagan solos con el plan Deluxe. Aquí solo para excepciones.</p>
           {d.video ? (
             <VideoModuleForm
               slug={b.slug}

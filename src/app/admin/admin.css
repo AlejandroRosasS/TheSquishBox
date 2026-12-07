@@ -699,3 +699,8 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .plan-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid #E2E3DD; border-radius: 12px; padding: 14px 16px; background: #fff; }
 .plan-card.on { border-color: #1D1F1C; box-shadow: 0 0 0 1px #1D1F1C; }
 .plan-feats { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.plan-edit { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .plan-edit { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.plan-edit fieldset { margin: 0; min-width: 0; }
+.plan-edit legend { padding: 0 4px; }
+.plan-next { border: 1px solid #E8C98F; background: #FFF6E5; border-radius: 12px; padding: 12px 16px; }
