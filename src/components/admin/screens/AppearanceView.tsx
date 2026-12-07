@@ -163,7 +163,7 @@ export function AppearanceView() {
 
       <section className="a-card" aria-labelledby="ap-pal">
         <h2 className="a-h2" id="ap-pal">Paletas</h2>
-        <p className="a-cap">Elige una para empezar. Si personalizas los colores, guárdala con un nombre. Quita con ✕ las que no te sirven (la que está en uso no se puede quitar).</p>
+        <p className="a-cap">Elige una para empezar, cambia los colores en Personalizar y guárdala con un nombre. Quita con ✕ las que no te sirven (la que está en uso no se puede quitar).</p>
         <div className="pal-grid">
           {Object.entries(presets).map(([k, p]) => {
             const on = doc.value.key === k;
@@ -186,15 +186,15 @@ export function AppearanceView() {
             );
           })}
         </div>
-        {!doc.value.key && (
-          <form className="pal-save" onSubmit={(e) => { e.preventDefault(); savePalette(); }}>
-            <div className="a-field grow">
-              <label htmlFor="pal-name">Estás usando colores <b>personalizados</b>. Guárdalos como paleta:</label>
-              <input id="pal-name" className="a-input" value={newName} maxLength={40} placeholder="Ej.: Navidad" onChange={(e) => setNewName(e.target.value)} />
-            </div>
-            <button className="a-btn primary" type="submit">Guardar como paleta</button>
-          </form>
-        )}
+        <form className="pal-save" onSubmit={(e) => { e.preventDefault(); savePalette(); }}>
+          <div className="a-field grow">
+            <label htmlFor="pal-name">
+              {doc.value.key ? <>Guardar los colores actuales como <b>paleta nueva</b> (cámbialos abajo en Personalizar):</> : <>Estás usando colores <b>personalizados</b>. Guárdalos como paleta:</>}
+            </label>
+            <input id="pal-name" className="a-input" value={newName} maxLength={40} placeholder="Ej.: Navidad" onChange={(e) => setNewName(e.target.value)} />
+          </div>
+          <button className={`a-btn ${doc.value.key ? "" : "primary"}`} type="submit">Guardar como paleta</button>
+        </form>
         {hidden.size > 0 && (
           <button className="a-btn sm ghost" type="button" style={{ alignSelf: "flex-start" }} onClick={restoreHidden}>
             Volver a mostrar {hidden.size === 1 ? "la paleta quitada" : `las ${hidden.size} paletas quitadas`}
