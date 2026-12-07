@@ -1,10 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isCut, monthStartIso, nextPlan, plansFrom, PLAN_LABEL, rulesFrom, type PlanId, type Quota, type QuotaChannel } from "@/lib/plans";
+import { isCut, monthStartIso, nextPlan, plansFrom, PLAN_LABEL, type PlanId, type Quota, type QuotaChannel } from "@/lib/plans";
 
 export { isCut, type Quota };
 import { todayLima } from "@/lib/news";
-import { sendTeamEmail } from "@/lib/team/email";
-import { ownerEmails } from "@/lib/team/owners";
+import { emailOwners } from "@/lib/team/owners";
 import { sendAlert } from "./channels";
 import { readConfig } from "./server";
 
@@ -49,31 +48,6 @@ const fmt = (n: number) => n.toLocaleString("es-PE");
 async function claim(db: SupabaseClient, tenantId: string, kind: string, period: string): Promise<number | null> {
   const { data, error } = await db.from("plan_notices").insert({ tenant_id: tenantId, kind, period }).select("id").maybeSingle();
   return error || !data ? null : (data.id as number);
-}
-
-async function emailOwners(db: SupabaseClient, tenantId: string, brand: string, key: string, subject: string, lines: string[], url: string) {
-  const owners = await ownerEmails(tenantId, db);
-  const { data: r } = await db.from("platform_settings").select("value").eq("key", "plan_rules").maybeSingle();
-  const copyEmail = rulesFrom(r?.value).copyEmail;
-  const copy = copyEmail && /@/.test(copyEmail) ? [copyEmail] : [];
-  const to = [...new Set([...owners, ...copy])];
-  const errors: string[] = [];
-  for (const email of to) {
-    const res = await sendTeamEmail(
-      {
-        to: email,
-        brand,
-        subject: owners.includes(email) ? subject : `[Copia] ${subject}`,
-        lines,
-        button: "Ver mi plan y consumo",
-        url,
-        foot: "Recibes este correo porque eres dueño de la tienda. Los planes y precios están en Ajustes › Suscripción.",
-      },
-      `${key}-${email}`,
-    );
-    if (!res.ok) errors.push(`${email}: ${res.error}`);
-  }
-  return { to, error: owners.length ? errors.join(" · ") || null : "La marca no tiene dueño con correo" };
 }
 
 /**

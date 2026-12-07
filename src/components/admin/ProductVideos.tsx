@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanCheckout, useTenantBilling } from "./PlanCheckout";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminProduct } from "@/lib/admin/types";
 import { IDEAL_VIDEO_MB, MAX_VIDEO_MB, NO_VIDEO, VIDEO_ACCEPT, planFromRpc, quotaLeftMb, storagePath, type VideoPlan } from "@/lib/video";
@@ -106,21 +108,7 @@ export function ProductVideoTools({ product: p, plan, onAdd, onPlanChange }: {
     void findOrphans();
   }, [findOrphans]);
 
-  if (!plan.enabled) {
-    return (
-      <div className="photo-src" role="note">
-        <span className="row g2">
-          <AIPlay size="sm" />
-          <span>
-            <b>Videos en tus productos</b>
-            <span className="a-cap" style={{ display: "block" }}>
-              Viene en el plan Deluxe: muestra tus reels en la galería del producto. Pídelo a quien administra tu tienda para activarlo.
-            </span>
-          </span>
-        </span>
-      </div>
-    );
-  }
+  if (!plan.enabled) return <VideosUpsell />;
 
   const left = quotaLeftMb(plan);
   const pct = plan.quotaMb ? Math.min(100, Math.round((plan.usedMb / plan.quotaMb) * 100)) : 100;
@@ -186,6 +174,38 @@ export function ProductVideoTools({ product: p, plan, onAdd, onPlanChange }: {
         </p>
       )}
       {msg && <p className={msg.kind === "error" ? "a-err" : "a-cap"} role={msg.kind === "error" ? "alert" : "status"}>{msg.text}</p>}
+    </div>
+  );
+}
+
+/** Sin videos: invita a pasar a Deluxe. Con el cobro prendido, abre el pop-up de pago (solo dueños pueden pagar). */
+function VideosUpsell() {
+  const { billing } = useTenantBilling();
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const canPay = Boolean(billing?.enabled);
+  return (
+    <div className="photo-src" role="note">
+      <span className="row g2">
+        <AIPlay size="sm" />
+        <span>
+          <b>Videos en tus productos</b>
+          <span className="a-cap" style={{ display: "block" }}>
+            {done ?? (canPay
+              ? "Viene en el plan Deluxe: muestra tus reels en la galería del producto. Pásate y sube tu video al toque."
+              : "Viene en el plan Deluxe: muestra tus reels en la galería del producto. Pídelo a quien administra tu tienda para activarlo.")}
+          </span>
+        </span>
+      </span>
+      {canPay && !done && <button type="button" className="a-btn sm primary" onClick={() => setOpen(true)}>Pasar a Deluxe</button>}
+      {open && (
+        <PlanCheckout
+          plan="deluxe"
+          billing={billing}
+          onClose={() => setOpen(false)}
+          onDone={(m) => { setOpen(false); setDone(`${m} Recargando…`); window.setTimeout(() => window.location.reload(), 1500); }}
+        />
+      )}
     </div>
   );
 }

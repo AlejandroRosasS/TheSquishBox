@@ -383,3 +383,41 @@ export async function cancelPlanChange(slug: string): Promise<Result> {
   await audit(o.userId, "tenant.plan_next_cancel", tenant.id, {});
   return { ok: true };
 }
+
+/** Shopin › Cobros: interruptor del cobro, días de gracia y reintentos. */
+export async function saveBilling(raw: { enabled: boolean; graceDays: string; retryDays: string }): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const grace = Math.round(Number(raw.graceDays));
+  if (!Number.isFinite(grace) || grace < 1 || grace > 30) return { ok: false, message: "Días de gracia: de 1 a 30." };
+  const retry = raw.retryDays.split(/[\s,;]+/).filter(Boolean).map(Number);
+  if (!retry.length || retry.some((n) => !Number.isInteger(n) || n < 1 || n >= grace)) return { ok: false, message: `Reintentos: días entre 1 y ${grace - 1}, separados por comas.` };
+  const db = serviceClient();
+  if (raw.enabled) {
+    const { data } = await db.from("platform_secrets").select("key").eq("key", "culqi").maybeSingle();
+    if (!data) return { ok: false, message: "Primero guarda las llaves de Culqi de la empresa." };
+  }
+  const value = { enabled: raw.enabled, graceDays: grace, retryDays: [...new Set(retry)].sort((a, b) => a - b) };
+  const { error } = await db.from("platform_settings").upsert({ key: "billing", value, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: /platform_secrets|billing/.test(error.message) ? "Falta correr la migración 0031 en Supabase." : error.message };
+  await audit(o.userId, "billing.saved", null, value);
+  return { ok: true };
+}
+
+/** Llaves de la cuenta Culqi de la EMPRESA (cobra los planes). La secreta nunca vuelve al navegador. */
+export async function saveCulqiKeys(publicKey: string, secretKey: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const pk = publicKey.trim();
+  const sk = secretKey.trim();
+  if (!/^pk_(test|live)_[A-Za-z0-9]+$/.test(pk)) return { ok: false, message: "La llave pública empieza con pk_test_ o pk_live_." };
+  if (!/^sk_(test|live)_[A-Za-z0-9]+$/.test(sk)) return { ok: false, message: "La llave secreta empieza con sk_test_ o sk_live_." };
+  if (pk.split("_")[1] !== sk.split("_")[1]) return { ok: false, message: "Las dos llaves deben ser del mismo modo (prueba o producción)." };
+  // Se prueba la llave secreta contra Culqi antes de guardarla.
+  const res = await fetch("https://api.culqi.com/v2/charges?limit=1", { headers: { Authorization: `Bearer ${sk}` }, cache: "no-store" }).catch(() => null);
+  if (!res || res.status === 401) return { ok: false, message: "Culqi no aceptó la llave secreta." };
+  const { error } = await serviceClient().from("platform_secrets").upsert({ key: "culqi", value: { publicKey: pk, secretKey: sk }, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: /platform_secrets/.test(error.message) ? "Falta correr la migración 0031 en Supabase." : error.message };
+  await audit(o.userId, "billing.keys", null, { mode: pk.startsWith("pk_live_") ? "live" : "test" });
+  return { ok: true };
+}

@@ -48,3 +48,25 @@ test("cerca del tope y barras", () => {
   assert.equal(m[0].level, "near");
   assert.equal(m[1].left, "Te quedan 2,900");
 });
+
+test("cobro: meses, cambio de plan y reintentos", async () => {
+  const { addMonth, quoteChange, retryToday } = await import("../src/lib/billing/math.ts");
+  assert.equal(addMonth("2026-01-31"), "2026-02-28");
+  assert.equal(addMonth("2026-12-07"), "2027-01-07");
+  // Desde Free: mes completo desde hoy.
+  assert.deepEqual(quoteChange({ today: "2026-12-07", fromPrice: 0, toPrice: 19.9, paidUntil: null }), { amount: 19.9, periodStart: "2026-12-07", periodEnd: "2027-01-07", kind: "start" });
+  // Pro → Deluxe a mitad de mes: diferencia por los días que faltan.
+  const up = quoteChange({ today: "2026-12-22", fromPrice: 19.9, toPrice: 69.9, paidUntil: "2027-01-07" });
+  assert.equal(up.kind, "upgrade");
+  assert.equal(up.periodEnd, "2027-01-07");
+  assert.equal(up.amount, 25.81); // 50 × 16/31
+  // Bajar: nada hoy.
+  assert.equal(quoteChange({ today: "2026-12-22", fromPrice: 69.9, toPrice: 19.9, paidUntil: "2027-01-07" }).kind, "downgrade");
+  // Periodo vencido: se cobra completo.
+  assert.equal(quoteChange({ today: "2027-01-10", fromPrice: 19.9, toPrice: 69.9, paidUntil: "2027-01-07" }).amount, 69.9);
+  // Diferencia menor al mínimo de Culqi: no se cobra.
+  assert.equal(quoteChange({ today: "2027-01-06", fromPrice: 19.9, toPrice: 69.9, paidUntil: "2027-01-07" }).amount, 0);
+  assert.equal(retryToday({ today: "2026-12-07", graceStart: "2026-12-07", retryDays: [1, 3, 5] }), true);
+  assert.equal(retryToday({ today: "2026-12-09", graceStart: "2026-12-07", retryDays: [1, 3, 5] }), false);
+  assert.equal(retryToday({ today: "2026-12-10", graceStart: "2026-12-07", retryDays: [1, 3, 5] }), true);
+});
