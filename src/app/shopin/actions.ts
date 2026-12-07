@@ -399,7 +399,7 @@ export async function saveBilling(raw: { enabled: boolean; graceDays: string; re
   }
   const value = { enabled: raw.enabled, graceDays: grace, retryDays: [...new Set(retry)].sort((a, b) => a - b) };
   const { error } = await db.from("platform_settings").upsert({ key: "billing", value, updated_at: new Date().toISOString() });
-  if (error) return { ok: false, message: /platform_secrets|billing/.test(error.message) ? "Falta correr la migración 0031 en Supabase." : error.message };
+  if (error) return { ok: false, message: /platform_secrets|billing/.test(error.message) ? "Falta correr la migración 0032 en Supabase." : error.message };
   await audit(o.userId, "billing.saved", null, value);
   return { ok: true };
 }
@@ -417,7 +417,7 @@ export async function saveCulqiKeys(publicKey: string, secretKey: string): Promi
   const res = await fetch("https://api.culqi.com/v2/charges?limit=1", { headers: { Authorization: `Bearer ${sk}` }, cache: "no-store" }).catch(() => null);
   if (!res || res.status === 401) return { ok: false, message: "Culqi no aceptó la llave secreta." };
   const { error } = await serviceClient().from("platform_secrets").upsert({ key: "culqi", value: { publicKey: pk, secretKey: sk }, updated_at: new Date().toISOString() });
-  if (error) return { ok: false, message: /platform_secrets/.test(error.message) ? "Falta correr la migración 0031 en Supabase." : error.message };
+  if (error) return { ok: false, message: /platform_secrets/.test(error.message) ? "Falta correr la migración 0032 en Supabase." : error.message };
   await audit(o.userId, "billing.keys", null, { mode: pk.startsWith("pk_live_") ? "live" : "test" });
   return { ok: true };
 }

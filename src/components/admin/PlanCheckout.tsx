@@ -8,7 +8,7 @@ import { changeCardAction, changePlanAction, quotePlanAction, type PayInput } fr
 import { PLAN_LABEL, soles, type PlanId } from "@/lib/plans";
 import type { ChangeResult, QuoteView } from "@/lib/billing/server";
 
-/** Estado de cobro de la marca (función tenant_billing, migración 0031). */
+/** Estado de cobro de la marca (función tenant_billing, migración 0032). */
 export type Billing = {
   enabled: boolean;
   state: "none" | "active" | "grace" | "lapsed";

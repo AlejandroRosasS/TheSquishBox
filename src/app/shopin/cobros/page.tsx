@@ -57,7 +57,7 @@ async function Cobros() {
           <p className="a-sub">Cobro automático de los planes con tarjeta guardada. {b.enabled ? `Prendido · ${paying.length} marcas pagando · ${soles(monthly)} al mes.` : "Apagado: nadie ve el pago con tarjeta todavía."}</p>
         </div>
       </div>
-      {!ready && <p className="shp-err">Falta correr la migración 0031_billing.sql en Supabase.</p>}
+      {!ready && <p className="shp-err">Falta correr la migración 0032_billing.sql en Supabase.</p>}
 
       {ready && <BillingEditor enabled={b.enabled} graceDays={b.graceDays} retryDays={b.retryDays} keyMode={keyMode} canEdit={access.role === "owner"} />}
 

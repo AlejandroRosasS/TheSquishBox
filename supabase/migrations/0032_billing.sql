@@ -1,4 +1,4 @@
--- 0031 · Planes · fase 3: cobro automático con tarjeta guardada (cuenta Culqi de la PLATAFORMA, no de la marca).
+-- 0032 · Planes · fase 3: cobro automático con tarjeta guardada (cuenta Culqi de la PLATAFORMA, no de la marca).
 --
 -- · platform_secrets: llaves de la cuenta Culqi de la empresa. Solo el servidor (service_role) las lee.
 -- · platform_settings 'billing': interruptor general (arranca APAGADO), días de gracia y reintentos.
