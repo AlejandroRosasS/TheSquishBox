@@ -11,7 +11,7 @@ const slugify = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""
 
 const ANALYTICS_SECTION = {
   title: "Estadísticas de visitas",
-  text: "Usamos Google Analytics para saber cuántas personas visitan la tienda, desde dónde llegan y qué productos miran. Para eso Google guarda cookies en tu navegador y recibe datos de navegación sin tu nombre, celular ni correo. Puedes bloquear las cookies desde la configuración de tu navegador o instalar el complemento de inhabilitación de Google Analytics.",
+  text: "Usamos Google Analytics para saber cuántas personas visitan la tienda, desde dónde llegan y qué productos miran. Para eso Google guarda cookies en tu navegador y recibe datos de navegación sin tu nombre, celular ni correo. Si llegas desde un anuncio de Google, guardamos con tu pedido el código del clic en ese anuncio (no te identifica) para saber qué anuncios generan ventas. Puedes bloquear las cookies desde la configuración de tu navegador o instalar el complemento de inhabilitación de Google Analytics.",
 };
 
 const CUSTOMER_REVIEWS_SECTION = {

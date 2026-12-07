@@ -1,7 +1,7 @@
 import type { Product } from "@/lib/types";
 import type { DemoOrder, LogEntry, Note, OrderStatus, PartyRequest, PartyStatus } from "@/lib/admin/types";
 import { publicClient } from "./public";
-import { gaVisit } from "@/lib/analytics";
+import { adClick, gaVisit } from "@/lib/analytics";
 
 /** Número de pedido visible: 42 → "0042". Las fiestas llevan prefijo: "F-0042"; los mensajes de Contacto, "C-0042". */
 export const orderCode = (n: number) => String(n).padStart(4, "0");
@@ -34,13 +34,14 @@ export async function placeOrder(slug: string, input: PlaceOrderInput) {
 }
 
 /**
- * Google Analytics: guarda con el pedido el identificador anónimo de la visita (cookies `_ga`), para que la compra
+ * Google Analytics: guarda con el pedido el identificador anónimo de la visita (cookies `_ga`) y el clic del anuncio, para que la compra
  * que manda el servidor al confirmarse el pago quede unida a esta visita. Si falla o no hay cookies, la compra
  * igual se registra (sin origen). Sin la migración 0021 la llamada falla y no pasa nada.
  */
 function saveVisit(orderId: string) {
-  const visit = gaVisit();
-  if (!visit) return;
+  // Con la migración 0026 también va el clic del anuncio de Google (gclid…), aunque no haya cookies de Analytics.
+  const visit = { ...(gaVisit() ?? {}), ...(adClick() ?? {}) };
+  if (!Object.keys(visit).length) return;
   void publicClient().rpc("set_order_visit", { p_order: orderId, p_visit: visit }).then(() => {}, () => {});
 }
 

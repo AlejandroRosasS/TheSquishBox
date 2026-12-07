@@ -130,6 +130,11 @@ las cuentas de Ads vinculadas.
 Las conversiones importadas desde Analytics aparecen en Ads con algunas horas de retraso. No crees otra conversión
 de compra dentro de GTM.
 
+Desde la migración `0026_ad_click.sql`, el pedido guarda también el código del clic en el anuncio (`gclid`, o
+`gbraid`/`wbraid` en iPhone) en `orders.ga_visit`, aunque Analytics esté bloqueado. La tienda lo toma del link al
+entrar y lo recuerda 90 días en el navegador. Sirve para subir más adelante las ventas confirmadas a Google Ads
+(conversiones sin conexión); hoy no se manda solo.
+
 ## Validación
 
 **Tag Assistant (tagassistant.google.com)** con la tienda:

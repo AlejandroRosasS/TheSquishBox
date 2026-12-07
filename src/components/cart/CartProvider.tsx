@@ -5,7 +5,7 @@ import type { Product, Variant } from "@/lib/types";
 import { useStore } from "@/components/StoreContext";
 import { minQty } from "@/lib/catalog";
 import { unitsTotal } from "@/lib/campaigns";
-import { gaItem, gaValue, track, trackViewCart } from "@/lib/analytics";
+import { gaItem, gaValue, track, trackViewCart, rememberAdClick } from "@/lib/analytics";
 
 export type CartItem = { productId: string; variantId: string; qty: number };
 export type CartLine = CartItem & { product: Product; variant: Variant; lineTotal: number };
@@ -46,6 +46,11 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
     } catch {}
     setReady(true);
   }, [key, demo]);
+
+  // Google Ads: si se entró desde un anuncio, guarda el código del clic para mandarlo con el pedido.
+  useEffect(() => {
+    if (!demo) rememberAdClick(window.location.search);
+  }, [demo]);
 
   useEffect(() => {
     if (ready && !demo) localStorage.setItem(key, JSON.stringify(items));
