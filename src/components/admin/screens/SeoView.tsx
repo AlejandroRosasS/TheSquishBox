@@ -16,6 +16,9 @@ import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { BADGE_POSITIONS, merchantIdOf } from "@/lib/customerReviews";
 import { HelpLink } from "../HelpLink";
 import { GaSecretSettings } from "../GaSecretSettings";
+import { GoogleCategoryPicker } from "../GoogleCategoryPicker";
+import { validDomain } from "@/lib/hosts";
+import type { GoogleCategory } from "@/lib/types";
 
 function Counted({ label, value, onChange, max, placeholder, long, hint }: { label: string; value: string; onChange: (v: string) => void; max: number; placeholder?: string; long?: boolean; hint?: string }) {
   const id = useId();
@@ -75,6 +78,19 @@ export function SeoView() {
   const setPage = (key: string, patch: Partial<SeoPage>) => set({ pages: { ...seo.pages, [key]: { ...(seo.pages[key] ?? { title: "", description: "" }), ...patch } } });
   const setProduct = (id: string, patch: Partial<SeoPage>) => set({ products: { ...seo.products, [id]: { ...(seo.products[id] ?? {}), ...patch } } });
   const templateOk = seo.titleTemplate.includes("%s");
+  const gcat = seo.googleCategories ?? {};
+  const setLineCat = (lineId: string, v: GoogleCategory | undefined) => {
+    const lines = { ...(gcat.lines ?? {}) };
+    if (v) lines[lineId] = v; else delete lines[lineId];
+    set({ googleCategories: { ...gcat, lines } });
+  };
+  const setProductCat = (productId: string, v: GoogleCategory | undefined) => {
+    const products = { ...(gcat.products ?? {}) };
+    if (v) products[productId] = v; else delete products[productId];
+    set({ googleCategories: { ...gcat, products } });
+  };
+  const feedUrl = `${validDomain(host) ? `https://${validDomain(host)}` : ""}/feeds/google.xml`;
+  const usedLines = catalog.lines.filter((l) => catalog.products.some((p) => p.status !== "draft" && p.line === l.id));
 
   return (
     <AdminPage title="SEO" back={{ href: "/admin/ajustes", label: "Ajustes" }} topRight={<span className={`st ${stCls}`}>{stLabel}</span>}>
@@ -149,6 +165,36 @@ export function SeoView() {
                 </details>
               );
             })}
+          </section>
+
+          <section className="a-card flush" aria-labelledby="seo-gs">
+            <div className="a-card-h">
+              <div className="stack g1">
+                <div className="a-label-row">
+                  <h2 className="a-h2" id="seo-gs">Google Shopping</h2>
+                  <HelpLink title="Categoría de Google" href="https://support.google.com/merchants/answer/6324436?hl=es-419" hrefLabel="Ver la ayuda de Google">
+                    <p>Google ordena todos los productos en una lista oficial de categorías (por ejemplo «Juegos y juguetes › Juguetes»). Si no le dices cuál es la tuya, la adivina, y a veces se equivoca: un juguete puede terminar como artículo de deporte.</p>
+                    <p>Elige la categoría de cada línea de productos; todos sus productos la heredan. Si un producto es distinto, cámbiale la suya abajo. Es opcional: lo que no elijas lo decide Google.</p>
+                    <p>Se usa en el feed de Merchant Center y en los datos que Google lee de cada producto.</p>
+                  </HelpLink>
+                </div>
+                <p className="a-cap">Categoría oficial de Google para cada línea. Ayuda a que tus productos salgan en la sección correcta de Shopping.</p>
+              </div>
+            </div>
+            <div className="stack g4" style={{ padding: "16px 20px" }}>
+              {usedLines.length === 0 && <p className="a-cap">Aún no tienes productos publicados.</p>}
+              {usedLines.map((l) => (
+                <GoogleCategoryPicker key={l.id} label={l.name} value={gcat.lines?.[l.id]} onChange={(v) => setLineCat(l.id, v)} />
+              ))}
+            </div>
+            <details className="a-details" style={{ padding: "4px 20px", borderTop: "1px solid var(--a-border)" }}>
+              <summary><span>Excepciones por producto</span>{Object.keys(gcat.products ?? {}).length > 0 && <span className="mod">{Object.keys(gcat.products ?? {}).length}</span>}</summary>
+              <div className="stack g4" style={{ paddingBottom: 16 }}>
+                {catalog.products.filter((p) => p.status !== "draft").map((p) => (
+                  <GoogleCategoryPicker key={p.id} label={p.name} value={gcat.products?.[p.id]} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
+                ))}
+              </div>
+            </details>
           </section>
 
           <section className="a-card" aria-labelledby="seo-adv">
@@ -265,6 +311,27 @@ export function SeoView() {
                 <p className="a-cap">Se arma solo con la portada, el catálogo, cada producto publicado, Contacto y las páginas legales. En Search Console, envía <code>sitemap.xml</code> en la sección Sitemaps.</p>
               </div>
               <a className="a-btn sm" href="/sitemap.xml" target="_blank" rel="noreferrer">Ver sitemap</a>
+            </div>
+            <div className="row between g3">
+              <div>
+                <div className="a-label-row">
+                  <b>Feed para Merchant Center</b>
+                  <HelpLink title="Feed de productos para Merchant Center" href="https://merchants.google.com/" hrefLabel="Abrir Merchant Center">
+                    <p>Es la lista de tus productos en el formato que pide Google Shopping: precio, stock, ofertas, fotos, categoría y envío. Se arma sola con lo que tienes en la tienda; si cambias un precio o algo se agota, Google lo ve en su siguiente descarga.</p>
+                    <p>Se configura una sola vez en Merchant Center:</p>
+                    <ol>
+                      <li>Entra a <b>Productos › Fuentes de datos › Agregar fuente de productos</b>.</li>
+                      <li>Elige <b>Agregar productos desde un archivo</b> y luego <b>Ingresar un vínculo a tu archivo</b>.</li>
+                      <li>Pega este link: <code>{feedUrl}</code></li>
+                      <li>Frecuencia: <b>diaria</b>. País: el de tu tienda. Idioma: español.</li>
+                      <li>Cuando Google ya muestre tus productos desde el feed, desactiva la fuente que lee el sitio web para no tener productos repetidos.</li>
+                    </ol>
+                    <p>El feed solo lista productos cuando la tienda ya está lanzada en tu dominio y «Aparecer en Google» está prendido.</p>
+                  </HelpLink>
+                </div>
+                <p className="a-cap">Link para Merchant Center: <code>{feedUrl}</code>. Google lo descarga solo cada día.</p>
+              </div>
+              <a className="a-btn sm" href="/feeds/google.xml" target="_blank" rel="noreferrer">Ver feed</a>
             </div>
           </section>
         </div>
