@@ -1,7 +1,7 @@
 import type { TenantBundle } from "@/tenants";
-import type { Product } from "./types";
+import type { Product, Variant } from "./types";
 import { asset } from "./assets";
-import { hasOptions, isSoldOut, visibleProducts } from "./catalog";
+import { hasOptions, isSoldOut, minQty, unitsLeft, visibleProducts } from "./catalog";
 import { businessOf, isPlaceholder, isShown, LEGAL_ROUTES } from "./legal";
 import { absoluteUrl, productPath, productSeo } from "./seo";
 import { policiesOf } from "./policies";
@@ -28,18 +28,20 @@ const REGION_COUNTRIES = new Set(["US", "AU", "JP"]);
 const days = (min: number, max: number): Ld => ({ "@type": "QuantitativeValue", minValue: min, maxValue: max, unitCode: "DAY" });
 
 /**
- * Envío de la oferta (Google: shippingDetails). Tarifa = la más baja de los distritos activos de la marca
- * (la que se ve en el checkout); sin distritos activos no se publica. Tiempos de Textos › Envíos y cambios.
+ * Envío de la oferta (Google: shippingDetails). Merchant Center no admite zonas dentro de Perú: va UNA tarifa para el país.
+ * Google pide que no sea menor que la del checkout (si no es exacta, sobreestimar), así que se usa la que la marca puso en
+ * Textos › Envíos y cambios o, si está en 0, la MÁS ALTA de los distritos activos con precio fijo. Sin ninguna, no se publica.
  */
 export function shippingLd(bundle: TenantBundle): Ld | undefined {
   const { tenant, storefront } = bundle;
-  const rates = Object.values(storefront.checkout.deliveryRates).filter((r): r is number => typeof r === "number" && r >= 0);
-  if (!rates.length) return undefined;
   const p = policiesOf(storefront);
+  const rates = Object.values(storefront.checkout.deliveryRates).filter((r): r is number => typeof r === "number" && r >= 0);
+  const rate = p.googleShippingRate > 0 ? p.googleShippingRate : rates.length ? Math.max(...rates) : null;
+  if (rate == null) return undefined;
   const country = tenant.locale.split("-")[1];
   return {
     "@type": "OfferShippingDetails",
-    shippingRate: { "@type": "MonetaryAmount", value: price(Math.min(...rates)), currency: tenant.currency },
+    shippingRate: { "@type": "MonetaryAmount", value: price(rate), currency: tenant.currency },
     shippingDestination: { "@type": "DefinedRegion", addressCountry: country, ...(p.shipRegion && REGION_COUNTRIES.has(country) ? { addressRegion: [p.shipRegion] } : {}) },
     deliveryTime: { "@type": "ShippingDeliveryTime", handlingTime: days(p.handlingDaysMin, p.handlingDaysMax), transitTime: days(p.transitDaysMin, p.transitDaysMax) },
   };
@@ -61,41 +63,85 @@ export function returnPolicyLd(bundle: TenantBundle): Ld {
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: p.returnDays,
     returnMethod: "https://schema.org/ReturnByMail",
-    returnFees: fees,
+    // «Solo por fallas»: solo el costo del cambio por producto fallado. `returnFees` (sin «defect») se lee como
+    // «acepta cualquier devolución», que no es lo que dice la página de Cambios.
+    ...(p.returnsOnlyDefects ? {} : { returnFees: fees }),
     itemDefectReturnFees: fees,
     merchantReturnLink: link,
   };
 }
 
-/** Product + Offer (o AggregateOffer si las opciones tienen precios distintos). */
+/** Link a la página del producto con una opción ya elegida (la página la preselecciona con `?opcion=`). */
+export const variantPath = (p: Product, v: Variant) => `${productPath(p)}?opcion=${encodeURIComponent(v.id)}`;
+
+/** Oferta de una opción: el precio es el mismo que muestra la página y cobra el checkout (Google exige que coincidan). */
+function offerLd(bundle: TenantBundle, p: Product, v: Variant, url: string): Ld {
+  const { tenant } = bundle;
+  const out = isSoldOut(p) || unitsLeft(p, v) < minQty(p);
+  return {
+    "@type": "Offer",
+    priceCurrency: tenant.currency,
+    price: price(v.price),
+    availability: out ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+    itemCondition: "https://schema.org/NewCondition",
+    url,
+    seller: { "@type": "Organization", name: tenant.name },
+    shippingDetails: shippingLd(bundle),
+    hasMerchantReturnPolicy: returnPolicyLd(bundle),
+  };
+}
+
+/**
+ * Producto para Google. Sin opciones: Product + Offer. Con opciones: ProductGroup con un Product + Offer por opción
+ * (Google no acepta AggregateOffer en las fichas de comerciante). Cada opción tiene su sku (`<producto>-<opción>`)
+ * y su link con la opción preseleccionada; el link canónico sigue siendo el del producto.
+ */
 export function productLd(bundle: TenantBundle, p: Product): Ld | null {
   const { tenant, seo } = bundle;
   const url = abs(bundle, productPath(p));
   if (!url || !p.variants.length) return null;
   const meta = productSeo(seo, p);
-  const availability = isSoldOut(p) ? "https://schema.org/OutOfStock" : "https://schema.org/InStock";
-  const prices = p.variants.map((v) => v.price);
-  const low = Math.min(...prices);
-  const high = Math.max(...prices);
-  // El precio es el mismo que muestra la página y cobra el checkout (Google exige que coincidan).
-  const policy = { shippingDetails: shippingLd(bundle), hasMerchantReturnPolicy: returnPolicyLd(bundle) };
-  const offers: Ld =
-    hasOptions(p) && low !== high
-      ? { "@type": "AggregateOffer", priceCurrency: tenant.currency, lowPrice: price(low), highPrice: price(high), offerCount: p.variants.length, availability, url, ...policy }
-      : { "@type": "Offer", priceCurrency: tenant.currency, price: price(low), availability, itemCondition: "https://schema.org/NewCondition", url, seller: { "@type": "Organization", name: tenant.name }, ...policy };
-  return {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    "@id": `${url}#product`,
-    name: p.name,
-    description: meta.description || p.description,
-    sku: p.id,
-    image: images(bundle, p.images),
-    url,
-    brand: { "@type": "Brand", name: tenant.name },
-    offers,
-    ...reviewLd(bundle, p),
-  };
+  const description = meta.description || p.description;
+  const brand = { "@type": "Brand", name: tenant.name };
+  const ld: Ld = !hasOptions(p)
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "@id": `${url}#product`,
+        name: p.name,
+        description,
+        sku: p.id,
+        image: images(bundle, p.images),
+        url,
+        brand,
+        offers: offerLd(bundle, p, p.variants[0], url),
+        ...reviewLd(bundle, p),
+      }
+    : {
+        "@context": "https://schema.org",
+        "@type": "ProductGroup",
+        "@id": `${url}#product`,
+        name: p.name,
+        description,
+        productGroupID: p.id,
+        image: images(bundle, p.images),
+        url,
+        brand,
+        hasVariant: p.variants.map((v) => {
+          const vurl = abs(bundle, variantPath(p, v)) ?? url;
+          return {
+            "@type": "Product",
+            sku: `${p.id}-${v.id}`,
+            name: `${p.name} – ${v.label}`,
+            description,
+            image: images(bundle, v.image ? [v.image, ...p.images.filter((i) => i !== v.image)] : p.images),
+            brand,
+            offers: offerLd(bundle, p, v, vurl),
+          };
+        }),
+        ...reviewLd(bundle, p),
+      };
+  return JSON.parse(JSON.stringify(ld)) as Ld; // quita los campos vacíos (ej. sin envío publicado)
 }
 
 /**

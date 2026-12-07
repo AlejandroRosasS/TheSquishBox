@@ -113,6 +113,23 @@ No la dupliques. Luego:
 En Analytics: Administrar › Definiciones personalizadas › crear dimensiones de evento `link_location` e `inquiry_type`
 para verlas en los informes. `purchase` ya es evento clave; si quieres, marca también `whatsapp_click` y `generate_lead`.
 
+## Google Ads: conversión de compra
+
+La compra **no pasa por Tag Manager** (la manda el servidor), así que una etiqueta «Seguimiento de conversiones de
+Google Ads» con activador `purchase` en GTM **nunca se dispara**. Si existe, bórrala (o pausa su activador) y usa la
+compra de Analytics, que Google Ads sí recibe: Analytics incluye los eventos de Measurement Protocol en lo que exporta a
+las cuentas de Ads vinculadas.
+
+1. **Analytics › Administrar › Vinculaciones de productos › Google Ads**: vincula la cuenta de Ads de la marca.
+2. **Google Ads › Objetivos › Conversiones › Nueva acción de conversión › Importar › Google Analytics 4 (web)**:
+   elige `purchase`. Usa el valor de la conversión que viene de Analytics (moneda PEN).
+3. Deja esa conversión como **principal** (la que optimiza las campañas). Si hay otra de compra, ponla como secundaria
+   para no contar dos veces.
+4. La etiqueta de Google con el ID `AW-…` en GTM se queda: sirve para remarketing y para medir el clic del anuncio.
+
+Las conversiones importadas desde Analytics aparecen en Ads con algunas horas de retraso. No crees otra conversión
+de compra dentro de GTM.
+
 ## Validación
 
 **Tag Assistant (tagassistant.google.com)** con la tienda:

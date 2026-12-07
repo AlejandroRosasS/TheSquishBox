@@ -143,7 +143,9 @@
     "transitDaysMax": 2,
     "shipRegion": "",
     "returnsAccepted": true,
+    "returnsOnlyDefects": true,
     "returnDays": 7,
-    "customerPaysReturnShipping": true
+    "customerPaysReturnShipping": true,
+    "googleShippingRate": 0
   }
 }

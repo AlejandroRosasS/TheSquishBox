@@ -64,6 +64,15 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
     if (i >= 0) goTo(i);
   };
 
+  // Link con una opción elegida (`?opcion=<id>`, el que Google usa para cada opción): se abre con esa opción marcada.
+  useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get("opcion");
+    const pick = want ? p.variants.find((x) => x.id === want) : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- la URL solo se conoce en el navegador (página estática)
+    if (pick && pick.id !== vid) pickVariant(pick.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir el producto
+  }, [p.id]);
+
   const add = () => cart.add(p.id, v.id, qty);
 
   const submitNotify = (e: React.FormEvent) => {

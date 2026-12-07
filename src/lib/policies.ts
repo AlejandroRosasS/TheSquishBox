@@ -16,8 +16,16 @@ export type Policies = {
   shipRegion: string;
   /** false = la marca no acepta cambios ni devoluciones. */
   returnsAccepted: boolean;
+  /** true = solo cambia productos con fallas o equivocados (no por arrepentimiento). Así lo dice la plantilla de Cambios. */
+  returnsOnlyDefects: boolean;
   returnDays: number;
   customerPaysReturnShipping: boolean;
+  /**
+   * Costo de envío que se le informa a Google (una sola tarifa para todo el país: Merchant Center no admite zonas en Perú).
+   * 0 = automático: la tarifa MÁS ALTA de los distritos activos con precio fijo. Google pide no informar menos de lo que se
+   * cobra en el checkout (si no es exacto, sobreestimar). No cambia lo que cobra la tienda.
+   */
+  googleShippingRate: number;
 };
 
 export const DEFAULT_POLICIES: Policies = {
@@ -27,13 +35,20 @@ export const DEFAULT_POLICIES: Policies = {
   transitDaysMax: 2,
   shipRegion: "",
   returnsAccepted: true,
+  returnsOnlyDefects: true,
   returnDays: 7,
   customerPaysReturnShipping: true,
+  googleShippingRate: 0,
 };
 
 const days = (v: unknown, fallback: number) => {
   const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
   return Number.isFinite(n) && n >= 0 ? Math.min(Math.round(n), 365) : fallback;
+};
+
+const money = (v: unknown) => {
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
 };
 
 /** Lo guardado (puede venir incompleto o con números escritos a mano) → valores válidos y ordenados (mín ≤ máx). */
@@ -48,8 +63,10 @@ export function policiesOf(sf: Pick<Storefront, "policies">): Policies {
     transitDaysMax: Math.max(tMin, days(r.transitDaysMax, DEFAULT_POLICIES.transitDaysMax)),
     shipRegion: typeof r.shipRegion === "string" ? r.shipRegion.trim().toUpperCase() : "",
     returnsAccepted: r.returnsAccepted !== false,
+    returnsOnlyDefects: r.returnsOnlyDefects !== false,
     returnDays: days(r.returnDays, DEFAULT_POLICIES.returnDays),
     customerPaysReturnShipping: r.customerPaysReturnShipping !== false,
+    googleShippingRate: money(r.googleShippingRate),
   };
 }
 
