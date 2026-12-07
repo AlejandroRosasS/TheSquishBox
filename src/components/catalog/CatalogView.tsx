@@ -2,7 +2,8 @@
 
 import { customOrderHref, isContactForm } from "@/lib/customOrder";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { gaItem, track } from "@/lib/analytics";
 import { useStore } from "@/components/StoreContext";
 import { ProductCard } from "@/components/ProductCard";
 import { isSoldOut, minPrice, visibleProducts } from "@/lib/catalog";
@@ -21,9 +22,20 @@ export function CatalogView({ initialLine }: { initialLine: string }) {
   const options = [{ id: "all", name: sf.catalog.allLabel }, ...lines];
   const soldOutSuffix = tenant.customOrder.enabled && !isContactForm(tenant) ? `pídela ${tenant.customOrder.label.toLowerCase()}` : undefined;
 
+  // GA4 «view_item_list»: qué lista vio (toda la tienda o una línea) y qué productos tenía. Una vez por lista.
+  useEffect(() => {
+    const shown = all.filter((p) => line === "all" || p.line === line);
+    const name = line === "all" ? "Toda la tienda" : catalog.lines.find((l) => l.id === line)?.name ?? line;
+    track("view_item_list", {
+      item_list_id: line,
+      item_list_name: name,
+      items: shown.filter((p) => p.variants.length).slice(0, 50).map((p, i) => ({ ...gaItem(p, p.variants[0], 1, catalog.lines, i), item_list_id: line, item_list_name: name })),
+    });
+  }, [line, all, catalog.lines]);
+
   const pickLine = (id: string) => {
     setLine(id);
-    const url = id === "all" ? "/tienda" : `/tienda?linea=${id}`;
+    const url = id === "all" ? "/tienda" : `/tienda/${encodeURIComponent(id)}`;
     window.history.replaceState(null, "", url);
   };
 

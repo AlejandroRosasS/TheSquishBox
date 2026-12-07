@@ -21,6 +21,15 @@ export async function proxy(request: NextRequest) {
 
   const preview = isPreviewHost(host);
 
+  // Links viejos de una línea (/tienda?linea=x) → su página propia (/tienda/x), con redirección permanente para Google.
+  const linea = pathname === "/tienda" ? request.nextUrl.searchParams.get("linea") : null;
+  if (linea) {
+    const to = request.nextUrl.clone();
+    to.pathname = `/tienda/${encodeURIComponent(linea)}`;
+    to.searchParams.delete("linea");
+    return NextResponse.redirect(to, 308);
+  }
+
   if (storeLive() && !preview) return NextResponse.next();
 
   if (!preview) {

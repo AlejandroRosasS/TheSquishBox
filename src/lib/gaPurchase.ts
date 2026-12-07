@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { analyticsIdOf } from "@/lib/analytics";
-import { purchasePayload, type PendingOrder, type TenantItemInfo } from "@/lib/gaMeasure";
+import { purchasePayload, refundPayload, type PendingOrder, type TenantItemInfo } from "@/lib/gaMeasure";
 
 /**
  * Compras confirmadas → Google Analytics 4 (Measurement Protocol), desde el servidor.
@@ -84,6 +84,49 @@ export async function sendGaPurchases(db: SupabaseClient, max = 20): Promise<GaP
     } catch {
       // Se libera para reintentar en el próximo minuto.
       await db.from("orders").update({ ga_purchase_at: null }).eq("id", o.id);
+      result.failed++;
+    }
+  }
+  return result;
+}
+
+/**
+ * Pedidos ya contados como compra que después se cancelaron o se marcaron «Devuelto» → evento `refund` en GA4,
+ * una sola vez (`ga_refund_at`). Sin la migración 0027 la columna no existe: no se manda nada.
+ */
+export async function sendGaRefunds(db: SupabaseClient, max = 20): Promise<GaPurchaseResult> {
+  const result: GaPurchaseResult = { sent: 0, failed: 0 };
+  const secrets = await db.from("analytics_secrets").select("tenant_id, ga_api_secret");
+  if (secrets.error || !secrets.data?.length) return result;
+  const secretOf = new Map(secrets.data.map((s) => [s.tenant_id as string, s.ga_api_secret as string]));
+
+  const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+  const { data, error } = await db
+    .from("orders")
+    .select("id, tenant_id, number, status, payment_method, items, subtotal, delivery_fee, ga_visit")
+    .in("tenant_id", [...secretOf.keys()])
+    .not("ga_purchase_at", "is", null)
+    .is("ga_refund_at", null)
+    .or("status.eq.cancelled,payment_status.eq.refunded")
+    .gte("created_at", since)
+    .order("created_at")
+    .limit(max);
+  if (error || !data?.length) return result;
+
+  const tenants = new Map<string, TenantGa | null>();
+  for (const o of data as PendingOrder[]) {
+    if (!tenants.has(o.tenant_id)) tenants.set(o.tenant_id, await tenantGa(db, o.tenant_id, secretOf.get(o.tenant_id) as string));
+    const t = tenants.get(o.tenant_id);
+    if (!t) continue;
+    const claim = await db.from("orders").update({ ga_refund_at: new Date().toISOString() }).eq("id", o.id).is("ga_refund_at", null).select("id");
+    if (claim.error || !claim.data?.length) continue;
+    try {
+      const url = `${ENDPOINT}?measurement_id=${encodeURIComponent(t.measurementId)}&api_secret=${encodeURIComponent(t.secret)}`;
+      const res = await fetch(url, { method: "POST", body: JSON.stringify(refundPayload(o, t)), signal: AbortSignal.timeout(8_000) });
+      if (!res.ok) throw new Error(`GA ${res.status}`);
+      result.sent++;
+    } catch {
+      await db.from("orders").update({ ga_refund_at: null }).eq("id", o.id);
       result.failed++;
     }
   }

@@ -7,7 +7,7 @@ import { AIDown, AITrash, AIUp } from "./AdminIcons";
 
 type Mode = "view" | "edit" | "delete";
 
-/** Renombra una línea (el id no cambia, así los links /tienda?linea=… siguen funcionando). */
+/** Renombra una línea (el id no cambia, así los links /tienda/<línea> siguen funcionando). */
 export function renameLine(catalog: AdminCatalog, id: string, name: string): AdminCatalog {
   return { ...catalog, lines: catalog.lines.map((l) => (l.id === id ? { ...l, name } : l)) };
 }

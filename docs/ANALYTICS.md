@@ -8,10 +8,12 @@ Embudo que medimos (por marca):
 | Ver producto | `view_item` | Navegador → dataLayer | Al abrir la ficha de un producto (una vez por producto) |
 | Agregar al carrito | `add_to_cart` | Navegador → dataLayer | Botón «Agregar al carrito» y «+» en el carrito |
 | Quitar del carrito | `remove_from_cart` | Navegador → dataLayer | «−» y «Quitar» en el carrito |
+| Ver una lista | `view_item_list` | Navegador → dataLayer | /tienda y cada página de línea (/tienda/<línea>), una vez por lista |
 | Ver carrito | `view_cart` | Navegador → dataLayer | Página /carrito y al abrir el carrito lateral desde el ícono (no cuando se abre solo al agregar) |
 | Inicio de compra | `begin_checkout` | Navegador → dataLayer | Al entrar a /checkout con carrito lleno |
 | Pedido registrado | `add_payment_info` | Navegador → dataLayer | Al confirmar el pedido (Yape o tarjeta). **No es una venta.** |
 | **Venta confirmada** | `purchase` | **Servidor → GA4 directo** (Measurement Protocol) | Cuando el pago queda confirmado: Yape cuando el equipo marca «Pago recibido» en Pedidos; tarjeta cuando Culqi cobra |
+| Devolución | `refund` | **Servidor → GA4 directo** | Pedido ya contado como compra que pasa a Cancelado o Devuelto (una sola vez, `orders.ga_refund_at`, migración 0027) |
 | Mensaje de Contacto | `generate_lead` | Navegador → dataLayer | Al enviar el formulario de Contacto |
 | Clic en WhatsApp | `whatsapp_click` | Navegador → dataLayer | Pie de página, Contacto y confirmación del pedido. **No es una venta.** |
 
@@ -96,7 +98,7 @@ No la dupliques. Luego:
 1. **Variables › Variables definidas por el usuario › Nueva › Variable de capa de datos**, una por parámetro de WhatsApp:
    `link_location`, `inquiry_type`, `page_path` (versión 2).
 2. **Activadores › Nuevo › Evento personalizado**:
-   - «Ecommerce tienda»: nombre del evento `^(view_item|add_to_cart|remove_from_cart|view_cart|begin_checkout|add_payment_info)$`,
+   - «Ecommerce tienda»: nombre del evento `^(view_item_list|view_item|add_to_cart|remove_from_cart|view_cart|begin_checkout|add_payment_info)$`,
      marcar «Usar coincidencia de expresiones regulares».
    - «WhatsApp»: nombre del evento `whatsapp_click`.
    - «Contacto»: nombre del evento `generate_lead`.

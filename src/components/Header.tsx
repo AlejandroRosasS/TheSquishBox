@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useStore } from "./StoreContext";
 import { useCart } from "./cart/CartProvider";
@@ -10,21 +10,24 @@ import { IconBag, IconClose, IconMenu, IconSearch } from "./Icons";
 import { plural } from "@/lib/format";
 import { storeNav } from "@/lib/customPages";
 
-function isActive(href: string, path: string, linea: string | null) {
+/** Links viejos «/tienda?linea=x» equivalen a la página de la línea «/tienda/x». */
+const lineHref = (href: string) => {
   const [p, q] = href.split("?");
-  if (p !== path) return false;
-  if (!q) return true;
-  return new URLSearchParams(q).get("linea") === linea;
+  const l = p === "/tienda" && q ? new URLSearchParams(q).get("linea") : null;
+  return l ? `/tienda/${encodeURIComponent(l)}` : href;
+};
+
+function isActive(href: string, path: string) {
+  return lineHref(href) === path;
 }
 
 function Nav() {
   const { tenant, storefront } = useStore();
   const path = usePathname();
-  const linea = useSearchParams().get("linea");
   return (
     <nav className="nav only-d" aria-label="Principal">
       {storeNav(tenant, storefront).map((n, i) => (
-        <Link key={i} href={n.href} className={isActive(n.href, path, linea) ? "on" : ""} aria-current={isActive(n.href, path, linea) ? "page" : undefined}>
+        <Link key={i} href={lineHref(n.href)} className={isActive(n.href, path) ? "on" : ""} aria-current={isActive(n.href, path) ? "page" : undefined}>
           {n.label}
         </Link>
       ))}
@@ -97,7 +100,7 @@ export function Header() {
               <Link href="/">Inicio</Link>
               <Link href="/tienda">Toda la tienda</Link>
               {storeNav(tenant, storefront).map((n, i) => (
-                <Link key={i} href={n.href}>
+                <Link key={i} href={lineHref(n.href)}>
                   {n.label}
                 </Link>
               ))}

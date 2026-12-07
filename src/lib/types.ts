@@ -338,6 +338,8 @@ export type Seo = {
    * Sin categoría, Google la elige solo. Va en el feed (/feeds/google.xml) y en el JSON-LD de cada producto.
    */
   googleCategories?: { lines?: Record<string, GoogleCategory>; products?: Record<string, GoogleCategory> };
+  /** Foto principal para Google por producto (una de sus fotos): {"<id del producto>": "img/…"}. Sin elegir = la primera. */
+  googleImages?: Record<string, string>;
 };
 
 /** Categoría de Google: id numérico de la taxonomía y su ruta (para mostrarla sin descargar la lista). */
