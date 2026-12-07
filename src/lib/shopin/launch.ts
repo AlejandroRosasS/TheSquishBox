@@ -1,5 +1,6 @@
 import { serviceClient } from "@/lib/db/service";
 import type { Brand } from "./data";
+import { brandDns, type DnsState } from "./dns";
 
 /**
  * Lista de lanzamiento de una marca (Ficha en Shopin): cada paso del plan «Alta de una marca nueva»
@@ -7,7 +8,18 @@ import type { Brand } from "./data";
  */
 
 export type StepState = "done" | "todo" | "unknown";
-export type Step = { id: string; label: string; state: StepState; detail?: string; who: "shopin" | "alejandro" | "marca" };
+export type Step = {
+  id: string;
+  label: string;
+  state: StepState;
+  detail?: string;
+  who: "shopin" | "alejandro" | "marca";
+  /** Pasos cortos de «cómo se hace» (se despliegan en la lista). */
+  how?: string[];
+  link?: { href: string; label: string };
+  /** No se puede detectar solo: se marca a mano con «Ya lo hice». */
+  manual?: boolean;
+};
 export type Phase = { title: string; steps: Step[] };
 
 export type CronRow = { jobname: string; url: string | null; active: boolean; last_status: string | null; last_run: string | null };
@@ -21,7 +33,12 @@ export type Launch = {
   hasCronSecret: boolean;
   testOrders: number;
   phases: Phase[];
+  /** Hora de esta revisión (ISO), para el botón «Volver a revisar». */
+  checkedAt: string;
 };
+
+/** Pasos marcados a mano («Ya lo hice»), por marca, en platform_settings. */
+export const launchMarksKey = (slug: string) => `launch:${slug}`;
 
 const isSet = (v: unknown) => typeof v === "string" && v.trim() !== "" && !v.startsWith("[") && !/X{2}/.test(v);
 
@@ -62,18 +79,21 @@ const hostOf = (url: string | null) => {
 
 export async function launchState(b: Brand): Promise<Launch> {
   const db = serviceClient();
-  const [acct, docs, secret, orders, crons, cronSecret] = await Promise.all([
+  const [acct, docs, secret, orders, crons, cronSecret, marksRow] = await Promise.all([
     db.from("tenant_accounts").select("base_domain").eq("tenant_id", b.id).maybeSingle(),
     db.from("site_docs").select("kind, body").eq("tenant_id", b.id).eq("stage", "published").in("kind", ["tenant", "storefront", "seo", "notifications"]),
     db.from("analytics_secrets").select("tenant_id").eq("tenant_id", b.id).maybeSingle(),
     db.from("orders").select("id", { count: "exact", head: true }).eq("tenant_id", b.id),
     db.rpc("shopin_alert_crons"),
     db.rpc("shopin_cron_secret", { p_slug: b.slug }),
+    db.from("platform_settings").select("value").eq("key", launchMarksKey(b.slug)).maybeSingle(),
   ]);
+  const marks = (marksRow.data?.value ?? {}) as Record<string, string>;
+  const checkedAt = new Date().toISOString();
 
   // Sin la migración 0025 no hay columna base_domain ni funciones: la Ficha avisa en vez de romperse.
   if (acct.error || crons.error) {
-    return { ready: false, baseDomain: null, demoHost: null, wwwHost: null, cron: null, hasCronSecret: false, testOrders: 0, phases: [] };
+    return { ready: false, baseDomain: null, demoHost: null, wwwHost: null, cron: null, hasCronSecret: false, testOrders: 0, phases: [], checkedAt };
   }
 
   const doc = Object.fromEntries((docs.data ?? []).map((d) => [d.kind, d.body as Record<string, unknown>]));
@@ -90,16 +110,24 @@ export async function launchState(b: Brand): Promise<Launch> {
   const cronHost = hostOf(cron?.url ?? null);
   const secretValue = typeof cronSecret.data === "string" ? cronSecret.data : null;
 
-  const [demo, www, accepted] = await Promise.all([
+  const NO_DNS: DnsState = { www: null, demo: null, gscTxt: null, resendDkim: null, resendSpf: null };
+  const [demo, www, accepted, dns] = await Promise.all([
     demoHost ? page(`https://${demoHost}/`) : null,
     wwwHost ? page(`https://${wwwHost}/`) : null,
     cronHost && secretValue ? cronAccepted(cronHost, secretValue) : Promise.resolve(null),
+    base ? brandDns(base) : Promise.resolve(NO_DNS),
   ]);
   const showsBrand = (p: Page | null) => !!p?.ok && p.html.includes(b.name);
   const isComingSoon = (p: Page | null) => !!p?.ok && /class="soon/.test(p.html);
   const live = b.status === "active";
 
   const st = (v: boolean | null | undefined): StepState => (v == null ? "unknown" : v ? "done" : "todo");
+  const dnsSt = (v: boolean | null): StepState => (base ? st(v) : "todo");
+  const manual = (id: string): Pick<Step, "state" | "manual" | "detail"> =>
+    marks[id] ? { state: "done", manual: true, detail: `Marcado a mano el ${new Date(marks[id]).toLocaleDateString("es-PE", { timeZone: "America/Lima" })}` } : { state: "todo", manual: true };
+  const B = base ?? "marca.com";
+  const W = wwwHost ?? `www.${B}`;
+  const DNS_PANEL = "En Namecheap: Domain List › Manage › Advanced DNS › Add New Record.";
 
   const phases: Phase[] = [
     {
@@ -136,6 +164,71 @@ export async function launchState(b: Brand): Promise<Launch> {
       ],
     },
     {
+      title: "DNS y correo",
+      steps: [
+        {
+          id: "dns-demo",
+          label: `Registro de ${demoHost ?? "demo.<dominio>"} hacia Vercel`,
+          state: dnsSt(dns.demo),
+          who: "alejandro",
+          how: [
+            `En Vercel › proyecto de la marca › Settings › Domains › Add: ${demoHost ?? "demo.<dominio>"}. Vercel te muestra el registro que pide.`,
+            `${DNS_PANEL} Tipo CNAME, Host «demo», valor el que dio Vercel (ej. cname.vercel-dns.com).`,
+          ],
+          link: { href: "https://vercel.com/dashboard", label: "Abrir Vercel" },
+        },
+        {
+          id: "dns-www",
+          label: `Registros de ${W} y ${B} hacia Vercel`,
+          state: dnsSt(dns.www),
+          who: "alejandro",
+          how: [
+            `En Vercel › Settings › Domains agrega ${W} y ${B} (que ${B} redirija a ${W}).`,
+            `${DNS_PANEL} CNAME con Host «www» y A con Host «@», con los valores que muestra Vercel.`,
+            "Hasta pasar a producción, www muestra la página «en construcción».",
+          ],
+          link: { href: "https://vercel.com/dashboard", label: "Abrir Vercel" },
+        },
+        {
+          id: "gsc-txt",
+          label: "TXT de Google Search Console",
+          state: dnsSt(dns.gscTxt),
+          detail: dns.gscTxt ? undefined : `Sin TXT «google-site-verification» en ${B}`,
+          who: "alejandro",
+          how: [
+            `En Search Console › Agregar propiedad › tipo «Dominio» › escribe ${B}.`,
+            `Google te da un TXT «google-site-verification=…». ${DNS_PANEL} Tipo TXT, Host «@», pega el valor.`,
+            "Vuelve a Search Console y toca Verificar (puede tardar unos minutos en verse).",
+          ],
+          link: { href: "https://search.google.com/search-console", label: "Abrir Search Console" },
+        },
+        {
+          id: "resend-dkim",
+          label: "Resend: registro DKIM (resend._domainkey)",
+          state: dnsSt(dns.resendDkim),
+          who: "alejandro",
+          how: [
+            `En Resend › Domains › Add Domain › ${B} (región us-east-1).`,
+            `Resend lista los registros. ${DNS_PANEL} Copia el de «resend._domainkey» tal cual (tipo y valor).`,
+            "En Resend toca Verify DNS Records.",
+          ],
+          link: { href: "https://resend.com/domains", label: "Abrir Resend" },
+        },
+        {
+          id: "resend-send",
+          label: "Resend: registros de envío (send)",
+          state: dnsSt(dns.resendSpf),
+          who: "alejandro",
+          how: [
+            `Los otros registros que pide Resend van con Host «send» (MX y TXT «v=spf1 include:amazonses.com ~all»).`,
+            "En Namecheap el MX va en Advanced DNS › Mail Settings › Custom MX.",
+            "Cuando Resend diga «Verified», los correos de la marca pueden salir desde su dominio.",
+          ],
+          link: { href: "https://resend.com/domains", label: "Abrir Resend" },
+        },
+      ],
+    },
+    {
       title: "Producción",
       steps: [
         { id: "test-orders", label: "Pedidos de prueba borrados", state: live ? "done" : st((orders.count ?? 0) === 0), detail: !live && orders.count ? `${orders.count} pedidos en la base` : undefined, who: "shopin" },
@@ -153,15 +246,98 @@ export async function launchState(b: Brand): Promise<Launch> {
     {
       title: "Google",
       steps: [
-        { id: "gsc", label: "Search Console verificado", state: st(isSet(seo.googleVerification)), detail: "Código en Admin › SEO", who: "alejandro" },
-        { id: "ga4", label: "Google Analytics (G-…)", state: st(isSet(seo.analyticsId)), who: "alejandro" },
-        { id: "mp", label: "Secreto de Measurement Protocol", state: st(!!secret.data), detail: "Para que las ventas pagadas lleguen a GA", who: "alejandro" },
-        { id: "gtm", label: "Google Tag Manager (GTM-…)", state: st(isSet(seo.tagManagerId)), who: "alejandro" },
-        { id: "ga-shopin", label: "ID de propiedad de GA en esta ficha", state: st(!!b.ga), who: "alejandro" },
-        { id: "merchant", label: "Merchant Center y Customer Reviews", state: st(isSet(seo.merchantId)), detail: "Merchant ID en Admin › SEO", who: "alejandro" },
+        {
+          id: "gsc",
+          label: "Search Console verificado",
+          state: dns.gscTxt || isSet(seo.googleVerification) ? "done" : dnsSt(dns.gscTxt),
+          detail: dns.gscTxt ? "Verificado por DNS (TXT)" : isSet(seo.googleVerification) ? "Verificado con la etiqueta de Admin › SEO" : "Ver el paso del TXT en «DNS y correo»",
+          who: "alejandro",
+        },
+        {
+          id: "gsc-sitemap",
+          label: "Sitemap enviado en Search Console",
+          ...manual("gsc-sitemap"),
+          who: "alejandro",
+          how: [`Search Console › Sitemaps › escribe «sitemap.xml» › Enviar. Recién cuando ${W} ya sea la tienda (después de pasar a producción).`],
+          link: { href: "https://search.google.com/search-console/sitemaps", label: "Abrir Sitemaps" },
+        },
+        {
+          id: "ga4",
+          label: "Google Analytics (G-…)",
+          state: st(isSet(seo.analyticsId)),
+          who: "alejandro",
+          how: [
+            "Analytics › Administrar › Crear › Propiedad: nombre de la marca, zona horaria Perú, moneda Sol peruano.",
+            `Flujo de datos › Web › https://${W}. Copia el ID «G-…».`,
+            "Pégalo en el admin de la marca › SEO › Avanzado › Google Analytics.",
+          ],
+          link: { href: "https://analytics.google.com/analytics/web/", label: "Abrir Analytics" },
+        },
+        {
+          id: "mp",
+          label: "Secreto de Measurement Protocol",
+          state: st(!!secret.data),
+          detail: "Para que las ventas pagadas lleguen a GA",
+          who: "alejandro",
+          how: ["Analytics › Administrar › Flujos de datos › el flujo web › Secretos de la API de Measurement Protocol › Crear.", "Pega el valor en Admin › SEO › Avanzado."],
+        },
+        {
+          id: "gtm",
+          label: "Google Tag Manager (GTM-…)",
+          state: st(isSet(seo.tagManagerId)),
+          who: "alejandro",
+          how: [
+            `Tag Manager › Crear cuenta › contenedor Web con ${W}. Copia el «GTM-…» en Admin › SEO.`,
+            "Dentro de GTM: Etiqueta de Google con el G-… y activador «Initialization - All Pages». Publica.",
+            "No crees etiqueta de compra (purchase): la manda el servidor solo con el pago confirmado.",
+          ],
+          link: { href: "https://tagmanager.google.com/", label: "Abrir Tag Manager" },
+        },
+        {
+          id: "ga-gsc",
+          label: "Analytics enlazado con Search Console",
+          ...manual("ga-gsc"),
+          who: "alejandro",
+          how: ["Analytics › Administrar › Vinculaciones de productos › Search Console › Vincular › elige la propiedad de dominio."],
+        },
+        {
+          id: "ga-shopin",
+          label: "ID de propiedad de GA en esta ficha",
+          state: st(!!b.ga),
+          who: "alejandro",
+          how: [
+            "Analytics › Administrar › Gestión de acceso a la cuenta › agrega shopin-analytics@shopin-516416.iam.gserviceaccount.com como Lector.",
+            "El ID es el número que va después de la «p» en la URL de Analytics (no el G-…). Pégalo arriba en esta ficha.",
+          ],
+        },
+        {
+          id: "merchant",
+          label: "Merchant Center y Customer Reviews",
+          state: st(isSet(seo.merchantId)),
+          detail: "Merchant ID en Admin › SEO › Avanzado",
+          who: "alejandro",
+          how: [
+            `Merchant Center › crear cuenta para la marca, país Perú, sitio https://${W} (se reclama con Analytics o Tag Manager).`,
+            "Envíos: tarifa fija solo Perú. Devoluciones: la página /cambios-y-devoluciones. Listados gratis: activado.",
+            "Copia el Merchant ID (arriba a la derecha) en Admin › SEO › Avanzado: eso activa Customer Reviews.",
+          ],
+          link: { href: "https://merchants.google.com/", label: "Abrir Merchant Center" },
+        },
+        {
+          id: "ads",
+          label: "Google Ads (si la marca hará anuncios)",
+          ...manual("ads"),
+          who: "alejandro",
+          how: [
+            "Google Ads › crear cuenta en modo experto sin campaña. Copia el ID de etiqueta «AW-…».",
+            "En GTM: Etiqueta de Google con el AW-… (Initialization - All Pages) y una etiqueta de conversión con el evento «purchase» (valor {{ecommerce.value}}, moneda PEN).",
+            "Enlaza Ads con Analytics y con Merchant Center desde cada consola.",
+          ],
+          link: { href: "https://ads.google.com/", label: "Abrir Google Ads" },
+        },
       ],
     },
   ];
 
-  return { ready: true, baseDomain: base, demoHost, wwwHost, cron, hasCronSecret: !!secretValue, testOrders: orders.count ?? 0, phases };
+  return { ready: true, baseDomain: base, demoHost, wwwHost, cron, hasCronSecret: !!secretValue, testOrders: orders.count ?? 0, phases, checkedAt };
 }

@@ -9,6 +9,7 @@ import { SHOPIN_NAME, shopinMode } from "@/lib/shopin/mode";
 import { GA_PROPERTY_RE, forgetGa } from "@/lib/shopin/ga";
 import { randomBytes } from "node:crypto";
 import { newBrandDocs, normalizeDomain, validateNewBrand, type NewBrandInput } from "@/lib/shopin/newBrand";
+import { launchMarksKey } from "@/lib/shopin/launch";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -250,4 +251,25 @@ export async function goLive(slug: string, confirm: string): Promise<{ ok: true;
   if (error) return { ok: false, message: needs0025(error.message) };
   await audit(o.userId, "tenant.go_live", t.id, { host: data });
   return { ok: true, host: data as string };
+}
+
+const MANUAL_STEPS = new Set(["gsc-sitemap", "ga-gsc", "ads"]);
+
+/** «Ya lo hice» / «Desmarcar» en los pasos de la lista de lanzamiento que Shopin no puede detectar solo. */
+export async function markLaunchStep(slug: string, step: string, done: boolean): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  if (!MANUAL_STEPS.has(step)) return { ok: false, message: "Ese paso se detecta solo." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  const marks = { ...((row?.value ?? {}) as Record<string, string>) };
+  if (done) marks[step] = new Date().toISOString();
+  else delete marks[step];
+  const { error } = await db.from("platform_settings").upsert({ key, value: marks, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, done ? "launch.step_marked" : "launch.step_unmarked", t.id, { step });
+  return { ok: true };
 }

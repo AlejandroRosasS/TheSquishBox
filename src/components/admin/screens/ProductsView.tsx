@@ -9,7 +9,7 @@ import { formatPrice } from "@/lib/format";
 import type { AdminProduct } from "@/lib/admin/types";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { AdminPage } from "../AdminPage";
-import { AIInstagram, AISearch } from "../AdminIcons";
+import { AIInstagram, AIPlus, AISearch } from "../AdminIcons";
 import { LineHeader } from "../LineHeader";
 import { PricesPanel } from "./PricesPanel";
 
@@ -101,12 +101,13 @@ export function ProductsView() {
   const chips: [Filter, string, number?][] = [["all", "Todos"], ["pub", "Publicados"], ["draft", "Borradores", count("draft")], ["low", "Stock bajo / agotado", count("low")]];
 
   return (
-    <AdminPage title="Productos" topRight={<Link className="a-btn primary sm" href="/admin/instagram">+ Desde IG</Link>}>
+    <AdminPage title="Productos" topRight={<Link className="a-btn primary sm" href="/admin/productos/nuevo">+ Nuevo</Link>}>
       <div className="a-head">
         <div className="stack g1"><h1 className="a-h1">Productos</h1><p className="a-sub">{tab === "precios" ? "Costos, precios regulares y de oferta de todas las opciones en una sola tabla." : "Agrupados por línea. El orden de aquí es el orden de la tienda."}</p></div>
         {tab === "productos" && <div className="row g2 wrap-row only-d">
           <button className="a-btn" type="button" onClick={() => { setNewLineAt("top"); setNewLine(""); }}>+ Nueva línea</button>
-          <Link className="a-btn primary" href="/admin/instagram"><AIInstagram />Convertir post en producto</Link>
+          <Link className="a-btn" href="/admin/instagram"><AIInstagram />Convertir post en producto</Link>
+          <Link className="a-btn primary" href="/admin/productos/nuevo"><AIPlus size="sm" />Producto nuevo</Link>
         </div>}
       </div>
 

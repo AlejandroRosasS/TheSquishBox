@@ -179,4 +179,4 @@ export function sizeWarning(width: number | undefined, format: FormatId, zoom = 
   return `La foto mide ${width} px de ancho y para ${FORMATS[format].label.toLowerCase()} se recomiendan ${Math.round(need)} px o más. Puede verse borrosa en pantallas grandes.`;
 }
 
-export const isLocal = (src: string) => src.startsWith("local:");
+export const isLocal = (src: string | undefined) => !!src && src.startsWith("local:");

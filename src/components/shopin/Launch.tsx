@@ -1,7 +1,7 @@
 import type { Brand } from "@/lib/shopin/data";
 import type { Launch, Step } from "@/lib/shopin/launch";
 import { vercelEnv } from "@/lib/shopin/newBrand";
-import { BaseDomainForm, ConfirmAction, CronButton, EnvBlock } from "./LaunchActions";
+import { BaseDomainForm, ConfirmAction, CronButton, EnvBlock, MarkStep, RecheckButton } from "./LaunchActions";
 
 const WHO: Record<Step["who"], string> = { shopin: "Shopin", alejandro: "Tú", marca: "La marca" };
 const ICON: Record<Step["state"], string> = { done: "✓", todo: "○", unknown: "?" };
@@ -36,6 +36,8 @@ export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: bo
         <span className="a-cap">
           {done} de {total} pasos
         </span>
+        <span className="grow" />
+        <RecheckButton checkedAt={l.checkedAt} />
       </div>
       <div className="shp-launch">
         {l.phases.map((p) => (
@@ -53,6 +55,24 @@ export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: bo
                       {s.label} <span className="a-cap">· {WHO[s.who]}</span>
                     </span>
                     {s.detail && <span className="a-cap">{s.detail}</span>}
+                    {(s.how?.length || s.link) && s.state !== "done" && (
+                      <details className="shp-how">
+                        <summary>Cómo se hace</summary>
+                        {s.how && (
+                          <ol>
+                            {s.how.map((h) => (
+                              <li key={h}>{h}</li>
+                            ))}
+                          </ol>
+                        )}
+                        {s.link && (
+                          <a className="a-cap" href={s.link.href} target="_blank" rel="noreferrer">
+                            {s.link.label} ↗
+                          </a>
+                        )}
+                      </details>
+                    )}
+                    {s.manual && canEdit && <MarkStep slug={b.slug} step={s.id} done={s.state === "done"} />}
                   </span>
                 </li>
               ))}

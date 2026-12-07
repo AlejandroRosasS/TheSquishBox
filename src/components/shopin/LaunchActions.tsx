@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { goLive, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain } from "@/app/shopin/actions";
+import { goLive, markLaunchStep, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain } from "@/app/shopin/actions";
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -167,5 +167,46 @@ export function ConfirmAction({ slug, kind, label, warning }: { slug: string; ki
       </div>
       <Status msg={msg} />
     </form>
+  );
+}
+
+/** Vuelve a mirar la base, las páginas y el DNS sin recargar la página. */
+export function RecheckButton({ checkedAt }: { checkedAt: string }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const time = new Date(checkedAt).toLocaleTimeString("es-PE", { hour: "numeric", minute: "2-digit", timeZone: "America/Lima" });
+  return (
+    <div className="row g2">
+      <span className="a-cap" aria-live="polite">{pending ? "Revisando…" : `Revisado a las ${time}`}</span>
+      <button type="button" className="a-btn sm" disabled={pending} onClick={() => start(() => router.refresh())}>
+        Volver a revisar
+      </button>
+    </div>
+  );
+}
+
+/** «Ya lo hice» para los pasos que Shopin no puede comprobar solo. */
+export function MarkStep({ slug, step, done }: { slug: string; step: string; done: boolean }) {
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <span className="shp-mark">
+      <button
+        type="button"
+        className={`a-btn sm ${done ? "ghost" : ""}`}
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await markLaunchStep(slug, step, !done);
+            if (r.ok) router.refresh();
+            else setMsg({ ok: false, text: r.message });
+          })
+        }
+      >
+        {pending ? "Guardando…" : done ? "Desmarcar" : "Ya lo hice"}
+      </button>
+      <Status msg={msg} />
+    </span>
   );
 }

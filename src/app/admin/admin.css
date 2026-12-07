@@ -669,3 +669,13 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .fav-tab { display: inline-flex; align-items: center; gap: 8px; max-width: 220px; padding: 8px 12px; border-radius: 10px 10px 0 0; background: #fff; border: 1px solid var(--a-border); border-bottom: 0; font-size: 12px; color: var(--a-text); }
 .fav-tab img, .fav-tab .fav-none { width: 16px; height: 16px; border-radius: 3px; object-fit: cover; flex: none; background: var(--a-sunken); }
 .fav-tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Apariencia: quitar paletas y guardar la personalizada */
+.pal-wrap { position: relative; }
+.pal-x { position: absolute; top: -12px; right: -12px; width: 44px; height: 44px; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; font: inherit; }
+.pal-x span { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--a-border-2); background: var(--a-surface); color: var(--a-text-2); font-size: 11px; display: grid; place-items: center; }
+.pal-x:hover span { color: var(--a-text); border-color: var(--a-text-2); }
+.pal-x:focus-visible { outline: none; }
+.pal-x:focus-visible span { outline: 2px solid var(--a-ink); outline-offset: 2px; }
+.pal-save { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.pal-save .a-field { min-width: 220px; }

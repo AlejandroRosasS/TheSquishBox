@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useId, useMemo, useState } from "react";
+import { blankProduct, ensureLine, freeId } from "@/lib/admin/newProduct";
 import { formatPrice } from "@/lib/format";
 import { MAX_LINE_QTY, minQty, productKind } from "@/lib/catalog";
 import type { AdminProduct } from "@/lib/admin/types";
@@ -54,13 +56,17 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
   const id = decodeURIComponent(rawId);
   const { bundle, toast } = useAdmin();
   const { catalog, setCatalog, hydrated } = useAdminCatalog();
-  const saved = catalog.products.find((p) => p.id === id);
+  const router = useRouter();
+  // «/admin/productos/nuevo»: producto a mano, sin guardar hasta que toques Guardar o Publicar.
+  const isNew = id === "nuevo";
+  const saved = isNew ? undefined : catalog.products.find((p) => p.id === id);
+  const [blank] = useState(() => blankProduct(catalog.lines[0]?.id ?? ""));
   const savedCosts = useMemo(() => catalog.costs[id] ?? {}, [catalog.costs, id]);
   const [draft, setDraft] = useState<AdminProduct | null>(null);
   const [costs, setCosts] = useState<Record<string, number> | null>(null);
   // Opciones apartadas al pasar a «Precio único» (vuelven si regresas a «Con opciones» sin guardar).
   const [stash, setStash] = useState<Variant[]>([]);
-  const base = draft ?? saved;
+  const base = draft ?? saved ?? (isNew ? blank : undefined);
   // Un producto nuevo sin precio todavía: se edita como «Precio único» con una variante vacía.
   const p = base && !base.variants.length ? { ...base, variants: [{ id: "unica", label: "Precio único", price: 0, priceIsReference: false, stock: 0 }] } : base;
   const c = costs ?? savedCosts;
@@ -78,7 +84,7 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
   const min = minQty(p);
   const options = productKind(p) === "options";
   const editVar = (i: number, patch: Partial<Variant>) => edit({ variants: p.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
-  const dirty = draft !== null || costs !== null;
+  const dirty = isNew || draft !== null || costs !== null;
   const published = p.status !== "draft";
   const lineName = catalog.lines.find((l) => l.id === p.line)?.name ?? "";
   const previewBundle = { ...bundle, catalog: { ...bundle.catalog, products: [p, ...bundle.catalog.products.filter((x) => x.id !== p.id)] } };
@@ -101,6 +107,14 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
     if (next.status !== "draft") {
       const free = next.variants.find((v) => !(v.price > 0));
       if (free) return toast(options ? `Ponle precio a «${free.label}» para publicar` : "Ponle precio al producto para publicar");
+    }
+    if (isNew) {
+      const { catalog: withLine, line } = ensureLine(catalog, next.line);
+      const newId = freeId(next.name, new Set(catalog.products.map((x) => x.id)));
+      setCatalog({ ...withLine, products: [...catalog.products, { ...next, id: newId, line }], costs: { ...catalog.costs, [newId]: c } });
+      toast(msg === "Producto guardado" ? "Producto creado" : msg);
+      router.replace(`/admin/productos/${encodeURIComponent(newId)}`);
+      return;
     }
     setCatalog({ ...catalog, products: catalog.products.map((x) => (x.id === id ? next : x)), costs: { ...catalog.costs, [id]: c } });
     setDraft(null);
@@ -134,11 +148,11 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
   const pubStatus = (on: boolean): AdminProduct["status"] => (on ? (p.variants.length && p.variants.every((v) => v.stock <= 0) && p.stockMode !== "none" ? "sold_out" : "published") : "draft");
 
   return (
-    <AdminPage title={p.name || "Producto sin título"} back={{ href: "/admin/productos", label: "Productos" }} topRight={<span className={`st ${published ? "publicado" : "borrador"}`}>{published ? "Publicado" : "Borrador"}</span>}>
+    <AdminPage title={p.name || (isNew ? "Producto nuevo" : "Producto sin título")} back={{ href: "/admin/productos", label: "Productos" }} topRight={<span className={`st ${published ? "publicado" : "borrador"}`}>{published ? "Publicado" : "Borrador"}</span>}>
       <div className="a-head">
         <div className="stack g1">
           <BackLink href="/admin/productos" label="Productos" />
-          <div className="row g3 wrap-row"><h1 className="a-h1">{p.name || "Producto sin título"}</h1><span className={`st ${published ? "publicado" : "borrador"}`}>{published ? "Publicado" : "Borrador"}</span></div>
+          <div className="row g3 wrap-row"><h1 className="a-h1">{p.name || (isNew ? "Producto nuevo" : "Producto sin título")}</h1><span className={`st ${published ? "publicado" : "borrador"}`}>{published ? "Publicado" : "Borrador"}</span></div>
         </div>
         <div className="row g2 only-d">
           {published && <a className="a-btn" href={`/p/${p.id}`} target="_blank" rel="noreferrer">Ver en tienda</a>}
@@ -232,7 +246,7 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
             <div className="a-field">
               <label htmlFor="ed-line">Línea</label>
               <select id="ed-line" className="a-select" value={p.line} onChange={(e) => edit({ line: e.target.value })}>
-                {catalog.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                {catalog.lines.length ? catalog.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>) : <option value="">Productos (se crea al guardar)</option>}
               </select>
             </div>
           </section>

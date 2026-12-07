@@ -8,6 +8,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { tenantSlug } from "@/lib/tenant";
 import { isRole, roleLabel, type Role } from "@/lib/team/roles";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
+import { envSiteUrl } from "@/lib/siteUrl";
 
 /*
  * Usuarios y accesos del panel (Admin › Usuarios). Todo pasa por aquí, en el servidor:
@@ -62,10 +63,10 @@ async function owner(): Promise<Me | { error: string }> {
   return m;
 }
 
-/** Dominio para los enlaces de los correos: SITE_URL si está, si no el de esta visita. */
+/** Dominio para los enlaces de los correos: SITE_URL si es válido, si no el de esta visita. */
 async function origin(): Promise<string> {
-  const site = process.env.SITE_URL?.trim();
-  if (site) return site.replace(/\/+$/, "");
+  const site = envSiteUrl();
+  if (site) return site;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
