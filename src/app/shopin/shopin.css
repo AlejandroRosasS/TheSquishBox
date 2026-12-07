@@ -97,3 +97,4 @@
 .shp-how summary::-webkit-details-marker { display: none; }
 .shp-how summary::before { content: "▸"; font-size: 11px; }
 .shp-how[open] summary::before { content: "▾"; }
+.shp-step.optional { opacity: .7; }
