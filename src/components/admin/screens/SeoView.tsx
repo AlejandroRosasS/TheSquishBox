@@ -119,13 +119,6 @@ export function SeoView() {
             </div>
           </section>
 
-          <section className="a-card" aria-labelledby="seo-share">
-            <h2 className="a-h2" id="seo-share">Imagen al compartir</h2>
-            <p className="a-cap">Sale cuando compartes el link de la tienda. Los productos usan su primera foto.</p>
-            <ImagePicker value={seo.shareImage} onChange={(v) => set({ shareImage: v })} ctx={ctx} />
-            <ImageSizeHint spec="share" />
-          </section>
-
           <section className="a-card flush" aria-labelledby="seo-pages">
             <div className="a-card-h"><h2 className="a-h2" id="seo-pages">Otras páginas</h2></div>
             {pages.map((pg) => {
@@ -333,6 +326,13 @@ export function SeoView() {
               </div>
               <a className="a-btn sm" href="/feeds/google.xml" target="_blank" rel="noreferrer">Ver feed</a>
             </div>
+          </section>
+
+          <section className="a-card" aria-labelledby="seo-share">
+            <h2 className="a-h2" id="seo-share">Imagen al compartir</h2>
+            <p className="a-cap">Sale cuando compartes el link de la tienda. Los productos usan su primera foto.</p>
+            <ImagePicker value={seo.shareImage} onChange={(v) => set({ shareImage: v })} ctx={ctx} />
+            <ImageSizeHint spec="share" />
           </section>
         </div>
 
