@@ -122,17 +122,21 @@ function DbProviderInner({ slug, children }: { slug: string; children: ReactNode
             : await q.upsert({ tenant_id: s.tenantId, kind, stage: "draft", body: next.draft, updated_at: now, updated_by: s.user.id });
         if (error) throw new Error(error.message);
       }
-      setState({
-        ...s,
+      // Se parte del estado más reciente: dos guardados seguidos (p. ej. SEO y Textos) no se pisan.
+      const cur = stateRef.current.phase === "ready" ? stateRef.current : s;
+      const nextState: State = {
+        ...cur,
         docs: {
-          ...s.docs,
+          ...cur.docs,
           [name]: {
             ...next,
             savedAt: next.draft ? now : undefined,
             publishedAt: same(prev.published, next.published) ? prev.publishedAt : now,
           },
         },
-      });
+      };
+      stateRef.current = nextState;
+      setState(nextState);
       if (!same(prev.published, next.published)) await refreshStore();
     },
     [client],

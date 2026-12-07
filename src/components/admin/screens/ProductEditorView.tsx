@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useId, useMemo, useState } from "react";
 import { blankProduct, ensureLine, freeId } from "@/lib/admin/newProduct";
+import { cleanSlug, nextOldSlugs, renameInSeo, renameInTexts, slugProblem, takenSlugs } from "@/lib/admin/renameProduct";
+import { useStoredDoc } from "@/lib/admin/useStoredDoc";
 import { formatPrice } from "@/lib/format";
 import { MAX_LINE_QTY, minQty, productKind } from "@/lib/catalog";
 import type { AdminProduct } from "@/lib/admin/types";
@@ -66,6 +68,10 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
   const [costs, setCosts] = useState<Record<string, number> | null>(null);
   // Opciones apartadas al pasar a «Precio único» (vuelven si regresas a «Con opciones» sin guardar).
   const [stash, setStash] = useState<Variant[]>([]);
+  // Dirección (/p/<dirección>): null = sin tocar (en un producto nuevo se sugiere a partir del nombre).
+  const [slugEdit, setSlugEdit] = useState<string | null>(null);
+  const [seoDoc, saveSeoDoc] = useStoredDoc<unknown>("seo");
+  const [textsDoc, saveTextsDoc] = useStoredDoc<unknown>("texts");
   const base = draft ?? saved ?? (isNew ? blank : undefined);
   // Un producto nuevo sin precio todavía: se edita como «Precio único» con una variante vacía.
   const p = base && !base.variants.length ? { ...base, variants: [{ id: "unica", label: "Precio único", price: 0, priceIsReference: false, stock: 0 }] } : base;
@@ -84,7 +90,15 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
   const min = minQty(p);
   const options = productKind(p) === "options";
   const editVar = (i: number, patch: Partial<Variant>) => edit({ variants: p.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
-  const dirty = isNew || draft !== null || costs !== null;
+  const taken = takenSlugs(catalog.products, isNew ? undefined : id);
+  const suggested = freeId(p.name, taken, "");
+  const slug = slugEdit ?? (isNew ? suggested : id);
+  const slugChanged = !isNew && cleanSlug(slug) !== id;
+  // En un producto existente solo se sugiere otra dirección si la actual no tiene nada que ver con el nombre (p. ej. «hola»).
+  const words = (x: string) => new Set(x.split("-").filter((w) => w.length > 2));
+  const related = [...words(id)].some((w) => words(suggested).has(w));
+  const offer = suggested && cleanSlug(slug) !== suggested && (isNew || slugEdit !== null || !related);
+  const dirty = isNew || draft !== null || costs !== null || slugChanged;
   const published = p.status !== "draft";
   const lineName = catalog.lines.find((l) => l.id === p.line)?.name ?? "";
   const previewBundle = { ...bundle, catalog: { ...bundle.catalog, products: [p, ...bundle.catalog.products.filter((x) => x.id !== p.id)] } };
@@ -108,19 +122,54 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
       const free = next.variants.find((v) => !(v.price > 0));
       if (free) return toast(options ? `Ponle precio a «${free.label}» para publicar` : "Ponle precio al producto para publicar");
     }
+    const newSlug = cleanSlug(slug);
+    const problem = slugProblem(newSlug, taken);
+    if (problem) return toast(problem);
     if (isNew) {
       const { catalog: withLine, line } = ensureLine(catalog, next.line);
-      const newId = freeId(next.name, new Set(catalog.products.map((x) => x.id)));
+      const newId = newSlug;
       setCatalog({ ...withLine, products: [...catalog.products, { ...next, id: newId, line }], costs: { ...catalog.costs, [newId]: c } });
       toast(msg === "Producto guardado" ? "Producto creado" : msg);
       router.replace(`/admin/productos/${encodeURIComponent(newId)}`);
+      return;
+    }
+    if (newSlug !== id) {
+      // Nueva dirección: el producto se conserva (pedidos, reseñas, stock) y /p/<anterior> redirige a la nueva.
+      const renamed: AdminProduct = { ...next, id: newSlug, oldSlugs: nextOldSlugs(p.oldSlugs, id, newSlug) };
+      const restCosts = Object.fromEntries(Object.entries(catalog.costs).filter(([k]) => k !== id));
+      setCatalog({ ...catalog, products: catalog.products.map((x) => (x.id === id ? renamed : x)), costs: { ...restCosts, [newSlug]: c } });
+      void moveRefs(id, newSlug);
+      setDraft(null);
+      setCosts(null);
+      setStash([]);
+      setSlugEdit(null);
+      toast(`${msg}. La dirección anterior lleva a la nueva.`);
+      router.replace(`/admin/productos/${encodeURIComponent(newSlug)}`);
       return;
     }
     setCatalog({ ...catalog, products: catalog.products.map((x) => (x.id === id ? next : x)), costs: { ...catalog.costs, [id]: c } });
     setDraft(null);
     setCosts(null);
     setStash([]);
+    setSlugEdit(null);
     toast(msg);
+  };
+
+  // SEO del producto, categoría y foto para Google, destacados de Inicio y links de Novedades van por dirección: se mueven a la nueva.
+  const moveRefs = async (from: string, to: string) => {
+    const move = (d: { draft: unknown; published: unknown }, fn: (b: unknown, f: string, t: string) => unknown) => ({
+      ...d,
+      draft: d.draft === null ? null : fn(d.draft, from, to),
+      published: d.published === null ? null : fn(d.published, from, to),
+    });
+    try {
+      const seo = move(seoDoc, renameInSeo);
+      if (JSON.stringify(seo) !== JSON.stringify(seoDoc)) await saveSeoDoc(seo);
+      const texts = move(textsDoc, renameInTexts);
+      if (JSON.stringify(texts) !== JSON.stringify(textsDoc)) await saveTextsDoc(texts);
+    } catch (e) {
+      toast(`La dirección cambió, pero no se pudo actualizar SEO/Inicio: ${e instanceof Error ? e.message : "error de conexión"}`);
+    }
   };
 
   const newVariant = (label = ""): Variant => ({ id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, label, price: 0, priceIsReference: false, stock: 0 });
@@ -170,6 +219,36 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
             {p.igSynced && <p className="a-cap">Fotos y texto se actualizan solos cuando editan el post en Instagram. Si cambias algo a mano (incluidas las fotos), eso deja de sincronizarse.</p>}
             <ProductPhotos product={p} onChange={edit} />
             <Locked label="Nombre" value={p.name} synced={!!p.igSynced} onChange={(v) => edit({ name: v })} />
+            <div className="a-field">
+              <label htmlFor="ed-slug">Dirección en la tienda</label>
+              <div className="row g2">
+                <span className="a-cap" aria-hidden="true">/p/</span>
+                <input
+                  id="ed-slug"
+                  className="a-input"
+                  value={slug}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  aria-describedby="ed-slug-help"
+                  onChange={(e) => setSlugEdit(e.target.value.toLowerCase().replace(/\s+/g, "-"))}
+                  onBlur={() => slugEdit !== null && setSlugEdit(cleanSlug(slugEdit))}
+                />
+              </div>
+              {slugEdit !== null && slugProblem(cleanSlug(slug), taken) && <span className="a-cap" role="alert">{slugProblem(cleanSlug(slug), taken)}</span>}
+              {offer && (
+                <button className="a-btn sm ghost" type="button" style={{ alignSelf: "flex-start" }} onClick={() => setSlugEdit(suggested)}>
+                  Usar la sugerida: {suggested}
+                </button>
+              )}
+              <span className="a-cap" id="ed-slug-help">
+                {isNew
+                  ? "Te sugerimos una a partir del nombre; cámbiala si quieres. Usa palabras que la gente buscaría (ayuda en Google)."
+                  : slugChanged && published
+                    ? "Al guardar, la dirección anterior seguirá llevando a esta: los links compartidos y Google no se rompen."
+                    : "Es el link del producto (también lo usa Google). Si la cambias, la anterior redirige a la nueva."}
+              </span>
+            </div>
             <Locked label="Descripción" long value={p.description} synced={!!p.igSynced} onChange={(v) => edit({ description: v })} />
             <div className="a-field">
               <label htmlFor="ed-badge">Etiqueta <span className="a-cap">(opcional, ej.: Favorito, Nuevo)</span></label>
