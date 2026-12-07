@@ -29,7 +29,7 @@ export function GoogleCategoryPicker({ label, value, inherited, onChange, defaul
   value?: GoogleCategory;
   inherited?: string;
   onChange: (v: GoogleCategory | undefined) => void;
-  /** Abre el buscador de entrada (al agregar una excepción nueva). */
+  /** Abre el buscador de entrada. */
   defaultOpen?: boolean;
 }) {
   const id = useId();
@@ -52,7 +52,7 @@ export function GoogleCategoryPicker({ label, value, inherited, onChange, defaul
       <span className="a-label" id={`${id}-l`}>{label}</span>
       <div className="row between g3" style={{ alignItems: "flex-start" }}>
         <p className="a-cap" style={{ color: value ? "var(--a-text)" : undefined }}>
-          {value ? <>{value.path} <span className="a-cap">({value.id})</span></> : inherited ? <>Igual que su línea: {inherited}</> : "Sin categoría: Google elige una sola."}
+          {value ? <>{value.path} <span className="a-cap">({value.id})</span></> : inherited ? <>{inherited} <span className="a-cap">(de su línea)</span></> : "Sin categoría: Google elige una sola."}
         </p>
         <div className="row g2">
           {value && <button type="button" className="a-btn sm" onClick={() => onChange(undefined)}>Quitar</button>}
