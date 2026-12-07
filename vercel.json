@@ -13,6 +13,10 @@
     {
       "path": "/shopin/cron/planes",
       "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/shopin/cron/avisos",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

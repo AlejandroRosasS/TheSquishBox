@@ -9,9 +9,10 @@ const NAV = [
   { href: "/shopin/cobros", label: "Cobros", key: "cobros" },
   { href: "/shopin/costos", label: "Costos", key: "costos" },
   { href: "/shopin/salud", label: "Salud", key: "salud" },
+  { href: "/shopin/avisos", label: "Avisos", key: "avisos" },
 ] as const;
 
-/** Marco de Shopin: logo, menú (Marcas, Oportunidades, Planes, Cobros, Costos, Salud) y la persona que entró. */
+/** Marco de Shopin: logo, menú (Marcas, Oportunidades, Planes, Cobros, Costos, Salud, Avisos) y la persona que entró. */
 export function ShopinShell({ current, email, children }: { current: (typeof NAV)[number]["key"]; email: string; children: ReactNode }) {
   return (
     <>
