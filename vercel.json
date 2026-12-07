@@ -9,6 +9,10 @@
     {
       "path": "/api/alerts/dispatch",
       "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/shopin/cron/avisos",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
