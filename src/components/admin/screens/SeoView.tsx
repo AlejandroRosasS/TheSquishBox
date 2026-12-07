@@ -109,16 +109,28 @@ function GooglePhoto({ slug, name, images, value, onChange }: { slug: string; na
 }
 
 /** Resumen de qué servicios de Google ya están conectados en esta marca (sale de lo que se llenó abajo). */
-function IntegrationStatus({ items }: { items: { name: string; on: boolean }[] }) {
+/** Estado de cada conexión: pill de color (verde listo, rojo falta, ámbar revisar, azul incompleto, morado vía Tag Manager). */
+type Conn = "ok" | "missing" | "off" | "invalid" | "partial" | "gtm";
+const CONN: Record<Conn, [string, string]> = {
+  ok: ["Listo", "pagado"],
+  missing: ["Falta", "error"],
+  off: ["Apagado", "error"],
+  invalid: ["Revisar el ID", "pend"],
+  partial: ["Incompleto", "nuevo"],
+  gtm: ["Dentro de Tag Manager", "espera"],
+};
+
+function IntegrationStatus({ items }: { items: { name: string; status: Conn; hint?: string }[] }) {
+  const ready = items.filter((i) => i.status === "ok" || i.status === "gtm").length;
   return (
     <div className="stack g2" aria-label="Estado de las conexiones con Google">
-      <p className="a-cap">Conexiones con Google: {items.filter((i) => i.on).length} de {items.length} listas.</p>
+      <p className="a-cap">Conexiones con Google: {ready} de {items.length} listas.</p>
       <ul className="stack g1" style={{ listStyle: "none", padding: 0, margin: 0 }}>
         {items.map((i) => (
-          <li key={i.name} className="row g2" style={{ alignItems: "center" }}>
-            {i.on ? <AICheck size="sm" /> : <AIAlert size="sm" />}
+          <li key={i.name} className="row g2 wrap-row" style={{ alignItems: "center" }}>
             <span>{i.name}</span>
-            <span className="a-cap">{i.on ? "Listo" : "Falta"}</span>
+            <span className={`st ${CONN[i.status][1]}`}>{CONN[i.status][0]}</span>
+            {i.hint && <span className="a-cap">{i.hint}</span>}
           </li>
         ))}
       </ul>
@@ -303,12 +315,21 @@ export function SeoView() {
           <section className="a-card" aria-labelledby="seo-adv">
             <h2 className="a-h2" id="seo-adv">Avanzado</h2>
             <IntegrationStatus items={[
-              { name: "Aparecer en Google", on: seo.indexing },
-              { name: "Search Console (verificación)", on: !!seo.googleVerification },
-              { name: "Google Analytics 4", on: !!analyticsIdOf(seo.analyticsId) },
-              { name: "Google Tag Manager", on: !!tagManagerIdOf(seo.tagManagerId) },
-              { name: "Merchant Center (reseñas de Google)", on: !!merchantIdOf(seo.merchantId) },
-              { name: "Categorías de Google Shopping", on: Object.keys(gcat.lines ?? {}).length > 0 },
+              { name: "Aparecer en Google", status: seo.indexing ? "ok" : "off" },
+              { name: "Search Console (verificación)", status: seo.googleVerification ? "ok" : "missing" },
+              {
+                name: "Google Analytics 4",
+                // Con Tag Manager la tienda carga solo GTM: Analytics va configurado dentro de él.
+                status: tagManagerIdOf(seo.tagManagerId) ? "gtm" : gaBad ? "invalid" : analyticsIdOf(seo.analyticsId) ? "ok" : "missing",
+              },
+              { name: "Google Tag Manager", status: gtmBad ? "invalid" : tagManagerIdOf(seo.tagManagerId) ? "ok" : "missing" },
+              { name: "Merchant Center (reseñas de Google)", status: mcBad ? "invalid" : merchantIdOf(seo.merchantId) ? "ok" : "missing" },
+              (() => {
+                const lines = publicLines(catalog);
+                const done = lines.filter((l) => gcat.lines?.[l.id]).length;
+                const status: Conn = !done ? "missing" : done < lines.length ? "partial" : "ok";
+                return { name: "Categorías de Google Shopping", status, ...(status === "partial" ? { hint: `${done} de ${lines.length} líneas` } : {}) };
+              })(),
             ]} />
             <div className="row between g3">
               <div><b>Aparecer en Google</b><p className="a-cap">Si lo apagas, Google no mostrará la tienda.</p></div>
