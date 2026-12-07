@@ -24,6 +24,11 @@ const KIND: Record<string, string> = {
   remind7: "Recordatorio: 7 días",
   remind1: "Recordatorio: mañana",
   changed: "Plan cambiado",
+  emails_cut: "Tope de correos: aviso por Telegram",
+  telegram_cut: "Tope de Telegram: aviso por correo",
+  pay_ok: "Recibo de pago",
+  pay_failed: "Cobro fallido / sin tarjeta",
+  pay_lapsed: "Volvió a Free por falta de pago",
 };
 
 /** Precios, topes y reglas de los planes + qué marca está en cuál y los avisos enviados. */

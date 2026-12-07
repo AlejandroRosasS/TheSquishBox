@@ -5,11 +5,13 @@ import { useAdmin } from "./AdminContext";
 import { useDb } from "./DbContext";
 import { PlanMeters, planName } from "@/components/PlanMeters";
 import Link from "next/link";
+import { cardText, fmtDate, PlanCheckout, useTenantBilling, type Billing } from "./PlanCheckout";
+import type { PlanId } from "@/lib/plans";
 import { nextPlan, overLimit, thisMonth, PLAN_IDS, PLAN_LABEL, soles, topPct, usageFromRpc, type PlanLimits, type Usage } from "@/lib/plans";
 
 const cap = (n: number | null, unit: string) => (n == null ? "Sin límite" : `${n >= 1024 && unit === "MB" ? `${(n / 1024).toLocaleString("es-PE")} GB` : `${n.toLocaleString("es-PE")}${unit ? ` ${unit}` : ""}`}`);
 
-function PlanCard({ id, p, current }: { id: (typeof PLAN_IDS)[number]; p: PlanLimits; current: boolean }) {
+function PlanCard({ id, p, current, onPick, next }: { id: (typeof PLAN_IDS)[number]; p: PlanLimits; current: boolean; onPick?: () => void; next?: boolean }) {
   return (
     <li className={`plan-card${current ? " on" : ""}`}>
       <div className="row between g2">
@@ -25,18 +27,24 @@ function PlanCard({ id, p, current }: { id: (typeof PLAN_IDS)[number]; p: PlanLi
         <li>Avisos por Telegram al mes: {cap(p.telegram, "")}</li>
         <li>{p.videoMb > 0 ? `Videos en productos: ${cap(p.videoMb, "MB")}` : "Sin videos en productos"}</li>
       </ul>
+      {onPick && !current && (
+        <button type="button" className={`a-btn sm${p.price > 0 ? " primary" : ""}`} onClick={onPick}>
+          {next ? "Programado" : p.price > 0 ? `Pasar a ${PLAN_LABEL[id]}` : "Pasar a Free"}
+        </button>
+      )}
     </li>
   );
 }
 
 /** Plan y consumo de la marca (función tenant_usage). null = sin base, sin migración o sin permiso. */
-export function useTenantUsage(): { usage: Usage | null; state: "loading" | "ok" | "missing" | "nodb" } {
+export function useTenantUsage(): { usage: Usage | null; state: "loading" | "ok" | "missing" | "nodb"; reload: () => void } {
   const { bundle } = useAdmin();
   const db = useDb();
   const client = db?.state.phase === "ready" ? db.client : null;
   const slug = bundle.tenant.slug;
   const [usage, setUsage] = useState<Usage | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "missing">("loading");
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!client) return;
     client.rpc("tenant_usage", { tenant_slug: slug }).then(({ data, error }) => {
@@ -44,18 +52,21 @@ export function useTenantUsage(): { usage: Usage | null; state: "loading" | "ok"
       setUsage(u);
       setState(u ? "ok" : "missing");
     });
-  }, [client, slug]);
-  return { usage, state: client ? state : "nodb" };
+  }, [client, slug, tick]);
+  return { usage, state: client ? state : "nodb", reload: () => setTick((t) => t + 1) };
 }
 
 /** Franja del Inicio del admin: cambio de plan programado, tope pasado o cerca del tope. */
 export function PlanBanner() {
   const { usage: u } = useTenantUsage();
+  const { billing } = useTenantBilling();
   if (!u || u.comped) return null;
   const cur = u.plans[u.plan];
   const to = nextPlan(u.plan);
   let text: string | null = null;
-  if (u.planNext && u.planNextAt) {
+  if (billing?.enabled && billing.state === "grace" && billing.graceUntil) {
+    text = `No pudimos cobrar tu plan ${PLAN_LABEL[u.plan]}. Tienes hasta el ${fmtDate(billing.graceUntil)} para ${billing.card ? "revisar tu tarjeta" : "agregar una tarjeta"}.`;
+  } else if (u.planNext && u.planNextAt) {
     text = `Tu tienda despegó: desde el ${u.planNextAt.split("-").reverse().join("/")} pasa al plan ${PLAN_LABEL[u.planNext]} (${soles(u.plans[u.planNext].price)} al mes).`;
   } else if (overLimit(thisMonth(u), cur)) {
     text = `Este mes pasaste el tope de tu plan ${PLAN_LABEL[u.plan]}.${to ? ` Si pasa ${u.rules.overMonths} meses seguidos, tu tienda pasará al plan ${PLAN_LABEL[to]}.` : ""}`;
@@ -73,12 +84,16 @@ export function PlanBanner() {
 
 /** Admin › Ajustes › Suscripción. Fase 1: plan y consumo del mes; cambiar de plan y pagar llega después. */
 export function SubscriptionPanel() {
-  const { usage, state } = useTenantUsage();
+  const { usage, state, reload: reloadUsage } = useTenantUsage();
+  const { billing, reload } = useTenantBilling();
+  const [pick, setPick] = useState<PlanId | null | "card">(null);
+  const [done, setDone] = useState<string | null>(null);
 
   if (state === "nodb") return <section className="a-card"><p className="a-sub">Conecta la base de datos para ver tu plan.</p></section>;
   if (state === "loading") return <section className="a-card"><p className="a-sub">Cargando tu plan…</p></section>;
   if (!usage) return <section className="a-card"><p className="a-sub">Todavía no podemos mostrar tu plan (falta una actualización de la base).</p></section>;
 
+  const canPay = Boolean(billing?.enabled && !usage.comped);
   return (
     <>
       <section className="a-card" aria-labelledby="aj-plan">
@@ -96,13 +111,66 @@ export function SubscriptionPanel() {
           {!usage.comped && nextPlan(usage.plan) && ` Si pasas el tope de visitas, pedidos o avisos ${usage.rules.overMonths === 1 ? "en un mes" : `${usage.rules.overMonths} meses seguidos`}, tu tienda pasa al plan ${PLAN_LABEL[nextPlan(usage.plan)!]} con ${usage.rules.noticeDays} días de aviso por correo.`}
         </p>
       </section>
+      {done && <p className="a-note" role="status">{done}</p>}
+      {canPay && billing && <PaymentCard billing={billing} onCard={() => setPick("card")} />}
       <section className="a-card" aria-labelledby="aj-planes">
         <h2 className="a-h2" id="aj-planes">Planes</h2>
         <ul className="plan-cards">
-          {PLAN_IDS.map((id) => <PlanCard key={id} id={id} p={usage.plans[id]} current={usage.plan === id} />)}
+          {PLAN_IDS.map((id) => (
+            <PlanCard key={id} id={id} p={usage.plans[id]} current={usage.plan === id} next={usage.planNext === id} onPick={canPay ? () => { setDone(null); setPick(id); } : undefined} />
+          ))}
         </ul>
-        <p className="a-cap">Precios con IGV incluido. Muy pronto podrás cambiar de plan desde aquí.</p>
+        <p className="a-cap">
+          Precios con IGV incluido.{" "}
+          {canPay
+            ? "Al subir de plan pagas hoy (o solo la diferencia por los días que quedan, si ya pagabas). Al bajar, el cambio se aplica cuando termina lo que ya pagaste."
+            : usage.comped ? "" : "Muy pronto podrás cambiar de plan desde aquí."}
+        </p>
       </section>
+      {pick !== null && (
+        <PlanCheckout
+          plan={pick === "card" ? null : pick}
+          billing={billing}
+          onClose={() => setPick(null)}
+          onDone={(m) => { setPick(null); setDone(m); reload(); reloadUsage(); }}
+        />
+      )}
     </>
+  );
+}
+
+const KIND: Record<string, string> = { start: "Alta", upgrade: "Cambio de plan", renewal: "Renovación" };
+
+/** Estado del pago, tarjeta y recibos (solo cuando el cobro está prendido en Shopin). */
+function PaymentCard({ billing, onCard }: { billing: Billing; onCard: () => void }) {
+  return (
+    <section className="a-card" aria-labelledby="aj-pago">
+      <div className="row between g2 wrap-row">
+        <h2 className="a-h2" id="aj-pago">Pago</h2>
+        <button type="button" className="a-btn sm" onClick={onCard}>{billing.card ? "Cambiar tarjeta" : "Agregar tarjeta"}</button>
+      </div>
+      {billing.state === "grace" && billing.graceUntil && (
+        <p className="plan-next" role="alert">No pudimos cobrar tu plan. Tienes hasta el {fmtDate(billing.graceUntil)} para {billing.card ? "revisar o cambiar tu tarjeta" : "agregar una tarjeta"}; si no, tu tienda vuelve a las reglas del plan Free. Tu tienda sigue funcionando.</p>
+      )}
+      {billing.state === "lapsed" && <p className="a-sub">Tu tienda volvió al plan Free porque no se pudo cobrar. Elige un plan para volver.</p>}
+      {billing.state === "active" && billing.paidUntil && <p className="a-sub">Pagado hasta el {fmtDate(billing.paidUntil)}. Se renueva solo ese día.</p>}
+      <p className="a-sub">{billing.card ? `Tarjeta: ${cardText(billing.card)}` : "Sin tarjeta guardada."}{billing.email ? ` · Recibos a ${billing.email}` : ""}</p>
+      {billing.charges.length > 0 && (
+        <table className="a-table">
+          <caption className="a-label" style={{ textAlign: "left" }}>Cobros</caption>
+          <thead><tr><th>Fecha</th><th>Concepto</th><th>Monto</th><th>Estado</th></tr></thead>
+          <tbody>
+            {billing.charges.map((c) => (
+              <tr key={c.id}>
+                <td>{fmtDate(c.created_at)}</td>
+                <td>{KIND[c.kind] ?? c.kind} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan}<span className="a-cap" style={{ display: "block" }}>{fmtDate(c.period_start)} al {fmtDate(c.period_end)}</span></td>
+                <td className="num">{soles(Number(c.amount))}</td>
+                <td>{c.status === "paid" ? (c.receipt_url ? <a href={c.receipt_url} target="_blank" rel="noreferrer">Pagado · comprobante</a> : "Pagado") : "Rechazado"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
