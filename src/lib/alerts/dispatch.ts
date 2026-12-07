@@ -6,6 +6,7 @@ import { orderMessage, reviewMessage, type AlertMessage, type ReviewAlertRow } f
 import { tenantSlug } from "@/lib/tenant";
 import { migrateTelegramChat } from "./server";
 import { isArrangementParty } from "@/lib/db/orders";
+import { isCut, loadQuota, QUOTA_ERROR, quotaNotices, type Quota } from "./quota";
 import { purgeArrangementPhotos, signedPhotoUrls } from "@/custom-pages/configurador-arreglos/server";
 
 type OutboxRow = {
@@ -70,6 +71,12 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
   const brands = new Map<string, string>();
   const { data: own } = await db.from("tenants").select("id").eq("slug", tenantSlug()).maybeSingle();
   const ownTenantId = (own?.id as string | undefined) ?? null;
+  // Tope mensual de correos y Telegram por plan: se lee una vez por marca y se va sumando al enviar.
+  const quotas = new Map<string, Promise<Quota>>();
+  const quotaOf = (t: string) => {
+    if (!quotas.has(t)) quotas.set(t, loadQuota(db, t));
+    return quotas.get(t)!;
+  };
 
   while (Date.now() - started < budgetMs) {
     const batch = await claimOwn(db, ownTenantId, 20);
@@ -93,6 +100,14 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
     await Promise.all(
       batch.map(async (row) => {
         const channel = CHANNEL_NAMES[row.channel];
+        const quota = row.channel === "whatsapp" ? null : await quotaOf(row.tenant_id).catch(() => null);
+        if (quota && isCut(quota, row.channel)) {
+          // Tope del plan: no sale, pero el pedido sigue en el admin y el aviso cuenta en el consumo del mes.
+          const max = quota.max[row.channel as "email" | "telegram"] as number;
+          await db.from("alert_outbox").update({ status: "failed", last_error: `${QUOTA_ERROR}: ${max} avisos por ${channel} al mes` }).eq("id", row.id);
+          await logEvent(db, row, `No se avisó por ${channel}: la marca llegó al tope de ${max} avisos por ${channel} de su plan este mes`);
+          return;
+        }
         let message: AlertMessage;
         let prepError: string | null = null;
         if (isReview(row)) {
@@ -127,6 +142,7 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
         }
         if (r.ok) {
           out.sent++;
+          if (quota) quota.used[row.channel as "email" | "telegram"]++;
           await db.from("alert_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).eq("id", row.id);
           await logEvent(db, row, `Aviso enviado por ${channel} a ${row.label}`);
           return;
@@ -148,6 +164,11 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
         if (row.attempts === 1) await logEvent(db, row, `Reintentando el aviso por ${channel} a ${row.label} (${r.error})`);
       }),
     );
+  }
+  // Avisos de tope de la propia marca (por Telegram sale con su bot).
+  if (ownTenantId) {
+    const { data: t } = await db.from("tenants").select("name").eq("id", ownTenantId).maybeSingle();
+    await quotaNotices(db, ownTenantId, (t?.name as string | undefined) ?? "", origin).catch(() => undefined);
   }
   // Fotos de arreglos a medida que ya salieron por Telegram y correo (o con 3 días): se borran.
   await purgeArrangementPhotos(db).catch(() => 0);

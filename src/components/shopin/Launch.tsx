@@ -4,8 +4,8 @@ import { vercelEnv } from "@/lib/shopin/newBrand";
 import { BaseDomainForm, ConfirmAction, CronButton, EnvBlock, MarkStep, RecheckButton } from "./LaunchActions";
 
 const WHO: Record<Step["who"], string> = { shopin: "Shopin", alejandro: "Tú", marca: "La marca" };
-const ICON: Record<Step["state"], string> = { done: "✓", todo: "○", unknown: "?" };
-const SR: Record<Step["state"], string> = { done: "Hecho", todo: "Falta", unknown: "No se pudo comprobar" };
+const ICON: Record<Step["state"], string> = { done: "✓", todo: "○", unknown: "?", optional: "–" };
+const SR: Record<Step["state"], string> = { done: "Hecho", todo: "Falta", unknown: "No se pudo comprobar", optional: "Opcional" };
 
 /** Lista de lanzamiento: los pasos del plan con su estado detectado y los botones que reemplazan a los SQL. */
 export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: boolean }) {
@@ -26,7 +26,8 @@ export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: bo
   });
   const pilot = b.status === "pilot";
   const done = l.phases.flatMap((p) => p.steps).filter((s) => s.state === "done").length;
-  const total = l.phases.flatMap((p) => p.steps).length;
+  // Los opcionales no cuentan: no hacen falta para operar.
+  const total = l.phases.flatMap((p) => p.steps).filter((s) => s.state !== "optional").length;
   const cronHost = l.cron?.url ? new URL(l.cron.url).host : null;
 
   return (
