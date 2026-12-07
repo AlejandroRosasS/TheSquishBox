@@ -16,6 +16,7 @@ import { conversion, perDay } from "@/components/shopin/format";
 import { launchState } from "@/lib/shopin/launch";
 import { LaunchCard } from "@/components/shopin/Launch";
 import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
+import { PlanMeters, planName } from "@/components/PlanMeters";
 
 type Search = Promise<{ creada?: string; cron?: string }>;
 
@@ -105,7 +106,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           <h2 className="a-label">Plan y cobro</h2>
           <dl className="shp-kv">
             <dt>Plan</dt>
-            <dd>{b.plan ?? "Sin plan (piloto)"}</dd>
+            <dd>{d.usage ? planName(d.usage) : b.plan ?? "Sin plan (piloto)"}</dd>
             <dt>Monto mensual</dt>
             <dd>{b.monthlyFee == null ? "Sin definir" : money(b.monthlyFee)}</dd>
             <dt>Pagado hasta</dt>
@@ -135,6 +136,22 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           <p className="a-cap">Registrar pagos y suspender llega en la fase S3.</p>
         </section>
       </div>
+
+      <section className="a-card">
+        <h2 className="a-label">Consumo de este mes</h2>
+        {d.usage ? (
+          <>
+            <PlanMeters usage={d.usage} />
+            <p className="a-cap">
+              Mes anterior: {d.usage.prevVisits.toLocaleString("es-PE")} visitas y {d.usage.prevOrders} pedidos web.{" "}
+              {d.usage.countingSince ? `Visitas contadas desde el ${date(d.usage.countingSince)} (contador propio, sin robots ni el equipo de la marca).` : "El contador de visitas todavía no registra ninguna."}
+              {d.usage.comped && " No se le cobra: Pro gratis."}
+            </p>
+          </>
+        ) : (
+          <p className="a-cap">Falta correr la migración 0029 en Supabase.</p>
+        )}
+      </section>
 
       <div className="kpis">
         <div className="kpi"><span className="l">Pedidos 7 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d7.orders}</strong><span className="a-cap">{money(b.d7.sales)} en ventas</span></div>

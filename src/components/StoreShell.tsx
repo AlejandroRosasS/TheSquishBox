@@ -11,6 +11,8 @@ import { Analytics, TagManager } from "@/components/Analytics";
 import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { CustomerReviewsBadge } from "@/components/CustomerReviews";
 import { merchantIdOf } from "@/lib/customerReviews";
+import { VisitCounter } from "@/components/VisitCounter";
+import { dbConfigured } from "@/lib/db/env";
 
 /** Envoltura de la tienda pública: fuentes y tokens de la marca, carrito y tema publicado desde el admin. */
 export async function StoreShell({ children }: { children: React.ReactNode }) {
@@ -28,6 +30,7 @@ export async function StoreShell({ children }: { children: React.ReactNode }) {
   const live = merchantId || !bundle.seo.merchantId ? bundle : { ...bundle, seo: { ...bundle.seo, merchantId: "" } };
   return (
     <>
+      {!preview && dbConfigured() && bundle.source !== "files" && <VisitCounter slug={tenant.slug} />}
       {gtmId && <TagManager id={gtmId} />}
       {gaId && <Analytics id={gaId} />}
       {merchantId && bundle.seo.merchantBadge && (

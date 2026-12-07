@@ -10,6 +10,7 @@ import { CulqiSettings } from "../CulqiSettings";
 import { IgConnectionRow } from "../IgConnectionRow";
 import { YapeSettings } from "../YapeSettings";
 import { CustomPagesSettings } from "../CustomPagesSettings";
+import { SubscriptionPanel } from "../SubscriptionPanel";
 import { PaymentFeesPanel } from "./PaymentFeesPanel";
 import { DeliveryRatesPanel } from "./DeliveryRatesPanel";
 import { useInventory } from "../AdminInventory";
@@ -25,6 +26,7 @@ const TABS = [
   { id: "delivery", label: "Tarifas de delivery" },
   { id: "pagos", label: "Comisiones e IGV" },
   { id: "modulos", label: "Módulos" },
+  { id: "suscripcion", label: "Suscripción" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
@@ -39,7 +41,7 @@ export function SettingsView() {
   const [s, setS] = usePersisted<Settings>(dataKey(tenant.slug, "settings"), initial);
   // Tab activo: se refleja en el hash (#delivery) para poder enlazarlo y volver con «Atrás».
   const [tab, setTab] = useState<TabId>("empresa");
-  const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({ empresa: null, conexiones: null, delivery: null, pagos: null, modulos: null });
+  const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({ empresa: null, conexiones: null, delivery: null, pagos: null, modulos: null, suscripcion: null });
   useEffect(() => {
     const sync = () => { const h = window.location.hash.slice(1); if (isTab(h)) setTab(h); };
     sync();
@@ -136,6 +138,9 @@ export function SettingsView() {
           {mounted && inv.data.enabled && <Link className="a-btn" href="/admin/inventario" style={{ alignSelf: "flex-start" }}>Ir a Inventario</Link>}
         </section>
         <CustomPagesSettings />
+      </div>
+      <div role="tabpanel" id="aj-panel-suscripcion" aria-labelledby="aj-tab-suscripcion" hidden={tab !== "suscripcion"}>
+        {tab === "suscripcion" && <SubscriptionPanel />}
       </div>
       <DemoNote>El recojo (punto y horario) todavía se guarda solo en este navegador.</DemoNote>
     </AdminPage>
