@@ -81,3 +81,26 @@ export function purchasePayload(o: PendingOrder, t: TenantItemInfo) {
   };
 }
 
+
+/**
+ * Devolución total de un pedido ya contado como compra (GA4 `refund`): mismo código de pedido y el mismo valor,
+ * así Analytics descuenta la venta completa. Sin `items` = devolución total.
+ */
+export function refundPayload(o: PendingOrder, t: TenantItemInfo) {
+  const clientId = o.ga_visit?.client_id ?? `${Math.floor(Math.random() * 2_147_483_647)}.${Math.floor(Date.now() / 1000)}`;
+  return {
+    client_id: clientId,
+    events: [
+      {
+        name: "refund",
+        params: {
+          transaction_id: String(o.number).padStart(4, "0"),
+          currency: t.currency,
+          value: money(o.subtotal),
+          shipping: money(o.delivery_fee),
+          engagement_time_msec: 1,
+        },
+      },
+    ],
+  };
+}

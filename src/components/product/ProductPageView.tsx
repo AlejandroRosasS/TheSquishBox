@@ -18,7 +18,7 @@ export function ProductPageView({ bundle, product }: { bundle: TenantBundle; pro
       <nav className="crumbs" aria-label="Ruta">
         <Link href="/">Inicio</Link>
         <span aria-hidden="true">/</span>
-        <Link href={`/tienda?linea=${product.line}`}>{line}</Link>
+        <Link href={`/tienda/${encodeURIComponent(product.line)}`}>{line}</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{product.name}</span>
       </nav>

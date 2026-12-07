@@ -1,10 +1,11 @@
 import { faviconOf } from "./brand";
 import type { Metadata } from "next";
 import type { TenantBundle } from "@/tenants";
-import type { Product, Seo, SeoPage } from "./types";
+import type { Catalog, Line, Product, Seo, SeoPage } from "./types";
 import { asset } from "./assets";
 import { validDomain } from "./hosts";
 import { plainText } from "./format";
+import { visibleProducts } from "./catalog";
 
 /** Nombre de página que reconoce Admin › SEO (las rutas públicas que se indexan). */
 export type SeoPageKey = "tienda" | "fiesta" | "carrito";
@@ -111,4 +112,28 @@ export function productMetadata(bundle: TenantBundle, p: Product): Metadata {
 /** Metadatos de una página sin entrada propia en SEO (páginas legales, contacto). */
 export function plainMetadata(bundle: TenantBundle, page: SeoPage, path: string): Metadata {
   return build(bundle, page, path);
+}
+
+/** URL pública de una línea de productos (página indexable con sus productos). */
+export const linePath = (l: Pick<Line, "id">) => `/tienda/${encodeURIComponent(l.id)}`;
+
+/** Clave de la línea en Admin › SEO › Otras páginas (seo.pages). */
+export const lineSeoKey = (id: string) => `linea:${id}`;
+
+/** Líneas con al menos un producto publicado, en el orden de la tienda: son las que tienen página propia. */
+export function publicLines(catalog: Catalog): Line[] {
+  const used = new Set(visibleProducts(catalog).map((p) => p.line));
+  return [...catalog.lines].filter((l) => used.has(l.id)).sort((a, b) => a.order - b.order);
+}
+
+/** Título y descripción de la línea para Google; `intro` es la bajada visible bajo el título. */
+export function lineSeo(bundle: TenantBundle, l: Line): SeoPage & { intro: string } {
+  const o = bundle.seo.pages[lineSeoKey(l.id)] ?? { title: "", description: "" };
+  return { title: o.title || l.name, description: o.description, intro: plainText(o.description) || bundle.storefront.catalog.lead };
+}
+
+export function lineMetadata(bundle: TenantBundle, l: Line): Metadata {
+  const page = lineSeo(bundle, l);
+  const first = visibleProducts(bundle.catalog).find((p) => p.line === l.id);
+  return build(bundle, page, linePath(l), first?.images[0]);
 }

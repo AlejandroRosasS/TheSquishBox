@@ -77,7 +77,7 @@ export function googleFeedXml(bundle: TenantBundle, origin: string, listed: bool
     const type = productTypeOf(bundle, p);
     for (const v of p.variants) {
       if (v.priceIsReference) continue;
-      const photos = v.image ? [v.image, ...p.images.filter((i) => i !== v.image)] : p.images;
+      const photos = googlePhotos(bundle, p, v);
       if (!photos.length) continue; // Google exige foto.
       const sale = saleOf(v);
       const fields = [
@@ -120,4 +120,43 @@ ${items.join("\n")}
 </channel>
 </rss>
 `;
+}
+
+/**
+ * Fotos de un producto en el orden que ve Google: primero la foto de la opción (si tiene), luego la elegida
+ * en Admin › SEO › Google Shopping (si no, la primera de la tienda) y el resto. En la tienda el orden no cambia.
+ */
+export function googlePhotos(bundle: TenantBundle, p: Product, v?: Variant): string[] {
+  const chosen = bundle.seo.googleImages?.[p.id];
+  const base = chosen && p.images.includes(chosen) ? [chosen, ...p.images.filter((i) => i !== chosen)] : p.images;
+  return v?.image ? [v.image, ...base.filter((i) => i !== v.image)] : base;
+}
+
+export type Issue = { level: "error" | "warn" | "info"; text: string };
+
+/** Descripción mínima recomendada: Google penaliza las fichas con texto muy pobre. */
+const MIN_DESCRIPTION = 50;
+
+/**
+ * Revisión del catálogo para Google, sin salir de la tienda: lo que impide que un producto aparezca
+ * («error»), lo que le resta («warn») y lo que conviene completar («info»).
+ */
+export function catalogDiagnosis(bundle: TenantBundle): { store: Issue[]; products: { id: string; name: string; issues: Issue[] }[] } {
+  const store: Issue[] = [];
+  if (googleShippingRate(bundle) == null) store.push({ level: "warn", text: "Sin costo de envío para Google: completa los distritos o el «Costo de envío para Google» en Textos › Envíos y cambios." });
+  if (!bundle.tenant.domain) store.push({ level: "error", text: "La marca no tiene dominio: Google necesita links completos." });
+  const products = visibleProducts(bundle.catalog).map((p) => {
+    const issues: Issue[] = [];
+    const meta = productSeo(bundle.seo, p);
+    if (!p.images.length) issues.push({ level: "error", text: "Sin foto: Google no lo muestra." });
+    const ref = p.variants.filter((v) => v.priceIsReference);
+    if (ref.length === p.variants.length) issues.push({ level: "error", text: "Precio referencial: no se envía a Google hasta que tenga precio real." });
+    else if (ref.length) issues.push({ level: "warn", text: `${ref.length} ${ref.length === 1 ? "opción tiene" : "opciones tienen"} precio referencial y no se ${ref.length === 1 ? "envía" : "envían"}.` });
+    if (p.variants.every((v) => !variantAvailable(p, v))) issues.push({ level: "warn", text: "Agotado: Google lo muestra como sin stock." });
+    if ((meta.description || "").trim().length < MIN_DESCRIPTION) issues.push({ level: "warn", text: `Descripción muy corta (menos de ${MIN_DESCRIPTION} letras): cuenta qué trae, medidas y para quién es.` });
+    if (!googleCategoryOf(bundle, p)) issues.push({ level: "info", text: "Sin categoría de Google: Google elegirá una sola." });
+    if (p.images.length === 1) issues.push({ level: "info", text: "Solo 1 foto: con 2 o más (otro ángulo, en uso) se ve mejor en Shopping." });
+    return { id: p.id, name: p.name, issues };
+  });
+  return { store, products };
 }

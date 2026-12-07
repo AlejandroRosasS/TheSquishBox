@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import type { TenantBundle } from "@/tenants";
 import { visibleProducts } from "./catalog";
 import { asset } from "./assets";
-import { productPath } from "./seo";
+import { linePath, productPath, publicLines } from "./seo";
 import { COMPLAINTS_ROUTE, CONTACT_ROUTE, LEGAL_ROUTES } from "./legal";
 import { PARTY_ROUTE, isContactForm } from "./customOrder";
 import { enabledCustomPages } from "./customPages";
@@ -40,6 +40,7 @@ export function sitemapEntries(bundle: TenantBundle, origin: string, mode: Expos
     { url: url("/"), changeFrequency: "daily", priority: 1 },
     { url: url("/tienda"), changeFrequency: "daily", priority: 0.9 },
   ];
+  for (const l of publicLines(catalog)) entries.push({ url: url(linePath(l)), changeFrequency: "weekly", priority: 0.85 });
   for (const p of visibleProducts(catalog)) {
     const images = p.images.map((src) => {
       const a = asset(tenant.slug, src);

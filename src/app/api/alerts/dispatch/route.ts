@@ -3,7 +3,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { dispatchAlerts } from "@/lib/alerts/dispatch";
 import { siteOrigin } from "@/lib/alerts/origin";
 import { sendReviewEmails } from "@/lib/reviewEmails";
-import { sendGaPurchases } from "@/lib/gaPurchase";
+import { sendGaPurchases, sendGaRefunds } from "@/lib/gaPurchase";
 
 export const maxDuration = 60;
 
@@ -37,7 +37,9 @@ export async function GET(req: NextRequest) {
     // Correos pidiendo reseña (a los 3 días de entregado). Un problema aquí no afecta los avisos de pedidos.
     const reviews = await sendReviewEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
     const ga = await sendGaPurchases(db).catch(() => ({ sent: 0, failed: 0 }));
-    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, gaPurchases: ga });
+    // Cancelados o devueltos después de contarse como compra → devolución en Analytics.
+    const refunds = await sendGaRefunds(db).catch(() => ({ sent: 0, failed: 0 }));
+    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, gaPurchases: ga, gaRefunds: refunds });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "" }, { status: 500 });
   }

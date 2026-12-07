@@ -1,7 +1,7 @@
 // Pruebas de la medición de ventas en Google Analytics: npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseGaCookies, purchasePayload, type PendingOrder } from "../src/lib/gaMeasure.ts";
+import { parseGaCookies, purchasePayload, refundPayload, type PendingOrder } from "../src/lib/gaMeasure.ts";
 
 test("lee client_id y sesión de las cookies de Analytics (formato nuevo y antiguo)", () => {
   assert.deepEqual(parseGaCookies("x=1; _ga=GA1.1.123456789.1764550000; _ga_AB12CD=GS2.1.s1764551234$o3$g1$t1764551300$j60$l0$h0"), {
@@ -61,4 +61,11 @@ test("purchase sin cookies: client_id generado y sin sesión; recojo = envío 0"
   assert.match(p.client_id, /^\d+\.\d+$/);
   assert.equal("session_id" in p.events[0].params, false);
   assert.equal(p.events[0].params.shipping, 0);
+});
+
+test("refund: devolución total con el mismo código y valor de la compra", () => {
+  const r = refundPayload({ ...order, status: "cancelled" }, t);
+  assert.equal(r.client_id, "123.456");
+  assert.equal(r.events[0].name, "refund");
+  assert.deepEqual(r.events[0].params, { transaction_id: "0007", currency: "PEN", value: 224.5, shipping: 10, engagement_time_msec: 1 });
 });

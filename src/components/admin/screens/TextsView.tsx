@@ -91,7 +91,7 @@ export function TextsView({ section }: { section?: string } = {}) {
     () => [
       "/",
       "/tienda",
-      ...catalog.lines.map((l) => `/tienda?linea=${l.id}`),
+      ...catalog.lines.map((l) => `/tienda/${l.id}`),
       ...catalog.products.map((p) => `/p/${p.id}`),
       ...(tenant.customOrder.enabled ? [customOrderHref(tenant)] : []),
       "/carrito",

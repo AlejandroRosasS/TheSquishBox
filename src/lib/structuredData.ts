@@ -1,11 +1,11 @@
 import type { TenantBundle } from "@/tenants";
-import type { Product, Variant } from "./types";
+import type { Line, Product, Variant } from "./types";
 import { asset } from "./assets";
 import { hasOptions, visibleProducts } from "./catalog";
-import { googleCategoryOf, googleItemId, googleShippingRate, productTypeOf, saleOf, variantAvailable, variantPath } from "./googleShopping";
+import { googleCategoryOf, googleItemId, googlePhotos, googleShippingRate, productTypeOf, saleOf, variantAvailable, variantPath } from "./googleShopping";
 import { taxonomyUrl } from "./googleTaxonomy";
 import { businessOf, isPlaceholder, isShown, LEGAL_ROUTES } from "./legal";
-import { absoluteUrl, productPath, productSeo } from "./seo";
+import { absoluteUrl, linePath, lineSeo, productPath, productSeo } from "./seo";
 import { policiesOf } from "./policies";
 
 /**
@@ -130,7 +130,7 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
         name: p.name,
         description,
         sku: p.id,
-        image: images(bundle, p.images),
+        image: images(bundle, googlePhotos(bundle, p)),
         url,
         brand,
         ...categoryLd(bundle, p),
@@ -144,7 +144,7 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
         name: p.name,
         description,
         productGroupID: p.id,
-        image: images(bundle, p.images),
+        image: images(bundle, googlePhotos(bundle, p)),
         url,
         brand,
         ...categoryLd(bundle, p),
@@ -155,14 +155,47 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
             sku: googleItemId(p, v),
             name: `${p.name} – ${v.label}`,
             description,
-            image: images(bundle, v.image ? [v.image, ...p.images.filter((i) => i !== v.image)] : p.images),
+            image: images(bundle, googlePhotos(bundle, p, v)),
             brand,
             offers: offerLd(bundle, p, v, vurl),
           };
         }),
         ...reviewLd(bundle, p),
       };
-  return JSON.parse(JSON.stringify(ld)) as Ld; // quita los campos vacíos (ej. sin envío publicado)
+  const crumbs = breadcrumbLd(bundle, p);
+  const { "@context": _ctx, ...node } = ld;
+  void _ctx;
+  const out: Ld = crumbs ? { "@context": "https://schema.org", "@graph": [node, crumbs] } : ld;
+  return JSON.parse(JSON.stringify(out)) as Ld; // quita los campos vacíos (ej. sin envío publicado)
+}
+
+/** Migas para Google (BreadcrumbList): Inicio › Tienda › Línea › Producto. Sin «@context»: va dentro de un @graph. */
+function breadcrumbLd(bundle: TenantBundle, p?: Product, l?: Line): Ld | null {
+  const line = l ?? bundle.catalog.lines.find((x) => x.id === p?.line);
+  const steps: [string, string][] = [["Inicio", "/"], ["Tienda", "/tienda"]];
+  if (line) steps.push([line.name, linePath(line)]);
+  if (p) steps.push([p.name, productPath(p)]);
+  const items = steps.map(([name, path], i) => ({ "@type": "ListItem", position: i + 1, name, item: abs(bundle, path) }));
+  return items.every((i) => i.item) ? { "@type": "BreadcrumbList", itemListElement: items } : null;
+}
+
+/** Página de una línea: CollectionPage con la lista de sus productos (solo links) y las migas. */
+export function lineLd(bundle: TenantBundle, l: Line): Ld | null {
+  const url = abs(bundle, linePath(l));
+  if (!url) return null;
+  const meta = lineSeo(bundle, l);
+  const products = visibleProducts(bundle.catalog).filter((p) => p.line === l.id);
+  const page: Ld = {
+    "@type": "CollectionPage",
+    "@id": `${url}#page`,
+    url,
+    name: meta.title,
+    description: meta.description || undefined,
+    isPartOf: abs(bundle, "/") ? { "@id": `${abs(bundle, "/")}#store` } : undefined,
+    mainEntity: { "@type": "ItemList", itemListElement: products.map((p, i) => ({ "@type": "ListItem", position: i + 1, name: p.name, url: abs(bundle, productPath(p)) })) },
+  };
+  const crumbs = breadcrumbLd(bundle, undefined, l);
+  return JSON.parse(JSON.stringify({ "@context": "https://schema.org", "@graph": crumbs ? [page, crumbs] : [page] })) as Ld;
 }
 
 /**
@@ -212,6 +245,8 @@ export function storeLd(bundle: TenantBundle): Ld | null {
     email: isShown(b, "email") ? real(b.email) : undefined,
     address: address ? { "@type": "PostalAddress", streetAddress: address, addressLocality: real(tenant.city), addressCountry: country } : undefined,
     currenciesAccepted: tenant.currency,
+    // Política de cambios de toda la tienda (Google la muestra en el panel de la marca y la usa si un producto no trae la suya).
+    hasMerchantReturnPolicy: returnPolicyLd(bundle),
     hasOfferCatalog: {
       "@type": "OfferCatalog",
       name: tenant.name,

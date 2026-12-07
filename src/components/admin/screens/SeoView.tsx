@@ -6,7 +6,7 @@ import { isContactForm, PARTY_ROUTE } from "@/lib/customOrder";
 import { useId, useMemo } from "react";
 import type { Seo, SeoPage } from "@/lib/types";
 import { asset } from "@/lib/assets";
-import { applyTemplate, SEO_LIMITS } from "@/lib/seo";
+import { applyTemplate, linePath, lineSeoKey, publicLines, SEO_LIMITS } from "@/lib/seo";
 import { STATUS_LABEL, useDoc } from "@/lib/admin/useDoc";
 import { useAdmin } from "../AdminContext";
 import { AdminPage, DemoNote, Switch } from "../AdminPage";
@@ -17,6 +17,7 @@ import { BADGE_POSITIONS, merchantIdOf } from "@/lib/customerReviews";
 import { HelpLink } from "../HelpLink";
 import { GaSecretSettings } from "../GaSecretSettings";
 import { GoogleCategoryPicker } from "../GoogleCategoryPicker";
+import { catalogDiagnosis, type Issue } from "@/lib/googleShopping";
 import { validDomain } from "@/lib/hosts";
 import type { GoogleCategory } from "@/lib/types";
 
@@ -50,6 +51,81 @@ function Serp({ url, title, description, favicon }: { url: string; title: string
   );
 }
 
+const ISSUE_ORDER: Record<Issue["level"], number> = { error: 0, warn: 1, info: 2 };
+const ISSUE_TAG: Record<Issue["level"], [string, string]> = { error: ["No sale", "err"], warn: ["Mejorar", "warn"], info: ["Sugerencia", "info"] };
+
+/** Revisión del catálogo para Google: lo que impide o resta, por producto. */
+function CatalogReview({ store, products }: ReturnType<typeof catalogDiagnosis>) {
+  const withIssues = products.filter((p) => p.issues.length).sort((a, b) => Math.min(...a.issues.map((i) => ISSUE_ORDER[i.level])) - Math.min(...b.issues.map((i) => ISSUE_ORDER[i.level])));
+  const errors = [...store, ...products.flatMap((p) => p.issues)].filter((i) => i.level === "error").length;
+  const ok = products.length - withIssues.length;
+  return (
+    <div className="stack g3" style={{ padding: "16px 20px", borderTop: "1px solid var(--a-border)" }}>
+      <div className="stack g1">
+        <b>Revisión del catálogo</b>
+        <p className="a-cap">
+          {errors ? `${errors} ${errors === 1 ? "problema impide" : "problemas impiden"} que algo salga en Google.` : "Nada impide que tus productos salgan en Google."}
+          {ok > 0 && ` ${ok} ${ok === 1 ? "producto está" : "productos están"} completos.`}
+        </p>
+      </div>
+      {store.map((i, k) => <p key={k} className={`a-banner ${ISSUE_TAG[i.level][1]}`}>{i.text}</p>)}
+      {withIssues.map((p) => (
+        <div key={p.id} className="stack g1">
+          <span className="a-label">{p.name}</span>
+          <ul className="stack g1" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {[...p.issues].sort((a, b) => ISSUE_ORDER[a.level] - ISSUE_ORDER[b.level]).map((i, k) => (
+              <li key={k} className="a-cap"><b>{ISSUE_TAG[i.level][0]}:</b> {i.text}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Foto que Google usa como principal (en la tienda el orden de las fotos no cambia). */
+function GooglePhoto({ slug, name, images, value, onChange }: { slug: string; name: string; images: string[]; value?: string; onChange: (v: string | undefined) => void }) {
+  const cur = value && images.includes(value) ? value : images[0];
+  return (
+    <div className="stack g1">
+      <span className="a-cap">Foto principal en Google</span>
+      <div className="row g2" role="group" aria-label={`Foto principal en Google de ${name}`} style={{ flexWrap: "wrap" }}>
+        {images.map((src, i) => (
+          <button
+            key={src}
+            type="button"
+            className="av"
+            aria-pressed={src === cur}
+            aria-label={`Foto ${i + 1}${src === cur ? " (elegida)" : ""}`}
+            onClick={() => onChange(i === 0 ? undefined : src)}
+            style={{ width: 48, height: 48, padding: 0, cursor: "pointer", outline: src === cur ? "2px solid var(--a-text)" : undefined, outlineOffset: 2 }}
+          >
+            <img src={asset(slug, src)} alt="" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Resumen de qué servicios de Google ya están conectados en esta marca (sale de lo que se llenó abajo). */
+function IntegrationStatus({ items }: { items: { name: string; on: boolean }[] }) {
+  return (
+    <div className="stack g2" aria-label="Estado de las conexiones con Google">
+      <p className="a-cap">Conexiones con Google: {items.filter((i) => i.on).length} de {items.length} listas.</p>
+      <ul className="stack g1" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {items.map((i) => (
+          <li key={i.name} className="row g2" style={{ alignItems: "center" }}>
+            {i.on ? <AICheck size="sm" /> : <AIAlert size="sm" />}
+            <span>{i.name}</span>
+            <span className="a-cap">{i.on ? "Listo" : "Falta"}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function SeoView() {
   const { bundle, toast } = useAdmin();
   const { tenant, catalog } = bundle;
@@ -74,6 +150,8 @@ export function SeoView() {
       ? [{ key: "fiesta", name: tenant.customOrder.label, path: PARTY_ROUTE, fallback: { title: tenant.customOrder.label, description: tenant.customOrder.description } }]
       : []),
     { key: "carrito", name: "Carrito", path: "/carrito", fallback: { title: "Tu carrito", description: "" } },
+    // Cada línea con productos publicados tiene su página (/tienda/<línea>); la descripción también sale como bajada.
+    ...publicLines(catalog).map((l) => ({ key: lineSeoKey(l.id), name: `Línea: ${l.name}`, path: linePath(l), fallback: { title: l.name, description: "" } })),
   ];
   const setPage = (key: string, patch: Partial<SeoPage>) => set({ pages: { ...seo.pages, [key]: { ...(seo.pages[key] ?? { title: "", description: "" }), ...patch } } });
   const setProduct = (id: string, patch: Partial<SeoPage>) => set({ products: { ...seo.products, [id]: { ...(seo.products[id] ?? {}), ...patch } } });
@@ -105,6 +183,13 @@ export function SeoView() {
   const lineIdx = (id: string) => { const i = catalog.lines.findIndex((l) => l.id === id); return i < 0 ? Infinity : i; };
   const byLine = [...listed].sort((a, b) => lineIdx(a.line) - lineIdx(b.line));
   const lineName = (id: string) => catalog.lines.find((l) => l.id === id)?.name ?? "Sin línea";
+  const setGoogleImage = (productId: string, src: string | undefined) => {
+    const googleImages = { ...(seo.googleImages ?? {}) };
+    if (src) googleImages[productId] = src; else delete googleImages[productId];
+    set({ googleImages });
+  };
+  // Con lo que se está editando (sin publicar aún): la revisión cambia al momento.
+  const diagnosis = catalogDiagnosis({ ...bundle, seo });
   const feedUrl = `${validDomain(host) ? `https://${validDomain(host)}` : ""}/feeds/google.xml`;
   const usedLines = catalog.lines.filter((l) => catalog.products.some((p) => p.status !== "draft" && p.line === l.id));
 
@@ -206,13 +291,25 @@ export function SeoView() {
                 <p className="a-cap">Heredan la categoría de su línea. Cámbiala solo si un producto va en otra.</p>
               </div>
               {byLine.map((p) => (
-                <GoogleCategoryPicker key={p.id} label={`${lineName(p.line)} \\ ${p.name}`} value={ownCat(p.id, p.line)} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
+                <div key={p.id} className="stack g2">
+                  <GoogleCategoryPicker label={`${lineName(p.line)} \\ ${p.name}`} value={ownCat(p.id, p.line)} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
+                  {p.images.length > 1 && <GooglePhoto slug={tenant.slug} name={p.name} images={p.images} value={seo.googleImages?.[p.id]} onChange={(v) => setGoogleImage(p.id, v)} />}
+                </div>
               ))}
             </div>
+            <CatalogReview {...diagnosis} />
           </section>
 
           <section className="a-card" aria-labelledby="seo-adv">
             <h2 className="a-h2" id="seo-adv">Avanzado</h2>
+            <IntegrationStatus items={[
+              { name: "Aparecer en Google", on: seo.indexing },
+              { name: "Search Console (verificación)", on: !!seo.googleVerification },
+              { name: "Google Analytics 4", on: !!analyticsIdOf(seo.analyticsId) },
+              { name: "Google Tag Manager", on: !!tagManagerIdOf(seo.tagManagerId) },
+              { name: "Merchant Center (reseñas de Google)", on: !!merchantIdOf(seo.merchantId) },
+              { name: "Categorías de Google Shopping", on: Object.keys(gcat.lines ?? {}).length > 0 },
+            ]} />
             <div className="row between g3">
               <div><b>Aparecer en Google</b><p className="a-cap">Si lo apagas, Google no mostrará la tienda.</p></div>
               <Switch on={seo.indexing} onChange={(v) => set({ indexing: v })} label="Aparecer en Google" />
