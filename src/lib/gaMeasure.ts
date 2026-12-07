@@ -13,7 +13,7 @@ export type PendingOrder = {
   items: OrderItem[];
   subtotal: number | string;
   delivery_fee: number | string | null;
-  ga_visit: { client_id?: string; session_id?: string } | null;
+  ga_visit: { client_id?: string; session_id?: string; gclid?: string; gbraid?: string; wbraid?: string } | null;
 };
 export type TenantItemInfo = { currency: string; category: Map<string, string>; withOptions: Set<string> };
 

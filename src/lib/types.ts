@@ -69,7 +69,7 @@ export type Variant = {
   listPrice?: number;
   /** Campaña vigente que da el precio de oferta. */
   /** `left`: unidades que quedan a precio de oferta (solo si la campaña tiene tope para esta opción). */
-  campaign?: { id: string; name: string; endsAt: string; left?: number };
+  campaign?: { id: string; name: string; startsAt?: string; endsAt: string; left?: number };
 };
 
 /**
@@ -332,4 +332,13 @@ export type Seo = {
   merchantId?: string;
   /** Insignia de Google Customer Reviews en la tienda. Vacío/ausente = oculta. */
   merchantBadge?: "" | "BOTTOM_RIGHT" | "BOTTOM_LEFT";
+  /**
+   * Categoría de la taxonomía oficial de Google para Shopping (Admin › SEO › Google Shopping).
+   * `lines`: por línea de productos (id de la línea). `products`: excepción por producto (id del producto).
+   * Sin categoría, Google la elige solo. Va en el feed (/feeds/google.xml) y en el JSON-LD de cada producto.
+   */
+  googleCategories?: { lines?: Record<string, GoogleCategory>; products?: Record<string, GoogleCategory> };
 };
+
+/** Categoría de Google: id numérico de la taxonomía y su ruta (para mostrarla sin descargar la lista). */
+export type GoogleCategory = { id: string; path: string };

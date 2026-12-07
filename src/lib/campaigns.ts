@@ -108,7 +108,7 @@ export function applyCampaigns(catalog: Catalog, campaigns: Campaign[], now: num
         const b = bestCampaign(campaigns, p.id, v.id, now);
         if (!b || b.price >= v.price) return v;
         const left = campaignLeftOf(b.campaign, p.id, v.id);
-        return { ...v, price: b.price, listPrice: v.price, campaign: { id: b.campaign.id, name: b.campaign.name, endsAt: b.campaign.endsAt, ...(left !== undefined ? { left } : {}) } };
+        return { ...v, price: b.price, listPrice: v.price, campaign: { id: b.campaign.id, name: b.campaign.name, startsAt: b.campaign.startsAt, endsAt: b.campaign.endsAt, ...(left !== undefined ? { left } : {}) } };
       }),
     })),
   };

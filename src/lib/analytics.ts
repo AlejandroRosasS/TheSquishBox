@@ -100,3 +100,40 @@ export function gaVisit(measurementId?: string | null): { client_id: string; ses
   if (typeof document === "undefined") return null;
   return parseGaCookies(document.cookie, measurementId);
 }
+
+/** Identificadores del clic en un anuncio de Google que trae el link (gclid; gbraid/wbraid en iPhone). */
+export type AdClick = { gclid?: string; gbraid?: string; wbraid?: string };
+const AD_CLICK_KEY = "store.adClick";
+/** Google Ads acepta conversiones hasta 90 días después del clic. */
+const AD_CLICK_DAYS = 90;
+const AD_ID = /^[A-Za-z0-9_-]{10,200}$/;
+
+/**
+ * Al entrar desde un anuncio de Google, guarda en el navegador el código del clic (viene en el link). Se manda con
+ * el pedido para poder subir a Google Ads las ventas confirmadas aunque Analytics esté bloqueado. No es un dato personal.
+ */
+export function rememberAdClick(search: string): void {
+  if (typeof window === "undefined") return;
+  const q = new URLSearchParams(search);
+  const click: AdClick = {};
+  for (const k of ["gclid", "gbraid", "wbraid"] as const) {
+    const v = q.get(k);
+    if (v && AD_ID.test(v)) click[k] = v;
+  }
+  if (!Object.keys(click).length) return;
+  try { localStorage.setItem(AD_CLICK_KEY, JSON.stringify({ ...click, t: Date.now() })); } catch {}
+}
+
+/** El último clic en un anuncio de este navegador, si fue hace menos de 90 días. */
+export function adClick(): AdClick | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = JSON.parse(localStorage.getItem(AD_CLICK_KEY) ?? "null") as (AdClick & { t?: number }) | null;
+    if (!raw || typeof raw.t !== "number" || Date.now() - raw.t > AD_CLICK_DAYS * 86_400_000) return null;
+    const out: AdClick = {};
+    for (const k of ["gclid", "gbraid", "wbraid"] as const) if (typeof raw[k] === "string" && AD_ID.test(raw[k]!)) out[k] = raw[k];
+    return Object.keys(out).length ? out : null;
+  } catch {
+    return null;
+  }
+}

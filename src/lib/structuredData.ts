@@ -1,7 +1,9 @@
 import type { TenantBundle } from "@/tenants";
 import type { Product, Variant } from "./types";
 import { asset } from "./assets";
-import { hasOptions, isSoldOut, minQty, unitsLeft, visibleProducts } from "./catalog";
+import { hasOptions, visibleProducts } from "./catalog";
+import { googleCategoryOf, googleItemId, googleShippingRate, productTypeOf, saleOf, variantAvailable, variantPath } from "./googleShopping";
+import { taxonomyUrl } from "./googleTaxonomy";
 import { businessOf, isPlaceholder, isShown, LEGAL_ROUTES } from "./legal";
 import { absoluteUrl, productPath, productSeo } from "./seo";
 import { policiesOf } from "./policies";
@@ -34,10 +36,9 @@ const days = (min: number, max: number): Ld => ({ "@type": "QuantitativeValue", 
  */
 export function shippingLd(bundle: TenantBundle): Ld | undefined {
   const { tenant, storefront } = bundle;
-  const p = policiesOf(storefront);
-  const rates = Object.values(storefront.checkout.deliveryRates).filter((r): r is number => typeof r === "number" && r >= 0);
-  const rate = p.googleShippingRate > 0 ? p.googleShippingRate : rates.length ? Math.max(...rates) : null;
+  const rate = googleShippingRate(bundle);
   if (rate == null) return undefined;
+  const p = policiesOf(storefront);
   const country = tenant.locale.split("-")[1];
   return {
     "@type": "OfferShippingDetails",
@@ -71,24 +72,42 @@ export function returnPolicyLd(bundle: TenantBundle): Ld {
   };
 }
 
-/** Link a la página del producto con una opción ya elegida (la página la preselecciona con `?opcion=`). */
-export const variantPath = (p: Product, v: Variant) => `${productPath(p)}?opcion=${encodeURIComponent(v.id)}`;
-
-/** Oferta de una opción: el precio es el mismo que muestra la página y cobra el checkout (Google exige que coincidan). */
+/**
+ * Oferta de una opción: el precio es el mismo que muestra la página y cobra el checkout (Google exige que coincidan).
+ * Con campaña vigente: precio de oferta + precio regular tachado (StrikethroughPrice) y las fechas de la campaña.
+ */
 function offerLd(bundle: TenantBundle, p: Product, v: Variant, url: string): Ld {
   const { tenant } = bundle;
-  const out = isSoldOut(p) || unitsLeft(p, v) < minQty(p);
+  const sale = saleOf(v);
   return {
     "@type": "Offer",
     priceCurrency: tenant.currency,
     price: price(v.price),
-    availability: out ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+    ...(sale
+      ? {
+          priceSpecification: [{ "@type": "UnitPriceSpecification", priceType: "https://schema.org/StrikethroughPrice", price: price(sale.regular), priceCurrency: tenant.currency }],
+          validFrom: sale.startsAt,
+          priceValidUntil: sale.endsAt.slice(0, 10),
+        }
+      : {}),
+    availability: variantAvailable(p, v) ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     itemCondition: "https://schema.org/NewCondition",
     url,
     seller: { "@type": "Organization", name: tenant.name },
     shippingDetails: shippingLd(bundle),
     hasMerchantReturnPolicy: returnPolicyLd(bundle),
   };
+}
+
+/** Categoría de Google (CategoryCode de la taxonomía oficial) y el tipo de producto propio (la línea). */
+function categoryLd(bundle: TenantBundle, p: Product): Ld {
+  const g = googleCategoryOf(bundle, p);
+  const type = productTypeOf(bundle, p);
+  const list = [
+    ...(g ? [{ "@type": "CategoryCode", inCodeSet: taxonomyUrl("en-US"), codeValue: g.id }] : []),
+    ...(type ? [type] : []),
+  ];
+  return list.length ? { category: list.length === 1 ? list[0] : list } : {};
 }
 
 /**
@@ -114,6 +133,7 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
         image: images(bundle, p.images),
         url,
         brand,
+        ...categoryLd(bundle, p),
         offers: offerLd(bundle, p, p.variants[0], url),
         ...reviewLd(bundle, p),
       }
@@ -127,11 +147,12 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
         image: images(bundle, p.images),
         url,
         brand,
+        ...categoryLd(bundle, p),
         hasVariant: p.variants.map((v) => {
           const vurl = abs(bundle, variantPath(p, v)) ?? url;
           return {
             "@type": "Product",
-            sku: `${p.id}-${v.id}`,
+            sku: googleItemId(p, v),
             name: `${p.name} – ${v.label}`,
             description,
             image: images(bundle, v.image ? [v.image, ...p.images.filter((i) => i !== v.image)] : p.images),
