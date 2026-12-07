@@ -7,7 +7,8 @@ import { brandDns, type DnsState } from "./dns";
  * con su estado detectado solo, mirando la base y las páginas en vivo. Solo servidor, después de shopinAccess() = ok.
  */
 
-export type StepState = "done" | "todo" | "unknown";
+/** optional = no hace falta para operar (p. ej. correos desde el dominio de la marca). */
+export type StepState = "done" | "todo" | "unknown" | "optional";
 export type Step = {
   id: string;
   label: string;
@@ -79,7 +80,7 @@ const hostOf = (url: string | null) => {
 
 export async function launchState(b: Brand): Promise<Launch> {
   const db = serviceClient();
-  const [acct, docs, secret, orders, crons, cronSecret, marksRow] = await Promise.all([
+  const [acct, docs, secret, orders, crons, cronSecret, marksRow, lastSent] = await Promise.all([
     db.from("tenant_accounts").select("base_domain").eq("tenant_id", b.id).maybeSingle(),
     db.from("site_docs").select("kind, body").eq("tenant_id", b.id).eq("stage", "published").in("kind", ["tenant", "storefront", "seo", "notifications", "appearance"]),
     db.from("analytics_secrets").select("tenant_id").eq("tenant_id", b.id).maybeSingle(),
@@ -87,6 +88,8 @@ export async function launchState(b: Brand): Promise<Launch> {
     db.rpc("shopin_alert_crons"),
     db.rpc("shopin_cron_secret", { p_slug: b.slug }),
     db.from("platform_settings").select("value").eq("key", launchMarksKey(b.slug)).maybeSingle(),
+    // Último aviso que salió bien: prueba que el cron y su CRON_SECRET funcionan (marcas creadas antes de Shopin no guardan el secreto aquí).
+    db.from("alert_outbox").select("created_at").eq("tenant_id", b.id).eq("status", "sent").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const marks = (marksRow.data?.value ?? {}) as Record<string, string>;
   const checkedAt = new Date().toISOString();
@@ -105,7 +108,8 @@ export async function launchState(b: Brand): Promise<Launch> {
   const hasLogo = brandLogo ? brandLogo.type === "image" && !!(brandLogo.image || tenant.logo?.image) : tenant.logo?.type === "image" && !!tenant.logo.image;
   const notif = (doc.notifications ?? {}) as { channels?: { telegram?: { recipients?: unknown[] } } };
 
-  const base = (acct.data?.base_domain as string | null) ?? null;
+  // Marcas lanzadas antes de Shopin (Squish) no tienen base_domain: sale del dominio que usa la tienda.
+  const base = (acct.data?.base_domain as string | null) ?? (b.domain ? b.domain.replace(/^(www|demo)\./, "") : null);
   const demoHost = base ? `demo.${base}` : null;
   const wwwHost = base ? `www.${base}` : null;
   const brandHosts = new Set([demoHost, wwwHost, b.domain].filter(Boolean) as string[]);
@@ -123,6 +127,11 @@ export async function launchState(b: Brand): Promise<Launch> {
   const showsBrand = (p: Page | null) => !!p?.ok && p.html.includes(b.name);
   const isComingSoon = (p: Page | null) => !!p?.ok && /class="soon/.test(p.html);
   const live = b.status === "active";
+  // En producción de verdad: activa y www muestra la tienda (no «en construcción»). La demo ya no hace falta.
+  const inProd = live && showsBrand(www) && !isComingSoon(www);
+  const sentAt = (lastSent.data?.created_at as string | undefined) ?? null;
+  const alertsOk = !!sentAt && Date.now() - Date.parse(sentAt) < 60 * 86_400_000;
+  const gscByTag = isSet(seo.googleVerification);
 
   const st = (v: boolean | null | undefined): StepState => (v == null ? "unknown" : v ? "done" : "todo");
   const dnsSt = (v: boolean | null): StepState => (base ? st(v) : "todo");
@@ -141,8 +150,10 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "demo",
           label: "Proyecto en Vercel con TENANT, dominios y DNS",
-          state: demoHost ? st(showsBrand(demo)) : "todo",
-          detail: demoHost ? (showsBrand(demo) ? `${demoHost} muestra esta marca` : demo?.ok ? `${demoHost} responde pero no muestra esta marca: revisa TENANT` : `${demoHost} todavía no responde`) : undefined,
+          state: inProd ? "done" : demoHost ? st(showsBrand(demo)) : "todo",
+          detail: inProd
+            ? `${wwwHost} muestra esta marca`
+            : demoHost ? (showsBrand(demo) ? `${demoHost} muestra esta marca` : demo?.ok ? `${demoHost} responde pero no muestra esta marca: revisa TENANT` : `${demoHost} todavía no responde`) : undefined,
           who: "alejandro",
         },
         {
@@ -155,8 +166,13 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "cron-secret",
           label: "CRON_SECRET en Vercel igual al del cron",
-          state: cron ? st(accepted) : "todo",
-          detail: accepted === false ? "Vercel rechaza el secreto: pega el CRON_SECRET de abajo y haz Redeploy" : accepted == null && cron ? "No se pudo comprobar (¿la demo ya responde?)" : undefined,
+          state: cron ? (accepted == null && alertsOk ? "done" : st(accepted)) : "todo",
+          detail:
+            accepted === false
+              ? "Vercel rechaza el secreto: pega el CRON_SECRET de abajo y haz Redeploy"
+              : accepted == null && alertsOk
+                ? `Los avisos salen bien (último el ${new Date(sentAt!).toLocaleDateString("es-PE", { timeZone: "America/Lima" })})`
+                : accepted == null && cron ? "No se pudo comprobar (¿la demo ya responde?)" : undefined,
           who: "alejandro",
         },
         { id: "telegram", label: "Bot de Telegram propio y grupo vinculado", state: st((notif.channels?.telegram?.recipients?.length ?? 0) > 0), detail: "Admin › Notificaciones › Telegram", who: "alejandro" },
@@ -172,7 +188,8 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "dns-demo",
           label: `Registro de ${demoHost ?? "demo.<dominio>"} hacia Vercel`,
-          state: dnsSt(dns.demo),
+          state: inProd && !dns.demo ? "optional" : dnsSt(dns.demo),
+          detail: inProd && !dns.demo ? "Ya no hace falta: la tienda está en producción en www" : undefined,
           who: "alejandro",
           how: [
             `En Vercel › proyecto de la marca › Settings › Domains › Add: ${demoHost ?? "demo.<dominio>"}. Vercel te muestra el registro que pide.`,
@@ -195,8 +212,8 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "gsc-txt",
           label: "TXT de Google Search Console",
-          state: dnsSt(dns.gscTxt),
-          detail: dns.gscTxt ? undefined : `Sin TXT «google-site-verification» en ${B}`,
+          state: !dns.gscTxt && gscByTag ? "optional" : dnsSt(dns.gscTxt),
+          detail: dns.gscTxt ? undefined : gscByTag ? "No hace falta: Search Console ya está verificado con la etiqueta de Admin › SEO" : `Sin TXT «google-site-verification» en ${B}`,
           who: "alejandro",
           how: [
             `En Search Console › Agregar propiedad › tipo «Dominio» › escribe ${B}.`,
@@ -208,7 +225,8 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "resend-dkim",
           label: "Resend: registro DKIM (resend._domainkey)",
-          state: dnsSt(dns.resendDkim),
+          state: dns.resendDkim ? "done" : "optional",
+          detail: dns.resendDkim ? undefined : "Opcional: solo para que los correos salgan con el dominio de la marca. Sin esto salen desde el remitente de la plataforma.",
           who: "alejandro",
           how: [
             `En Resend › Domains › Add Domain › ${B} (región us-east-1).`,
@@ -220,7 +238,8 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "resend-send",
           label: "Resend: registros de envío (send)",
-          state: dnsSt(dns.resendSpf),
+          state: dns.resendSpf ? "done" : "optional",
+          detail: dns.resendSpf ? undefined : "Opcional, junto con el DKIM.",
           who: "alejandro",
           how: [
             `Los otros registros que pide Resend van con Host «send» (MX y TXT «v=spf1 include:amazonses.com ~all»).`,

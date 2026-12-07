@@ -5,11 +5,12 @@ import { SignOutButton } from "./ShopinLogin";
 const NAV = [
   { href: "/shopin", label: "Marcas", key: "marcas" },
   { href: "/shopin/oportunidades", label: "Oportunidades", key: "oportunidades" },
+  { href: "/shopin/planes", label: "Planes", key: "planes" },
   { href: "/shopin/costos", label: "Costos", key: "costos" },
   { href: "/shopin/salud", label: "Salud", key: "salud" },
 ] as const;
 
-/** Marco de Shopin: logo, menú (Marcas, Oportunidades, Costos, Salud) y la persona que entró. */
+/** Marco de Shopin: logo, menú (Marcas, Oportunidades, Planes, Costos, Salud) y la persona que entró. */
 export function ShopinShell({ current, email, children }: { current: (typeof NAV)[number]["key"]; email: string; children: ReactNode }) {
   return (
     <>
