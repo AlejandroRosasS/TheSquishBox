@@ -684,3 +684,18 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .pal-x:focus-visible span { outline: 2px solid var(--a-ink); outline-offset: 2px; }
 .pal-save { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .pal-save .a-field { min-width: 220px; }
+
+/* Planes: barras de consumo (Admin › Ajustes › Suscripción y Shopin › Ficha) */
+.plan-meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.plan-meter { display: flex; flex-direction: column; gap: 4px; }
+.plan-meter-l { font-weight: 600; }
+.plan-bar { display: block; height: 8px; border-radius: 4px; background: var(--a-sunken); overflow: hidden; }
+.plan-bar > span { display: block; height: 100%; background: #2F7A45; border-radius: 4px; }
+.plan-meter.near .plan-bar > span { background: #B7791F; }
+.plan-meter.over .plan-bar > span { background: #B3261E; }
+.plan-meter.over .a-cap:last-child { color: #B3261E; font-weight: 600; }
+.plan-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .plan-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.plan-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid #E2E3DD; border-radius: 12px; padding: 14px 16px; background: #fff; }
+.plan-card.on { border-color: #1D1F1C; box-shadow: 0 0 0 1px #1D1F1C; }
+.plan-feats { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }

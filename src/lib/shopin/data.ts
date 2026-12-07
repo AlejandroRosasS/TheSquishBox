@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { serviceClient } from "@/lib/db/service";
 import { validDomain } from "@/lib/hosts";
 import { gaTraffic, type GaTraffic } from "./ga";
+import { usageFromRpc, type Usage } from "@/lib/plans";
 
 /** Datos de Shopin. Solo para el servidor, y solo después de shopinAccess() = ok. */
 
@@ -149,6 +150,8 @@ export type BrandDetail = {
   video: { enabled: boolean; quotaMb: number; usedMb: number } | null;
   alerts: FailedAlert[];
   audit: AuditRow[];
+  /** Plan y consumo del mes. null = falta la migración 0029. */
+  usage: Usage | null;
 };
 
 type DocBody = {
@@ -161,7 +164,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
   const brand = all.find((b) => b.slug === slug);
   if (!brand) return null;
   const db = serviceClient();
-  const [members, doc, inv, alerts, audit, vacct, vused] = await Promise.all([
+  const [members, doc, inv, alerts, audit, vacct, vused, use] = await Promise.all([
     db.from("tenant_members").select("user_id, role, created_at").eq("tenant_id", brand.id).order("created_at"),
     db.from("site_docs").select("body").eq("tenant_id", brand.id).eq("kind", "tenant").eq("stage", "published").maybeSingle(),
     db.from("inv_settings").select("enabled").eq("tenant_id", brand.id).maybeSingle(),
@@ -175,6 +178,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
     db.from("platform_audit").select("id, action, actor, detail, at").eq("tenant_id", brand.id).order("at", { ascending: false }).limit(20),
     db.from("tenant_accounts").select("video_enabled, video_quota_mb").eq("tenant_id", brand.id).maybeSingle(),
     db.rpc("video_used_mb", { tenant_slug: slug }),
+    db.rpc("tenant_usage", { tenant_slug: slug }),
   ]);
   const video = vacct.error || vused.error ? null : { enabled: Boolean(vacct.data?.video_enabled), quotaMb: Number(vacct.data?.video_quota_mb ?? 500), usedMb: Number(vused.data) || 0 };
 
@@ -205,6 +209,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
     video,
     alerts: (alerts.data ?? []).map((a) => ({ id: a.id, channel: a.channel, event: a.event, label: a.label, error: a.last_error, at: a.created_at })),
     audit: (audit.data ?? []) as AuditRow[],
+    usage: use.error ? null : usageFromRpc(use.data),
   };
 }
 
