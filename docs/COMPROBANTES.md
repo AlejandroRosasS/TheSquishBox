@@ -27,15 +27,9 @@ No incluye las ventas de las tiendas.
 
 ### Acceso del contador
 
-Rol `accountant` en `platform_admins`: solo ve Shopin › Comprobantes. Necesita su código de verificación (TOTP) como todos.
+Perfil **Contador** (`accountant` en `platform_admins`): solo ve Shopin › Comprobantes. Necesita su código de verificación (TOTP) como todos.
 
-```sql
--- 1) Crear el usuario en Supabase › Authentication › Add user (con su correo).
--- 2) Darle el rol de contador:
-insert into public.platform_admins (user_id, role)
-  select id, 'accountant' from auth.users where email = '<correo del contador>'
-  on conflict (user_id) do update set role = 'accountant';
-```
+Se da desde **Shopin › Usuarios** (solo Dueños): correo, perfil Contador y «Dar acceso». Le llega un correo para crear su contraseña; al entrar la primera vez configura la app de autenticación. Desde la misma pantalla se cambia el perfil, se reenvía el enlace o se quita el acceso. Todo queda en `platform_audit`.
 
 ### Configuración
 
