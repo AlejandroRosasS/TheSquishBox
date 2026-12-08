@@ -1,5 +1,6 @@
 import { formatPrice } from "@/lib/format";
-import { dayLabel, isArrangementParty, isContactParty, isQuoteParty, orderCode, partyCode, pickupLocalOf, type OrderRow } from "@/lib/db/orders";
+import { fmtWhen, MODALITY_LABEL, type Modality } from "@/lib/agendas";
+import { dayLabel, isAppointmentParty, isArrangementParty, isContactParty, isQuoteParty, orderCode, partyCode, pickupLocalOf, type OrderRow } from "@/lib/db/orders";
 
 export type AlertMessage = {
   /** Primera línea, también asunto del correo. */
@@ -67,6 +68,26 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
         title: `Nuevo mensaje de contacto ${code}`,
         lines: [who, reason ? `Motivo: ${reason}` : "", str(c.email), str(p.idea)].filter(Boolean),
         oneLine: [code, str(c.name), reason, str(p.idea).replace(/\s+/g, " ").slice(0, 120)].filter(Boolean).join(" · "),
+        url: `${origin}/admin/pedidos/${code}`,
+      };
+    }
+    if (isAppointmentParty(p)) {
+      const ag = (p.agenda ?? {}) as Record<string, unknown>;
+      const ty = (p.type ?? {}) as Record<string, unknown>;
+      const prod = (p.product ?? {}) as Record<string, unknown>;
+      const when = str(p.startsAt) ? fmtWhen(str(p.startsAt)) : "";
+      const pending = str(p.status) === "pending";
+      return {
+        title: `Nueva cita ${code} · ${when}${pending ? " (por confirmar)" : ""}`,
+        lines: [
+          who,
+          str(c.email),
+          [str(ty.name), str(ag.name), MODALITY_LABEL[str(ag.modality) as Modality] ?? ""].filter(Boolean).join(" · "),
+          str(prod.name) ? `Producto: ${str(prod.name)}` : "",
+          pending ? "Confírmala en Admin › Citas." : "",
+          str(p.idea),
+        ].filter(Boolean),
+        oneLine: [code, str(c.name), when, str(ty.name)].filter(Boolean).join(" · "),
         url: `${origin}/admin/pedidos/${code}`,
       };
     }

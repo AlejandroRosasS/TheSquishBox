@@ -7,7 +7,9 @@ import { adClick, gaVisit } from "@/lib/analytics";
 /** Número de pedido visible: 42 → "0042". Las fiestas llevan prefijo: "F-0042"; los mensajes de Contacto, "C-0042". */
 export const orderCode = (n: number) => String(n).padStart(4, "0");
 /** `party`: el JSON guardado en orders.party (si es un mensaje de contacto, lleva kind "contact"). */
-export const partyCode = (n: number, party?: unknown) => `${isContactParty(party) ? "C" : isArrangementParty(party) ? "A" : isQuoteParty(party) ? "Q" : "F"}-${orderCode(n)}`;
+export const partyCode = (n: number, party?: unknown) => `${isContactParty(party) ? "C" : isArrangementParty(party) ? "A" : isQuoteParty(party) ? "Q" : isAppointmentParty(party) ? "R" : "F"}-${orderCode(n)}`;
+/** Cita reservada en una agenda (migración 0033): kind "appointment". Código «R-0042». */
+export const isAppointmentParty = (party: unknown) => !!party && typeof party === "object" && (party as Record<string, unknown>).kind === "appointment";
 /** Pedido de cotización de un producto «a cotizar»: kind "quote". Código «Q-0042». */
 export const isQuoteParty = (party: unknown) => !!party && typeof party === "object" && (party as Record<string, unknown>).kind === "quote";
 /** Arreglo armado en el configurador a medida (Bloom): kind "arrangement". Código «A-0042». */
@@ -264,6 +266,26 @@ function quoteOf(p: Record<string, unknown>): NonNullable<DbParty["quote"]> {
   };
 }
 
+function appointmentOf(p: Record<string, unknown>): NonNullable<DbParty["appointment"]> {
+  const ag = (p.agenda ?? {}) as Record<string, unknown>;
+  const ty = (p.type ?? {}) as Record<string, unknown>;
+  const prod = (p.product ?? {}) as Record<string, unknown>;
+  const consent = (p.consent ?? {}) as Record<string, unknown>;
+  return {
+    agendaId: str(ag.id),
+    agenda: str(ag.name),
+    modality: str(ag.modality),
+    type: str(ty.name),
+    minutes: Number(ty.minutes) || 0,
+    startsAt: str(p.startsAt),
+    endsAt: str(p.endsAt),
+    status: str(p.status) || "pending",
+    product: str(prod.name),
+    marketing: consent.marketing === true,
+    consentAt: str(consent.at),
+  };
+}
+
 export function toAdminParty(r: OrderRow): DbParty {
   const c = r.customer as Record<string, unknown>;
   const d = r.delivery as Record<string, unknown>;
@@ -276,6 +298,7 @@ export function toAdminParty(r: OrderRow): DbParty {
     ...(isContactParty(p) ? { contact: true, reason: str(p.reason) } : {}),
     ...(isArrangementParty(p) ? { arrangement: arrangementOf(p) } : {}),
     ...(isQuoteParty(p) ? { quote: quoteOf(p) } : {}),
+    ...(isAppointmentParty(p) ? { appointment: appointmentOf(p) } : {}),
     name: str(c.name),
     when: whenShort(r.created_at),
     phone: str(c.phone),
