@@ -23,7 +23,8 @@ export async function loadPeople(db: SupabaseClient): Promise<Person[]> {
   ]);
   const byUser = new Map(((prefs.data ?? []) as { user_id: string; body: unknown }[]).map((p) => [p.user_id, p.body]));
   return Promise.all(
-    ((admins.data ?? []) as { user_id: string; role: string }[]).map(async (a) => {
+    // El contador (accountant) no recibe los avisos de la plataforma.
+    ((admins.data ?? []) as { user_id: string; role: string }[]).filter((a) => a.role !== "accountant").map(async (a) => {
       const role = a.role === "support" ? "support" : "owner";
       const email = await emailOf(db, a.user_id);
       return { userId: a.user_id, email, role, prefs: normalizePrefs(byUser.get(a.user_id), role, email), saved: byUser.has(a.user_id) } as Person;

@@ -24,7 +24,7 @@ type Res = { ok: true; prefs: AvisoPrefs } | { ok: false; message: string };
 /** Guarda las preferencias (lo que manda el navegador se limpia: solo canales y tipos conocidos). */
 export async function saveAvisoPrefs(raw: AvisoPrefs): Promise<Res> {
   const a = await requireShopin();
-  const prefs = normalizePrefs(raw, a.role, a.email);
+  const prefs = normalizePrefs(raw, a.role === "support" ? "support" : "owner", a.email);
   for (const ch of AVISO_CHANNELS) {
     prefs.channels[ch].kinds = Object.fromEntries(AVISO_KINDS.map((k) => [k, prefs.channels[ch].kinds[k] !== false])) as AvisoPrefs["kinds"];
     if (ch === "email") prefs.channels.email.recipients = prefs.channels.email.recipients.filter((r) => EMAIL_RE.test(r.to)).map((r) => ({ to: r.to.toLowerCase(), label: r.to.toLowerCase() }));

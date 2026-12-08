@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { shopinMode } from "@/lib/shopin/mode";
-import { serviceConfigured } from "@/lib/db/service";
 import { runAvisos } from "@/lib/shopin/avisos/engine";
+import { serviceClient, serviceConfigured } from "@/lib/db/service";
+import { retryInvoiceNotices } from "@/lib/invoicing/server";
 
 /**
  * Revisión de avisos de Shopin cada 15 minutos (vercel.json). Solo corre en el despliegue de Shopin;
@@ -14,6 +15,9 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ ok: false }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ ok: false, error: "Falta SUPABASE_SECRET_KEY" }, { status: 500 });
+  // Comprobantes: reintenta los correos al contador que fallaron (no crea comprobantes ni toca reservas).
+  const notices = await retryInvoiceNotices(serviceClient()).catch((e) => ({ sent: 0, failed: 0, error: e instanceof Error ? e.message : "error" }));
+  if (notices.sent || notices.failed) console.info(`[comprobantes] avisos reenviados ${notices.sent}, fallidos ${notices.failed}`);
   try {
     const r = await runAvisos(req.nextUrl.origin);
     console.info(`[avisos] abiertos ${r.opened.length}, cerrados ${r.closed.length}, hechos ${r.events.length}, enviados ${r.sent}, fallidos ${r.failed}${r.digest ? ", resumen" : ""}${r.bootstrap ? ", primera corrida" : ""}`);

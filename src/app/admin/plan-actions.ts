@@ -2,7 +2,8 @@
 
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { currentMember } from "@/lib/instagram/auth";
-import { changeCard, changePlan, quotePlan, type ChangeResult, type QuoteView } from "@/lib/billing/server";
+import { changeCard, changePlan, quotePlan, saveReceipt, type ChangeResult, type QuoteView } from "@/lib/billing/server";
+import type { ReceiptData } from "@/lib/invoicing/rules";
 import type { Payer } from "@/lib/billing/culqi";
 import { PLAN_IDS, type PlanId } from "@/lib/plans";
 
@@ -29,7 +30,7 @@ export async function quotePlanAction(plan: string): Promise<{ ok: true; quote: 
   return quotePlan(o.tenantId, plan);
 }
 
-export type PayInput = { token?: string; auth3DS?: Record<string, unknown>; payer?: Payer; ruc?: string; businessName?: string };
+export type PayInput = { token?: string; auth3DS?: Record<string, unknown>; payer?: Payer; receipt?: Partial<ReceiptData> };
 
 const clean = (i: PayInput): PayInput => ({
   token: typeof i.token === "string" ? i.token : undefined,
@@ -43,9 +44,15 @@ const clean = (i: PayInput): PayInput => ({
         address: String(i.payer.address ?? ""),
       }
     : undefined,
-  ruc: typeof i.ruc === "string" ? i.ruc : undefined,
-  businessName: typeof i.businessName === "string" ? i.businessName : undefined,
+  receipt: cleanReceipt(i.receipt),
 });
+
+function cleanReceipt(r: unknown): Partial<ReceiptData> | undefined {
+  if (!r || typeof r !== "object") return undefined;
+  const o = r as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return { type: o.type === "factura" ? "factura" : "boleta", docType: str(o.docType), doc: str(o.doc), name: str(o.name), address: str(o.address) };
+}
 
 export async function changePlanAction(plan: string, input: PayInput): Promise<ChangeResult> {
   const o = await owner();
@@ -58,4 +65,12 @@ export async function changeCardAction(input: PayInput): Promise<ChangeResult> {
   const o = await owner();
   if (typeof o === "string") return { ok: false, message: o };
   return changeCard({ ...clean(input), tenantId: o.tenantId, userId: o.userId });
+}
+
+/** Solo guarda los datos del comprobante (boleta o factura) para los próximos cobros. */
+export async function saveReceiptAction(receipt: Partial<ReceiptData>): Promise<{ ok: true } | { ok: false; message: string }> {
+  const o = await owner();
+  if (typeof o === "string") return { ok: false, message: o };
+  const err = await saveReceipt(serviceClient(), o.tenantId, o.userId, cleanReceipt(receipt) ?? {});
+  return err ? { ok: false, message: err } : { ok: true };
 }

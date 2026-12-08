@@ -18,12 +18,13 @@ export async function platformCulqi(db: SupabaseClient): Promise<PlatformCulqi |
   return { publicKey: v.publicKey, secretKey: v.secretKey, live: v.secretKey.startsWith("sk_live_") };
 }
 
-async function call<T>(k: PlatformCulqi, method: "GET" | "POST" | "DELETE", path: string, body?: unknown) {
+async function call<T>(k: PlatformCulqi, method: "GET" | "POST" | "DELETE", path: string, body?: unknown, timeoutMs = 20_000) {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: { Authorization: `Bearer ${k.secretKey}`, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const json = (await res.json().catch(() => ({}))) as T & CulqiError;
   const j: CulqiError = json;
@@ -96,23 +97,42 @@ export async function deleteCard(k: PlatformCulqi, cardId: string) {
   if (cardId.startsWith("crd_")) await call(k, "DELETE", `/cards/${cardId}`).catch(() => null);
 }
 
-export type PlanCharge = { kind: "paid"; charge: CulqiCharge } | { kind: "declined"; message: string; code: string };
+export type PlanCharge =
+  | { kind: "paid"; charge: CulqiCharge }
+  | { kind: "declined"; message: string; code: string }
+  /** Culqi no respondió o respondió con error del servidor: el cargo PUEDE haberse hecho. No reintentar sin revisar. */
+  | { kind: "unknown"; message: string };
 
 /** Cobra a la tarjeta guardada. Sin 3DS posible (cobro automático): si el banco lo pide, cuenta como rechazo. */
 export async function chargeCard(k: PlatformCulqi, o: { cardId: string; email: string; amount: number; description: string; metadata: Record<string, string> }): Promise<PlanCharge> {
-  const r = await call<CulqiCharge>(k, "POST", "/charges", {
-    amount: Math.round(o.amount * 100),
-    currency_code: "PEN",
-    email: o.email,
-    source_id: o.cardId,
-    description: o.description.slice(0, 80),
-    metadata: o.metadata,
-  });
+  let r: Awaited<ReturnType<typeof call<CulqiCharge>>>;
+  try {
+    r = await call<CulqiCharge>(k, "POST", "/charges", {
+      amount: Math.round(o.amount * 100),
+      currency_code: "PEN",
+      email: o.email,
+      source_id: o.cardId,
+      description: o.description.slice(0, 80),
+      metadata: o.metadata,
+    }, 25_000);
+  } catch (e) {
+    return { kind: "unknown", message: e instanceof Error ? e.message : "sin respuesta" };
+  }
   if (r.ok && r.json.object === "charge" && chargeSucceeded(r.json)) return { kind: "paid", charge: r.json };
   if (r.json.action_code === "REVIEW") return { kind: "declined", code: "3DS", message: "Tu banco pide verificar el pago. Vuelve a guardar tu tarjeta en Ajustes › Suscripción." };
+  // Sin un rechazo claro de Culqi (5xx, respuesta vacía o un cargo raro): puede haberse cobrado.
+  const declined = (r.json as CulqiError).object === "error" || r.json.type === "card_error" || Boolean(r.json.decline_code) || (r.status >= 400 && r.status < 500);
+  if (!declined) return { kind: "unknown", message: `Culqi respondió ${r.status} sin confirmar ni rechazar el cobro` };
   return {
     kind: "declined",
     code: r.json.decline_code || r.json.code || r.json.outcome?.code || String(r.status),
     message: r.json.user_message || r.json.outcome?.user_message || "Tu banco no aprobó el cobro.",
   };
+}
+
+/** Lee un cargo de la cuenta de la plataforma (para el webhook y la revisión de cobros inciertos). */
+export async function getPlatformCharge(k: PlatformCulqi, id: string): Promise<CulqiCharge | null> {
+  if (!/^chr_(test|live)_[A-Za-z0-9]+$/.test(id)) return null;
+  const r = await call<CulqiCharge>(k, "GET", `/charges/${id}`).catch(() => null);
+  return r?.ok && r.json.object === "charge" ? r.json : null;
 }
