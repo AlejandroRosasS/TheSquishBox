@@ -68,6 +68,9 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
   const [email, setEmail] = useState(billing?.email ?? biz?.email ?? "");
   const [ruc, setRuc] = useState(billing?.ruc ?? biz?.ruc ?? "");
   const [businessName, setBusinessName] = useState(billing?.businessName ?? biz?.legalName ?? "");
+  // Culqi registra al titular de la tarjeta como persona: nombre y apellido por separado (solo letras).
+  const [holderFirst, setHolderFirst] = useState("");
+  const [holderLast, setHolderLast] = useState("");
 
   useEffect(() => {
     preloadCulqi();
@@ -91,9 +94,10 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
       let input: PayInput = { ruc, businessName };
       if (newCard) {
         if (!/@/.test(email)) throw new Error("Escribe el correo donde te llegan los recibos.");
+        if (holderFirst.trim().length < 2 || holderLast.trim().length < 2) throw new Error("Escribe el nombre y el apellido del titular de la tarjeta.");
         const amount = Math.max(300, Math.round((quote?.amount || quote?.price || 3) * 100));
-        const token = await openCulqiCheckout({ publicKey, title: plan ? `Plan ${PLAN_LABEL[plan]}` : "Tarjeta para tu plan", amountCents: amount, email, firstName: bundle.tenant.name, lastName: "" });
-        input = { ...input, token, payer: { email, firstName: businessName || bundle.tenant.name, lastName: "", phone: biz?.phone ?? "", address: biz?.address ?? "" } };
+        const token = await openCulqiCheckout({ publicKey, title: plan ? `Plan ${PLAN_LABEL[plan]}` : "Tarjeta para tu plan", amountCents: amount, email, firstName: holderFirst.trim(), lastName: holderLast.trim() });
+        input = { ...input, token, payer: { email, firstName: holderFirst.trim(), lastName: holderLast.trim(), phone: biz?.phone ?? "", address: biz?.address ?? "" } };
         let r = await call(input);
         if (!r.ok && "review" in r) {
           const auth3DS = await authenticate3DS({ publicKey, tokenId: token, amountCents: amount, email });
@@ -162,6 +166,16 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
                   <span className="a-label">Correo para los recibos</span>
                   <input className="a-input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
                 </label>
+                <div className="row g2 wrap-row">
+                  <label className="stack g1" style={{ flex: "1 1 160px" }}>
+                    <span className="a-label">Nombre del titular</span>
+                    <input className="a-input" required value={holderFirst} onChange={(e) => setHolderFirst(e.target.value)} autoComplete="cc-given-name" />
+                  </label>
+                  <label className="stack g1" style={{ flex: "1 1 160px" }}>
+                    <span className="a-label">Apellido del titular</span>
+                    <input className="a-input" required value={holderLast} onChange={(e) => setHolderLast(e.target.value)} autoComplete="cc-family-name" />
+                  </label>
+                </div>
                 <div className="row g2 wrap-row">
                   <label className="stack g1" style={{ flex: "1 1 140px" }}>
                     <span className="a-label">RUC (opcional, para factura)</span>
