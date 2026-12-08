@@ -11,6 +11,7 @@ import { useTenantUsage } from "../SubscriptionPanel";
 import { ClosuresEditor, WeekHoursEditor } from "../WeekHoursEditor";
 import { useCitas, type AgendaDraft, type Appt } from "../useCitas";
 import { waTo } from "./OrderView";
+import { calendarFeedPath } from "@/app/admin/citas-actions";
 import { PLAN_LABEL } from "@/lib/plans";
 import { isManager } from "@/lib/team/roles";
 import { fullAddress, localesOf } from "@/lib/locales";
@@ -232,6 +233,48 @@ function waMessage(a: Appt, ag: Agenda | undefined, o: { brand: string; first: s
   return { label: "Recordar", text: `${hi} Te recordamos tu cita: ${when}${what}. ${where}`.trim() };
 }
 
+/** Link del calendario (.ics) para ver las citas en Google Calendar, sin conectar la cuenta de Google. */
+function CalendarFeed({ host, toast }: { host: string; toast: (m: string) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const show = async () => {
+    setBusy(true);
+    setError(null);
+    const r = await calendarFeedPath().catch(() => ({ ok: false as const, error: "No se pudo generar el link." }));
+    setBusy(false);
+    if (r.ok) setUrl(`https://${host}${r.path}`);
+    else setError(r.error === "Sin acceso." ? "Disponible con la tienda conectada a la base." : r.error);
+  };
+  return (
+    <div className="loc-a-item stack g2" style={{ background: "var(--a-sunken)", padding: 14, borderRadius: 10 }}>
+      <div className="row between g3" style={{ flexWrap: "wrap" }}>
+        <b>Tus citas en Google Calendar</b>
+        <HelpLink title="Ver tus citas en Google Calendar" label="¿Cómo lo agrego?">
+          <p>1. Copia el link de tu calendario de citas.</p>
+          <p>2. En la computadora, abre <b>calendar.google.com</b> › a la izquierda, junto a «Otros calendarios», toca <b>+</b> › <b>Desde URL</b>.</p>
+          <p>3. Pega el link y toca <b>Agregar calendario</b>. Desde ese momento lo ves también en el celular.</p>
+          <p>Google lo actualiza solo cada algunas horas: para lo último, mira Admin › Citas o escribe /citas en Telegram. Las citas por confirmar salen como «Por confirmar».</p>
+          <p>El link es privado: no lo compartas fuera del equipo, porque muestra los datos de tus clientes.</p>
+        </HelpLink>
+      </div>
+      <p className="a-cap">Suscríbete desde Google Calendar (o el calendario del iPhone) y tus citas aparecen solas, de todas tus agendas.</p>
+      {url ? (
+        <>
+          <code className="a-cap" style={{ wordBreak: "break-all" }}>{url}</code>
+          <div className="row g2" style={{ flexWrap: "wrap" }}>
+            <button className="a-btn sm" type="button" onClick={() => { void navigator.clipboard?.writeText(url); toast("Link del calendario copiado"); }}>Copiar link</button>
+            <a className="a-btn ghost sm" href="https://calendar.google.com/calendar/u/0/r/settings/addbyurl" target="_blank" rel="noreferrer">Abrir Google Calendar</a>
+          </div>
+        </>
+      ) : (
+        <div className="row g2"><button className="a-btn sm" type="button" disabled={busy} onClick={() => void show()}>{busy ? "Generando…" : "Mostrar link del calendario"}</button></div>
+      )}
+      {error && <p className="a-cap" style={{ color: "var(--a-red)" }}>{error}</p>}
+    </div>
+  );
+}
+
 /** Links para Instagram y Google: van a /reservar (con una agenda, directo a su calendario) y marcan la fuente en Analytics. */
 const LINK_SOURCES = [
   { key: "instagram", label: "Instagram", utm: "utm_source=instagram&utm_medium=social&utm_campaign=reservas" },
@@ -319,6 +362,7 @@ function AgendasEditor({ citas: c, host, toast }: { citas: ReturnType<typeof use
         </p>
       )}
       {(c.agendas ?? []).some((a) => a.active && !agendaProblems(a).length) && <BookingLinks host={host} toast={toast} />}
+      {count > 0 && <CalendarFeed host={host} toast={toast} />}
       {!count && <p className="a-cap">Una agenda es tu horario de citas, con sus tipos de cita (por ejemplo «Asesoría, 45 min»). Puede ser en un local de Tiendas físicas o virtual.</p>}
       {(c.agendas ?? []).map((a) => {
         const problems = agendaProblems(a);
