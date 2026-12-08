@@ -25,6 +25,7 @@ function PlanCard({ id, p, current, onPick, next }: { id: (typeof PLAN_IDS)[numb
         <li>Pedidos web al mes: {cap(p.orders, "")}</li>
         <li>Avisos por correo al mes: {cap(p.emails, "")}</li>
         <li>Avisos por Telegram al mes: {cap(p.telegram, "")}</li>
+        <li>Tiendas físicas: {cap(p.locales, "")}</li>
         <li>{p.videoMb > 0 ? `Videos en productos: ${cap(p.videoMb, "MB")}` : "Sin videos en productos"}</li>
       </ul>
       {onPick && !current && (

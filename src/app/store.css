@@ -739,3 +739,15 @@ body.no-scroll { overflow: hidden; }
   .loc-actions .btn { width: 100%; }
   .loc-map { margin-top: 32px; aspect-ratio: 1 / 1; border-radius: 20px; }
 }
+
+/* Checkout: elegir el local de recojo */
+.opt.pick-loc, .opt.pick-loc.on { padding: 0; gap: 0; cursor: default; }
+.pick-hit { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; min-height: 60px; padding: 14px 16px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--r-md); }
+.opt.pick-loc.on .pick-hit { padding: 13px 15px; }
+.pick-map { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px 0 8px; color: var(--primary); font-weight: 600; white-space: nowrap; }
+.pick-h { display: block; }
+@media (max-width: 759px) {
+  .opt.pick-loc { flex-wrap: wrap; }
+  .pick-hit { flex-basis: 100%; }
+  .pick-map { padding: 0 16px 6px 50px; margin-top: -8px; }
+}

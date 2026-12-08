@@ -1,4 +1,5 @@
 import type { Product } from "@/lib/types";
+import type { PickupLocal } from "@/lib/locales";
 import type { DemoOrder, LogEntry, Note, OrderStatus, PartyRequest, PartyStatus } from "@/lib/admin/types";
 import { publicClient } from "./public";
 import { adClick, gaVisit } from "@/lib/analytics";
@@ -18,7 +19,7 @@ export type PlaceOrderInput = {
   customer: { name: string; phone: string; email: string; doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string } };
   delivery:
     | { mode: "delivery"; address: string; district: string; reference: string; date: string; recipient: string }
-    | { mode: "pickup"; date: string };
+    | { mode: "pickup"; date: string; local?: PickupLocal };
   payment_method: string;
   gift_message: string;
 };
@@ -165,12 +166,20 @@ function eventsOf(events: EventRow[], orderId: string) {
 
 export type DbOrder = DemoOrder & { link: string; refund: string; dbId: string; paymentStatus: string; createdIso: string };
 
+/** Local de recojo elegido en el checkout (delivery.local), si lo hay. */
+export function pickupLocalOf(d: Record<string, unknown>): PickupLocal | null {
+  const l = d.local as Record<string, unknown> | undefined;
+  if (!l || typeof l !== "object" || typeof l.name !== "string" || !l.name.trim()) return null;
+  return { id: typeof l.id === "string" ? l.id : "", name: l.name, address: typeof l.address === "string" ? l.address : "" };
+}
+
 /** Pedido de la base → forma que usan las pantallas del admin. Los ítems guardan nombre y precio del momento de compra. */
 export function toAdminOrder(r: OrderRow, events: EventRow[], catalog: { products: Product[] }): DbOrder {
   const c = r.customer as Record<string, unknown>;
   const d = r.delivery as Record<string, unknown>;
   const pickup = d.mode === "pickup";
   const fee = pickup ? 0 : Number(r.delivery_fee ?? 0);
+  const local = pickup ? pickupLocalOf(d) : null;
   return {
     id: orderCode(r.number),
     dbId: r.id,
@@ -190,8 +199,8 @@ export function toAdminOrder(r: OrderRow, events: EventRow[], catalog: { product
         ...(it.campaign_id ? { campaignId: it.campaign_id, campaign: str(it.campaign), listPrice: Number(it.list_price ?? it.price ?? 0) } : {}),
       };
     }),
-    district: pickup ? "Recojo" : str(d.district),
-    address: pickup ? "" : str(d.address),
+    district: pickup ? (local ? `Recojo · ${local.name}` : "Recojo") : str(d.district),
+    address: pickup ? local?.address ?? "" : str(d.address),
     reference: pickup ? "" : str(d.reference),
     date: dayLabel(d.date),
     doc: docLabel(c.doc),

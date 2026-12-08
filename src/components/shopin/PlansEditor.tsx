@@ -14,6 +14,7 @@ const FIELDS: Field[] = [
   { key: "emails", label: "Avisos por correo al mes", unit: "", optional: true },
   { key: "telegram", label: "Avisos por Telegram al mes", unit: "", optional: true },
   { key: "videoMb", label: "Espacio de videos", unit: "MB (0 = sin videos)", optional: false },
+  { key: "locales", label: "Tiendas físicas", unit: "", optional: true },
 ];
 
 const str = (v: number | null) => (v == null ? "" : String(v));
@@ -70,7 +71,7 @@ export function PlansEditor({ plans, rules, canEdit }: { plans: Record<PlanId, P
             </fieldset>
           ))}
         </div>
-        <p className="a-cap">Deja vacío un tope para «sin límite». El espacio de fotos no hace pasar de plan; las visitas, los pedidos web y los avisos sí. Al llegar al tope de correos o de Telegram, ese canal se corta hasta fin de mes (se avisa por el otro canal); los pedidos siguen entrando al admin.</p>
+        <p className="a-cap">Deja vacío un tope para «sin límite». El espacio de fotos no hace pasar de plan; las visitas, los pedidos web y los avisos sí. Las tiendas físicas son un tope de cuántas puede tener cada marca (no hacen pasar de plan). Al llegar al tope de correos o de Telegram, ese canal se corta hasta fin de mes (se avisa por el otro canal); los pedidos siguen entrando al admin.</p>
       </section>
 
       <section className="a-card">

@@ -96,8 +96,8 @@ export function OrderView({ id, demo }: { id: string; demo?: Order }) {
                 ) : (
                   <li className="stp done"><span className="b"><IconCheck size="sm" /></span><div><b>Pago recibido</b><p className="small muted">Ya estamos armando tu pedido.</p></div></li>
                 )}
-                <li className="stp"><span className="b"><IconChat size="sm" /></span><div><b>Te escribiremos por WhatsApp</b><p className="small muted">{s.type === "delivery" ? "Para coordinar la entrega y confirmar el costo final del delivery." : "Para coordinar dónde y cuándo recoges tu pedido."}</p></div></li>
-                <li className="stp" style={{ paddingBottom: 0 }}><span className="b"><IconTruck size="sm" /></span><div><b>{s.type === "delivery" ? "Entrega" : "Recojo"}</b><p className="small muted">Fecha tentativa: {dateText.replace(/\.$/, "")}. Aún no está confirmada: te escribimos por WhatsApp para confirmarla.</p></div></li>
+                <li className="stp"><span className="b"><IconChat size="sm" /></span><div><b>Te escribiremos por WhatsApp</b><p className="small muted">{s.type === "delivery" ? "Para coordinar la entrega y confirmar el costo final del delivery." : s.local ? `Para confirmar cuándo recoges tu pedido en ${s.local.name}.` : "Para coordinar dónde y cuándo recoges tu pedido."}</p></div></li>
+                <li className="stp" style={{ paddingBottom: 0 }}><span className="b"><IconTruck size="sm" /></span><div><b>{s.type === "delivery" ? "Entrega" : s.local ? `Recojo en ${s.local.name}` : "Recojo"}</b><p className="small muted">{s.type === "pickup" && s.local?.address ? `${s.local.address}. ` : ""}Fecha tentativa: {dateText.replace(/\.$/, "")}. Aún no está confirmada: te escribimos por WhatsApp para confirmarla.</p></div></li>
               </ol>
             </div>
             {s.type === "delivery" && (
@@ -130,7 +130,7 @@ export function OrderView({ id, demo }: { id: string; demo?: Order }) {
             {s.type === "delivery" ? (
               <div className="sum-row"><span className="muted">Delivery estimado · {s.district}</span><span>{order.deliveryFee == null ? `A coordinar${s.courier ? ` · ${s.courier}` : ""}` : formatPrice(order.deliveryFee, cur)}</span></div>
             ) : (
-              <div className="sum-row"><span className="muted">Recojo acordado</span><span>Gratis</span></div>
+              <div className="sum-row"><span className="muted">{s.type === "pickup" && s.local ? `Recojo · ${s.local.name}` : "Recojo acordado"}</span><span>Gratis</span></div>
             )}
             <div className="sum-row total"><span>{yapePending ? "Total a yapear" : "Total pagado"}</span><span>{formatPrice(order.total, cur)}</span></div>
             <hr className="hr" />

@@ -1,6 +1,8 @@
 import { serviceClient } from "@/lib/db/service";
 import type { Brand } from "./data";
 import { brandDns, type DnsState } from "./dns";
+import { LOCALES_ROUTE, localPath, publicLocales } from "@/lib/locales";
+import type { Tenant } from "@/lib/types";
 
 /**
  * Lista de lanzamiento de una marca (Ficha en Shopin): cada paso del plan «Alta de una marca nueva»
@@ -106,6 +108,8 @@ export async function launchState(b: Brand): Promise<Launch> {
   // El logo que sube la marca en Admin › Apariencia vive en el doc «appearance» y pisa al del doc «tenant».
   const brandLogo = ((doc.appearance ?? {}) as { brand?: { logo?: { type?: string; image?: string } } }).brand?.logo;
   const hasLogo = brandLogo ? brandLogo.type === "image" && !!(brandLogo.image || tenant.logo?.image) : tenant.logo?.type === "image" && !!tenant.logo.image;
+  // Tiendas físicas publicadas (Admin › Tiendas físicas): cada una necesita su Perfil de Empresa en Google.
+  const locales = publicLocales((doc.tenant ?? {}) as Pick<Tenant, "locales">);
   const notif = (doc.notifications ?? {}) as { channels?: { telegram?: { recipients?: unknown[] } } };
 
   // Marcas lanzadas antes de Shopin (Squish) no tienen base_domain: sale del dominio que usa la tienda.
@@ -344,6 +348,21 @@ export async function launchState(b: Brand): Promise<Launch> {
             "Copia el Merchant ID (arriba a la derecha) en Admin › SEO › Avanzado: eso activa Customer Reviews.",
           ],
           link: { href: "https://merchants.google.com/", label: "Abrir Merchant Center" },
+        },
+        {
+          id: "gbp",
+          label: "Perfil de Empresa en Google (tiendas físicas)",
+          ...(locales.length ? manual("gbp") : { state: "optional" as const, detail: "Solo si la marca tiene tienda física (Admin › Tiendas físicas)" }),
+          ...(locales.length && !marks.gbp ? { detail: `${locales.length} ${locales.length === 1 ? "local publicado" : "locales publicados"}: ${locales.map((l) => l.name).join(", ")}` } : {}),
+          who: "alejandro",
+          how: [
+            "business.google.com › Agregar empresa: el nombre de la marca tal cual, su categoría y «Sí, tengo una ubicación que los clientes pueden visitar» con la misma dirección que en Admin › Tiendas físicas. Un perfil por local.",
+            "Verifica el perfil (Google elige: video del local, llamada o carta). Sin verificar no aparece en Maps.",
+            `Sitio web: https://${W}${LOCALES_ROUTE}. Horario: el mismo del admin (en locales «solo con cita», el horario de citas).`,
+            ...locales.filter((l) => l.mode !== "hours").map((l) => `${l.name} atiende con cita: en Editar perfil › Reservas, pega https://${W}${localPath(l, locales.length)} como vínculo de citas.`),
+            "Cuando la ficha salga en Google Maps, copia su link en Admin › Tiendas físicas › Link de Google Maps: así «Cómo llegar» y las reseñas apuntan a la ficha.",
+          ],
+          link: { href: "https://business.google.com/", label: "Abrir Perfil de Empresa" },
         },
         {
           id: "ads",
