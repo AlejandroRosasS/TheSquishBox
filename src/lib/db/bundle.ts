@@ -2,7 +2,7 @@ import type { Campaign, Catalog, Product, Seo, Storefront, Tenant } from "@/lib/
 import type { AppearanceDoc } from "@/lib/brand";
 import type { MediaMap } from "@/lib/media";
 import { publicClient } from "./public";
-import { UNTRACKED_STOCK } from "@/lib/catalog";
+import { saleFieldsFrom, UNTRACKED_STOCK } from "@/lib/catalog";
 import { storeCampaignsFrom } from "@/lib/campaigns";
 import { PUBLIC_REVIEW_COLUMNS, type PublicReviewRow, type Review } from "@/lib/reviews";
 import { liveVideos, parseVideos, planFromRpc } from "@/lib/video";
@@ -105,6 +105,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
       ...(p.product_variants.length && p.product_variants.every((v) => v.stock === null) ? { trackStock: false } : {}),
       ...(Number(p.extra?.minQty) > 1 ? { minQty: Number(p.extra.minQty) } : {}),
       ...(Array.isArray(p.extra?.oldSlugs) && p.extra.oldSlugs.length ? { oldSlugs: (p.extra.oldSlugs as unknown[]).filter((s): s is string => typeof s === "string") } : {}),
+      ...saleFieldsFrom(p.extra),
       ...(ratings.has(p.slug) ? { rating: { avg: ratings.get(p.slug)!.sum / ratings.get(p.slug)!.count, count: ratings.get(p.slug)!.count } } : {}),
       variants: [...p.product_variants]
         .sort((a, b) => a.position - b.position)

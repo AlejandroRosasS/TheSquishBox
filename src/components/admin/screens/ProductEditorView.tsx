@@ -7,9 +7,9 @@ import { blankProduct, ensureLine, freeId } from "@/lib/admin/newProduct";
 import { cleanSlug, nextOldSlugs, renameInSeo, renameInTexts, slugProblem, takenSlugs } from "@/lib/admin/renameProduct";
 import { useStoredDoc } from "@/lib/admin/useStoredDoc";
 import { formatPrice } from "@/lib/format";
-import { MAX_LINE_QTY, minQty, productKind } from "@/lib/catalog";
+import { canBuy, canQuote, MAX_LINE_QTY, MAX_QUOTE_QUESTIONS, MAX_SECTIONS, minQty, productKind } from "@/lib/catalog";
 import type { AdminProduct } from "@/lib/admin/types";
-import type { Variant } from "@/lib/types";
+import type { ProductSection, SaleMode, Variant } from "@/lib/types";
 import { ProductView } from "@/components/product/ProductView";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { StorePreview } from "../StorePreview";
@@ -17,8 +17,11 @@ import { AdminPage, BackLink, DemoNote, Switch } from "../AdminPage";
 import { ProductPhotos } from "../ProductPhotos";
 import { Thumb } from "../PhotoPicker";
 import { AIDown, AIInstagram, AIPlus, AITrash, AIUp } from "../AdminIcons";
+import { HelpLink } from "../HelpLink";
 
 const LOW = 5;
+/** Títulos sugeridos para la descripción larga (se puede escribir cualquiera). */
+const SECTION_TITLES = ["Qué incluye", "Cómo trabajamos", "Tiempos", "Para quién es", "Preguntas frecuentes", "Medidas y materiales"];
 
 function Locked({ label, value, onChange, synced, long }: { label: string; value: string; onChange: (v: string) => void; synced: boolean; long?: boolean }) {
   const id = useId();
@@ -118,7 +121,15 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
       const labels = next.variants.map((v) => v.label.trim().toLowerCase());
       if (new Set(labels).size !== labels.length) return toast("Hay dos opciones con el mismo nombre");
     }
-    if (next.status !== "draft") {
+    const modes: SaleMode[] = [...(canBuy(p) ? ["buy" as const] : []), ...(canQuote(p) ? ["quote" as const] : [])];
+    next.saleModes = modes.length === 1 && modes[0] === "buy" ? undefined : modes;
+    next.sections = (p.sections ?? []).map((x) => ({ title: x.title.trim(), body: x.body.trim() })).filter((x) => x.title || x.body);
+    if (next.sections.some((x) => !x.title || !x.body)) return toast("Cada sección de la descripción larga necesita título y texto");
+    if (!next.sections.length) next.sections = undefined;
+    next.quoteQuestions = (p.quoteQuestions ?? []).map((q) => q.trim()).filter(Boolean);
+    if (!next.quoteQuestions.length || !canQuote(p)) next.quoteQuestions = undefined;
+    if (!canQuote(p) || canBuy(p) || !(p.priceFrom && p.priceFrom > 0)) next.priceFrom = undefined;
+    if (next.status !== "draft" && canBuy(next)) {
       const free = next.variants.find((v) => !(v.price > 0));
       if (free) return toast(options ? `Ponle precio a «${free.label}» para publicar` : "Ponle precio al producto para publicar");
     }
@@ -193,6 +204,21 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
     setStash([]);
     edit({ kind: "options", variants: list });
   };
+  // Cómo se vende: al menos un modo prendido.
+  const buy = canBuy(p);
+  const quote = canQuote(p);
+  const setModes = (b: boolean, q: boolean) => {
+    if (!b && !q) return toast("Deja al menos una forma de venta: comprar o cotizar");
+    edit({ saleModes: [...(b ? ["buy" as const] : []), ...(q ? ["quote" as const] : [])] });
+  };
+  const sections = p.sections ?? [];
+  const editSection = (i: number, patch: Partial<ProductSection>) => edit({ sections: sections.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const moveSection = (i: number, d: -1 | 1) => {
+    const list = [...sections];
+    [list[i], list[i + d]] = [list[i + d], list[i]];
+    edit({ sections: list });
+  };
+  const questions = p.quoteQuestions ?? [];
   const cap = (n: number) => (n <= 0 ? "Agotado en la tienda" : n <= LOW ? "Stock bajo · se avisará" : "Disponible");
   const pubStatus = (on: boolean): AdminProduct["status"] => (on ? (p.variants.length && p.variants.every((v) => v.stock <= 0) && p.stockMode !== "none" ? "sold_out" : "published") : "draft");
 
@@ -328,6 +354,65 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
                 {catalog.lines.length ? catalog.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>) : <option value="">Productos (se crea al guardar)</option>}
               </select>
             </div>
+          </section>
+
+          <section className="a-card" aria-labelledby="ed-sale">
+            <div className="row between g2">
+              <h2 className="a-h2" id="ed-sale">Cómo se vende</h2>
+              <HelpLink title="Comprar y cotizar">
+                <p><b>Comprar</b>: el cliente lo agrega al carrito y paga con el precio de arriba.</p>
+                <p><b>Pedir cotización</b>: para lo hecho a medida, servicios o asesorías sin precio fijo. El cliente llena un formulario corto y te llega a Pedidos como «Cotización» (Q-0001), con aviso por tus canales. Respondes por WhatsApp con la propuesta y el precio.</p>
+                <p>Si solo se cotiza, la tienda muestra «A cotizar» o «Desde S/ X», no usa stock y Google lo muestra como servicio (no va a Google Shopping).</p>
+              </HelpLink>
+            </div>
+            <div className="row between">
+              <div><b>Comprar</b><p className="a-cap">Carrito con el precio de arriba</p></div>
+              <Switch on={buy} onChange={(v) => setModes(v, quote)} label="Se puede comprar" />
+            </div>
+            <div className="row between">
+              <div><b>Pedir cotización</b><p className="a-cap">Formulario para pedir una propuesta</p></div>
+              <Switch on={quote} onChange={(v) => setModes(buy, v)} label="Se puede pedir cotización" />
+            </div>
+            {!buy && (
+              <>
+                <Money id="ed-from" label="Precio «desde» (opcional)" value={p.priceFrom ?? 0} onChange={(n) => edit({ priceFrom: n > 0 ? n : undefined })} />
+                <p className="a-cap">{p.priceFrom ? `La tienda muestra «Desde ${formatPrice(p.priceFrom)}».` : "Vacío: la tienda muestra «A cotizar»."} El precio y el stock de arriba no se usan mientras solo se cotice.</p>
+              </>
+            )}
+            {quote && (
+              <div className="stack g2">
+                <b>Preguntas del formulario <span className="a-cap">(opcional, hasta {MAX_QUOTE_QUESTIONS})</span></b>
+                <p className="a-cap">Además de estas, el cliente siempre puede escribir qué necesita, para cuándo y su presupuesto.</p>
+                {questions.map((q, i) => (
+                  <div className="row g2" key={i}>
+                    <input className="a-input grow" aria-label={`Pregunta ${i + 1}`} maxLength={120} value={q} placeholder="Ej.: ¿Cuántas personas son?" onChange={(e) => edit({ quoteQuestions: questions.map((x, j) => (j === i ? e.target.value : x)) })} />
+                    <button className="a-btn sm ghost danger" type="button" style={{ width: 44, padding: 0 }} aria-label={`Quitar pregunta ${i + 1}`} onClick={() => edit({ quoteQuestions: questions.filter((_, j) => j !== i) })}><AITrash size="sm" /></button>
+                  </div>
+                ))}
+                {questions.length < MAX_QUOTE_QUESTIONS && <button className="a-btn sm" type="button" style={{ alignSelf: "flex-start" }} onClick={() => edit({ quoteQuestions: [...questions, ""] })}><AIPlus size="sm" /> Agregar pregunta</button>}
+              </div>
+            )}
+          </section>
+
+          <section className="a-card" aria-labelledby="ed-sec">
+            <h2 className="a-h2" id="ed-sec">Descripción larga <span className="a-cap">(opcional)</span></h2>
+            <p className="a-cap">Secciones que se ven debajo de la descripción: qué incluye, cómo trabajas, tiempos, preguntas frecuentes. Empieza una línea con «- » para hacer una lista.</p>
+            <datalist id="ed-sec-titles">{SECTION_TITLES.map((t) => <option key={t} value={t} />)}</datalist>
+            {sections.map((x, i) => (
+              <div className="opt-edit" key={i}>
+                <div className="row between">
+                  <b className="a-cap" style={{ fontWeight: 700 }}>Sección {i + 1}</b>
+                  <div className="row g1">
+                    <button className="a-btn sm ghost" type="button" style={{ width: 44, padding: 0 }} disabled={i === 0} aria-label={`Subir sección ${i + 1}`} onClick={() => moveSection(i, -1)}><AIUp size="sm" /></button>
+                    <button className="a-btn sm ghost" type="button" style={{ width: 44, padding: 0 }} disabled={i === sections.length - 1} aria-label={`Bajar sección ${i + 1}`} onClick={() => moveSection(i, 1)}><AIDown size="sm" /></button>
+                    <button className="a-btn sm ghost danger" type="button" style={{ width: 44, padding: 0 }} aria-label={`Quitar sección ${i + 1}`} onClick={() => edit({ sections: sections.filter((_, j) => j !== i) })}><AITrash size="sm" /></button>
+                  </div>
+                </div>
+                <div className="a-field"><label htmlFor={`sec-t-${i}`}>Título</label><input id={`sec-t-${i}`} className="a-input" list="ed-sec-titles" maxLength={60} value={x.title} onChange={(e) => editSection(i, { title: e.target.value })} /></div>
+                <div className="a-field"><label htmlFor={`sec-b-${i}`}>Texto</label><textarea id={`sec-b-${i}`} className="a-textarea" maxLength={1500} value={x.body} placeholder={"- Primera reunión para conocer tu idea\n- Propuesta en 48 horas"} onChange={(e) => editSection(i, { body: e.target.value })} /></div>
+              </div>
+            ))}
+            {sections.length < MAX_SECTIONS && <button className="a-btn sm" type="button" style={{ alignSelf: "flex-start" }} onClick={() => edit({ sections: [...sections, { title: SECTION_TITLES.find((t) => !sections.some((x) => x.title === t)) ?? "", body: "" }] })}><AIPlus size="sm" /> Agregar sección</button>}
           </section>
         </div>
 

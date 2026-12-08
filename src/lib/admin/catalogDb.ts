@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AdminCatalog, AdminProduct } from "./types";
 import type { Line, Variant } from "@/lib/types";
-import { minQty } from "@/lib/catalog";
+import { minQty, saleFieldsFrom } from "@/lib/catalog";
 import { parseVideos } from "@/lib/video";
 
 /**
@@ -19,7 +19,7 @@ type ProductRow = {
   product_variants: VariantRow[];
 };
 
-type Extra = { lowAlert?: boolean; igSynced?: boolean; minQty?: number; oldSlugs?: string[]; videos?: unknown; igVideos?: unknown };
+type Extra = { lowAlert?: boolean; igSynced?: boolean; minQty?: number; oldSlugs?: string[]; videos?: unknown; igVideos?: unknown } & ReturnType<typeof saleFieldsFrom>;
 
 /** Fila de la base → producto editable. Sin stock en ninguna variante = «Sin control de stock». */
 export function productFromRow(r: ProductRow): AdminProduct {
@@ -55,6 +55,7 @@ export function productFromRow(r: ProductRow): AdminProduct {
     igSynced: extra.igSynced ?? false,
     ...(Number(extra.minQty) > 1 ? { minQty: Number(extra.minQty) } : {}),
     ...(extra.oldSlugs?.length ? { oldSlugs: extra.oldSlugs } : {}),
+    ...saleFieldsFrom(r.extra),
     ...(r.ig_post_id ? { igPostId: r.ig_post_id } : {}),
     igImages: r.ig_images ?? [],
     photosSynced: r.photos_synced,
@@ -76,6 +77,8 @@ function productRow(tenantId: string, p: AdminProduct, position: number) {
     // Videos (módulo pagado): se guardan aunque apaguen el módulo; la tienda solo los muestra con el módulo activo.
     ...(p.videos?.length ? { videos: p.videos } : {}),
     ...(p.igVideos?.length ? { igVideos: p.igVideos } : {}),
+    // Cómo se vende, «Desde S/ X», secciones y preguntas de cotización (fase 3 de tiendas físicas).
+    ...saleFieldsFrom(p as unknown as Record<string, unknown>),
   };
   return {
     tenant_id: tenantId,
