@@ -11,11 +11,13 @@ const NAV = [
   { href: "/shopin/costos", label: "Costos", key: "costos" },
   { href: "/shopin/salud", label: "Salud", key: "salud" },
   { href: "/shopin/avisos", label: "Avisos", key: "avisos" },
+  { href: "/shopin/usuarios", label: "Usuarios", key: "usuarios" },
 ] as const;
 
-/** Marco de Shopin: logo, menú y la persona que entró. El contador (accountant) solo ve Comprobantes. */
+/** Marco de Shopin: logo, menú y la persona que entró. El contador (accountant) solo ve Comprobantes; Usuarios es solo para Dueños. */
 export function ShopinShell({ current, email, role, children }: { current: (typeof NAV)[number]["key"]; email: string; role?: string; children: ReactNode }) {
-  const nav = role === "accountant" ? NAV.filter((n) => n.key === "comprobantes") : NAV;
+  // Usuarios solo para Dueños; si la pantalla no pasa el perfil, se muestra (la página igual lo valida).
+  const nav = role === "accountant" ? NAV.filter((n) => n.key === "comprobantes") : NAV.filter((n) => n.key !== "usuarios" || !role || role === "owner");
   return (
     <>
       <header className="shp-top">

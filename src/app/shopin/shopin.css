@@ -110,3 +110,7 @@
 .shp-filters .a-field:first-of-type { grid-column: span 2; }
 .shp-filters-go { align-self: end; }
 @media (max-width: 760px) { .shp-filters .a-field:first-of-type { grid-column: 1 / -1; } }
+
+/* Shopin › Usuarios */
+.shp .a-tr.shp-users { grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr) minmax(0, 1fr) minmax(0, 2fr); align-items: center; }
+@media (max-width: 760px) { .shp .a-tr.shp-users { grid-template-columns: 1fr; } .shp .a-tr.head.shp-users { display: none; } }

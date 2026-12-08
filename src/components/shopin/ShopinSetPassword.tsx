@@ -31,7 +31,10 @@ export function ShopinSetPassword() {
       const tokenHash = url.searchParams.get("token_hash");
       let ok = false;
       if (tokenHash) {
-        const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+        // invite: primera vez (Shopin › Usuarios); magiclink: invitación reenviada; recovery: «¿Olvidaste tu contraseña?».
+        const t = url.searchParams.get("type");
+        const type = t === "invite" || t === "magiclink" ? t : "recovery";
+        const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type });
         ok = !error;
       } else if (!url.searchParams.get("error")) {
         // Correo de Supabase: el navegador cambia el ?code por la sesión solo.
@@ -75,7 +78,7 @@ export function ShopinSetPassword() {
         )}
         {step === "form" && (
           <form className="stack g4" onSubmit={submit}>
-            <p className="a-sub">Es la misma contraseña del panel de tu tienda: si la cambias aquí, cambia en los dos.</p>
+            <p className="a-sub">Si también entras al panel de una tienda, es la misma contraseña: si la cambias aquí, cambia en los dos.</p>
             <PasswordFields idPrefix="s" pass={pass} pass2={pass2} setPass={setPass} setPass2={setPass2} />
             {error && <p className="shp-err" role="alert">{error}</p>}
             <button className="a-btn primary" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar y entrar"}</button>
