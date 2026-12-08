@@ -28,6 +28,12 @@ export type Tenant = {
   panelSubtitle?: string;
   /** Ícono de la pestaña del navegador y de Google (cuadrado). Sin él se usa el logo con imagen. */
   favicon?: string;
+  /** Fondo de la franja del logo (cabecera de la tienda). Vacío = el «Fondo» de la paleta. */
+  headerBg?: string;
+  /** Letras e íconos de esa franja. Vacío = el «Texto» de la paleta. */
+  headerText?: string;
+  /** Íconos de esa franja (menú del celular, buscar, carrito). Vacío = igual que headerText. */
+  headerIcons?: string;
   logo: {
     /** "image": se muestra con su forma propia (redonda, cuadrada o alargada), sin recortarla. */
     type: "css" | "image";
@@ -165,6 +171,9 @@ export type Catalog = {
 
 export type Link = { label: string; href: string };
 
+/** Círculo de Inicio (tipo historia de IG). `icon`: clave de la librería de figuras (src/components/Figures.tsx). `bg`/`fg`: colores propios (vacío = los de la marca). */
+export type Highlight = Link & { icon?: string; bg?: string; fg?: string };
+
 /** Tipo de caja del pedido para fiestas. price = precio referencial por caja (0 = a cotizar). */
 export type PartyBox = { name: string; sizes: { name: string; price: number }[] };
 /** `imageMobile`: foto distinta para celular (opcional; si no hay, se usa `image` con otro encuadre). */
@@ -204,7 +213,7 @@ export type Storefront = {
     primaryCta: Link;
     secondaryCta: Link;
   };
-  highlights: Link[];
+  highlights: Highlight[];
   tiles: (Img & { eyebrow: string; title: string; href: string })[];
   featured: { eyebrow: string; title: string; productIds: string[]; viewAll: string; viewAllMobile: string };
   partyBand: Img & { eyebrow: string; title: string; lead: string; steps: string[]; cta: string };

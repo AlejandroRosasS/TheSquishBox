@@ -126,12 +126,17 @@
 
 /* ---------- Header / navegación ---------- */
 .announce { background: var(--primary); color: var(--on-primary); font-size: 12px; letter-spacing: 0.06em; text-align: center; padding: 9px 16px; }
-.header { background: var(--bg); border-bottom: 1px solid var(--border); }
+.header { background: var(--header-bg, var(--bg)); color: var(--header-text, var(--text)); border-bottom: 1px solid var(--border); }
+/* Franja del logo con colores propios (Admin › Apariencia): menú, íconos y links usan --header-text si está puesto. */
+.header .nav a { color: var(--header-text, var(--text)); }
+.header .icon-btn { color: var(--header-icons, var(--header-text, var(--text))); }
+.header .textlink { color: var(--header-text, var(--primary)); }
+.header .secure { color: var(--header-text, var(--text-2)); }
 .header-in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 84px; gap: 16px; }
 .nav { display: flex; gap: 28px; font-family: var(--serif); font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .nav a { text-decoration: none; color: var(--text); padding: 8px 0; }
 .nav a:hover { color: var(--primary); }
-.nav a.on { color: var(--primary); border-bottom: 3px solid var(--primary); }
+.nav a.on, .header .nav a.on { color: var(--primary); border-bottom: 3px solid var(--primary); }
 .h-actions { display: flex; justify-content: flex-end; gap: 4px; }
 .icon-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: transparent; border: 0; color: var(--text); cursor: pointer; position: relative; text-decoration: none; }
 .icon-btn:hover { background: var(--primary-soft); }

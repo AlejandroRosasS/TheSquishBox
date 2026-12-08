@@ -108,9 +108,14 @@ export function AppearanceView() {
     { label: "Texto sobre tarjetas (superficie)", a: v.text, b: v.surface, keys: ["text", "surface"] },
     { label: "Texto secundario sobre el fondo", a: v.text2, b: v.bg, keys: ["text2", "bg"] },
     { label: "Enlaces y botones claros (principal sobre fondo)", a: v.primary, b: v.bg, keys: ["primary", "bg"] },
+    ...(doc.value.brand.headerBg ? [
+      { label: "Menú sobre la franja del logo", a: doc.value.brand.headerText || v.text, b: doc.value.brand.headerBg, keys: [] as string[] },
+      // Íconos: basta 3:1 (elemento gráfico, WCAG 1.4.11).
+      { label: "Íconos sobre la franja del logo", a: doc.value.brand.headerIcons || doc.value.brand.headerText || v.text, b: doc.value.brand.headerBg, keys: [] as string[], min: 3 },
+    ] : []),
   ].map((c) => {
     const r = contrast(c.a, c.b);
-    return { ...c, ratio: `${r.toFixed(1)}:1`, ok: r >= 4.5 };
+    return { ...c, ratio: `${r.toFixed(1)}:1`, ok: r >= ("min" in c && c.min ? c.min : 4.5) };
   });
   const setBrand = (b: Brand) => {
     setJustPublished(false);
@@ -158,7 +163,7 @@ export function AppearanceView() {
         </div>
       )}
 
-      <BrandCard value={brand} onChange={setBrand} />
+      <BrandCard value={brand} onChange={setBrand} pageBg={v.bg} pageText={v.text} headerBad={checks.some((c) => c.label === "Menú sobre la franja del logo" && !c.ok)} iconsBad={checks.some((c) => c.label === "Íconos sobre la franja del logo" && !c.ok)} />
 
       <section className="a-card" aria-labelledby="ap-pal">
         <div className="row between g3" style={{ flexWrap: "wrap" }}>

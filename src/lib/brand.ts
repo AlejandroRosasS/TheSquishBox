@@ -19,6 +19,12 @@ export type Brand = {
   };
   /** Ícono de la pestaña (favicon). Vacío = se usa el logo. */
   favicon?: string;
+  /** Fondo de la franja del logo (cabecera de la tienda). Vacío = el «Fondo» de la paleta. */
+  headerBg?: string;
+  /** Letras e íconos de esa franja. Vacío = el «Texto» de la paleta. */
+  headerText?: string;
+  /** Íconos de esa franja (menú del celular, buscar, carrito). Vacío = igual que las letras. */
+  headerIcons?: string;
 };
 
 /** Documento publicado de Admin › Apariencia. `brand` falta en lo publicado antes de que existiera. */
@@ -41,6 +47,9 @@ export function brandOf(tenant: Tenant): Brand {
       ...(tenant.logo.background ? { background: tenant.logo.background } : {}),
     },
     ...(tenant.favicon ? { favicon: tenant.favicon } : {}),
+    ...(tenant.headerBg ? { headerBg: tenant.headerBg } : {}),
+    ...(tenant.headerText ? { headerText: tenant.headerText } : {}),
+    ...(tenant.headerIcons ? { headerIcons: tenant.headerIcons } : {}),
   };
 }
 
@@ -61,6 +70,10 @@ export function withBrand(tenant: Tenant, brand?: Partial<Brand> | null): Tenant
     name,
     panelSubtitle: brand.subtitle?.trim() || tenant.panelSubtitle,
     ...(brand.favicon ? { favicon: brand.favicon } : {}),
+    // Publicado sin headerBg = la franja vuelve al fondo de la paleta.
+    headerBg: brand.headerBg || undefined,
+    headerText: brand.headerText || undefined,
+    headerIcons: brand.headerIcons || undefined,
     logo: {
       ...tenant.logo,
       type,

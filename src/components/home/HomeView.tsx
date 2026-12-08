@@ -1,11 +1,13 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { customOrderHref, isContactForm } from "@/lib/customOrder";
 import type { TenantBundle } from "@/tenants";
 import { Photo } from "@/components/Photo";
 import { SLOTS } from "@/lib/media";
 import { Rich } from "@/components/Rich";
 import { ProductCard } from "@/components/ProductCard";
-import { IconChevronRight, IconInstagram, IconStar } from "@/components/Icons";
+import { IconChevronRight, IconInstagram } from "@/components/Icons";
+import { Figure } from "@/components/Figures";
 import { HomeReviews } from "@/components/reviews/HomeReviews";
 import { NewsStrip } from "@/components/home/NewsStrip";
 
@@ -48,7 +50,7 @@ export function HomeView({ bundle }: { bundle: TenantBundle }) {
           <nav className="hls" aria-label="Accesos rápidos">
             {sf.highlights.map((h, i) => (
               <Link className="hl" href={h.href} key={i}>
-                <span className="c"><IconStar /></span>
+                <span className="c" style={hlStyle(h)}><Figure name={h.icon} /></span>
                 {h.label}
               </Link>
             ))}
@@ -171,4 +173,13 @@ export function HomeView({ bundle }: { bundle: TenantBundle }) {
       </section>
     </>
   );
+}
+
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+/** Colores propios del círculo (Admin › Textos › Destacados); sin ellos, los de la marca (--hl-1..4). */
+function hlStyle(h: { bg?: string; fg?: string }) {
+  const s: CSSProperties = {};
+  if (h.bg && HEX.test(h.bg)) s.background = h.bg;
+  if (h.fg && HEX.test(h.fg)) s.color = h.fg;
+  return s;
 }

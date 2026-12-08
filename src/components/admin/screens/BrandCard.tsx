@@ -14,7 +14,8 @@ import { asset } from "@/lib/assets";
 import { faviconOf } from "@/lib/brand";
 
 /** Nombre, subtítulo del panel y logo de la marca (parte del documento de Apariencia). */
-export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Brand) => void }) {
+/** `pageBg` = color «Fondo» de la paleta que se está editando (la franja lo usa si no tiene color propio). */
+export function BrandCard({ value, onChange, pageBg, pageText, headerBad, iconsBad }: { value: Brand; onChange: (b: Brand) => void; pageBg: string; pageText: string; headerBad?: boolean; iconsBad?: boolean }) {
   const { bundle } = useAdmin();
   const { resolve } = useAdminMedia();
   const [picking, setPicking] = useState<null | "logo" | "favicon">(null);
@@ -62,6 +63,24 @@ export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Bra
             )}
           </fieldset>
 
+          <fieldset className="stack g3" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="a-label" style={{ marginBottom: 8 }}>Franja del logo</legend>
+            <div className="a-seg" role="radiogroup" aria-label="Fondo de la franja del logo" style={{ alignSelf: "flex-start" }}>
+              <button type="button" role="radio" aria-checked={!value.headerBg} className={!value.headerBg ? "on" : ""} onClick={() => { const next = { ...value }; delete next.headerBg; delete next.headerText; delete next.headerIcons; onChange(next); }}>Igual a la paleta</button>
+              <button type="button" role="radio" aria-checked={!!value.headerBg} className={value.headerBg ? "on" : ""} onClick={() => onChange({ ...value, headerBg: value.headerBg || pageBg, headerText: value.headerText || pageText, headerIcons: value.headerIcons || value.headerText || pageText })}>Colores propios</button>
+            </div>
+            {value.headerBg ? (
+              <>
+                <ColorField id="br-header" label="Fondo de la franja" hint="detrás del logo y el menú" value={value.headerBg} onChange={(hex) => onChange({ ...value, headerBg: hex })} bad={headerBad} />
+                <ColorField id="br-header-text" label="Letras del menú" hint="links de la franja" value={value.headerText || pageText} onChange={(hex) => onChange({ ...value, headerText: hex })} bad={headerBad} />
+                <ColorField id="br-header-icons" label="Íconos" hint="menú del celular, buscar y carrito" value={value.headerIcons || value.headerText || pageText} onChange={(hex) => onChange({ ...value, headerIcons: hex })} bad={iconsBad} />
+              </>
+            ) : (
+              <p className="a-cap">Hoy usa los colores «Fondo» y «Texto» de la paleta. Elige «Colores propios» para que combine con tu logo.</p>
+            )}
+            {(headerBad || iconsBad) && <p className="a-err">{headerBad ? "Las letras" : "Los íconos"} no se ven bien sobre este fondo: cambia uno de los colores.</p>}
+          </fieldset>
+
           <fieldset className="stack g2" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="a-label" style={{ marginBottom: 8 }}>Ícono de la pestaña (favicon)</legend>
             <div className="row g3 wrap-row" style={{ alignItems: "center" }}>
@@ -93,8 +112,8 @@ export function BrandCard({ value, onChange }: { value: Brand; onChange: (b: Bra
               <span>{shown.name}</span>
             </span>
           </div>
-          <div className="brand-prev store-tone">
-            <span className="a-cap">Cabecera de la tienda</span>
+          <div className="brand-prev store-tone" style={{ background: value.headerBg || pageBg, color: value.headerBg ? value.headerText || pageText : pageText }}>
+            <span className="a-cap" style={{ color: "inherit", opacity: 0.8 }}>Cabecera de la tienda</span>
             <Logo tenant={shown} resolve={resolve} />
           </div>
           <div className="brand-prev" style={{ background: footerBg, color: "#fff" }}>

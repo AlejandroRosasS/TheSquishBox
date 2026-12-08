@@ -27,6 +27,9 @@ export function storeStyle(tenant: Tenant, sf: Storefront, paletteKey?: string, 
     "--font-display": `'${tenant.fonts.display}'`,
     "--font-body": `'${tenant.fonts.body}'`,
   };
+  if (tenant.headerBg && /^#[0-9A-Fa-f]{6}$/.test(tenant.headerBg)) vars["--header-bg"] = tenant.headerBg;
+  if (tenant.headerText && /^#[0-9A-Fa-f]{6}$/.test(tenant.headerText)) vars["--header-text"] = tenant.headerText;
+  if (tenant.headerIcons && /^#[0-9A-Fa-f]{6}$/.test(tenant.headerIcons)) vars["--header-icons"] = tenant.headerIcons;
   if (tenant.logo.background) vars["--logo-bg"] = tenant.logo.background;
   sf.brand.highlights.slice(0, 4).forEach((h, i) => {
     vars[`--hl-${i + 1}`] = color(h.bg);
