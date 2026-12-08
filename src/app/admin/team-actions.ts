@@ -8,6 +8,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { tenantSlug } from "@/lib/tenant";
 import { isRole, roleLabel, type Role } from "@/lib/team/roles";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
+import { storeMailLook } from "@/lib/mail/look";
 import { envSiteUrl } from "@/lib/siteUrl";
 
 /*
@@ -179,6 +180,7 @@ export async function inviteMember(input: { email: string; name: string; role: s
     const mail = await sendTeamEmail({
       to: email,
       brand: m.brand,
+      look: await storeMailLook(base),
       subject: `Te invitaron al panel de ${m.brand}`,
       lines: [`${inviter} te dio acceso al panel de ${m.brand} con el perfil ${label}.`, "Toca el botón para crear tu contraseña y entrar."],
       button: "Crear mi contraseña",
@@ -199,6 +201,7 @@ export async function inviteMember(input: { email: string; name: string; role: s
   const mail = await sendTeamEmail({
     to: email,
     brand: m.brand,
+      look: await storeMailLook(base),
     subject: `Ya tienes acceso al panel de ${m.brand}`,
     lines: [`${inviter} te dio acceso al panel de ${m.brand} con el perfil ${label}.`, "Entra con tu correo y la contraseña que ya usas."],
     button: "Entrar al panel",
@@ -236,6 +239,7 @@ export async function sendAccessLink(userId: string): Promise<TeamResult> {
     const mail = await sendTeamEmail({
       to: u.email,
       brand: m.brand,
+      look: await storeMailLook(base),
       subject: pending ? `Tu invitación al panel de ${m.brand}` : `Cambia tu contraseña del panel de ${m.brand}`,
       lines: pending
         ? [`${who(m.user)} te reenvió la invitación al panel de ${m.brand}.`, "Toca el botón para crear tu contraseña y entrar."]
@@ -321,6 +325,7 @@ export async function requestPasswordReset(rawEmail: string): Promise<{ ok: true
     {
       to: email,
       brand: t.name as string,
+      look: await storeMailLook(base),
       subject: `Cambia tu contraseña del panel de ${t.name}`,
       lines: [`Pediste cambiar tu contraseña del panel de ${t.name}.`, "Si no fuiste tú, ignora este correo: tu contraseña actual sigue funcionando."],
       button: "Crear contraseña nueva",

@@ -12,6 +12,8 @@ import { OriginTag, Thumb, UploadButton } from "./PhotoPicker";
 import { NewsItemsEditor } from "./NewsItems";
 import type { Highlight, NewsItem } from "@/lib/types";
 import { HighlightsEditor } from "./HighlightsEditor";
+import { EmailsEditor } from "./EmailsEditor";
+import type { Storefront } from "@/lib/types";
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
@@ -145,6 +147,9 @@ export function FieldEditor({ k, value, onChange, ctx, depth = 0, path = k, inLi
 
   if (path === "news.items" && Array.isArray(value)) {
     return <NewsItemsEditor items={value as unknown as NewsItem[]} onChange={(v) => onChange(v as unknown as Json)} />;
+  }
+  if (path === "emails" && value && typeof value === "object" && !Array.isArray(value)) {
+    return <EmailsEditor value={value as unknown as Storefront["emails"]} onChange={(v) => onChange(v as unknown as Json)} />;
   }
   if (path === "highlights" && Array.isArray(value)) {
     return (

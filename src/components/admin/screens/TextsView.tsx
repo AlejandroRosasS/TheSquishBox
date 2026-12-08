@@ -10,6 +10,7 @@ import { useAdmin } from "../AdminContext";
 import { AdminPage, DemoNote } from "../AdminPage";
 import { FieldEditor, type FieldCtx, type Json } from "../TextFields";
 import { StorePreview } from "../StorePreview";
+import { EmailPreview } from "../EmailPreview";
 import { previewPage } from "../PreviewPage";
 import type { PreviewFocus } from "../previewFocus";
 import { AIUndo } from "../AdminIcons";
@@ -231,6 +232,12 @@ export function TextsView({ section }: { section?: string } = {}) {
               <button className={mode === "d" ? "on" : ""} type="button" aria-pressed={mode === "d"} onClick={() => setMode("d")}>Desktop</button>
             </div>
           </div>
+          {sec.id === "emails" ? (
+            <>
+              <p className="a-cap">Así llega a la bandeja de tus clientes. Elige un ejemplo:</p>
+              <EmailPreview tenant={previewBundle.tenant} sf={sf} tokens={tokens} mode={mode} />
+            </>
+          ) : (<>
           <p className="a-cap" aria-live="polite">
             Mostrando: <b>{page.where}</b>. {fieldPath ? "El recuadro azul marca lo que estás editando." : "Toca un campo y te mostramos dónde aparece."}
           </p>
@@ -239,6 +246,7 @@ export function TextsView({ section }: { section?: string } = {}) {
               {page.node ?? undefined}
             </StorePreview>
           </div>
+          </>)}
         </section>
       </div>
 

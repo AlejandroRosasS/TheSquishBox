@@ -147,5 +147,13 @@
     "returnDays": 7,
     "customerPaysReturnShipping": true,
     "googleShippingRate": 0
+  },
+  "emails": {
+    "headerBg": "",
+    "headerText": "",
+    "buttonBg": "",
+    "buttonText": "",
+    "signature": "El equipo de {marca}",
+    "note": ""
   }
 }
