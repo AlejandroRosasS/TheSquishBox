@@ -715,3 +715,5 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .loc-a-day { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 6px 0; border-bottom: 1px dashed var(--a-border); }
 .loc-a-day:last-child { border-bottom: 0; }
 .loc-a-day input[type="checkbox"] { width: 20px; height: 20px; }
+/* Pop-up de plan y tarjeta: capa normal (no top layer) para que la ventana de Culqi y la del 3DS queden encima. */
+.plan-pop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 12px; background: rgba(20,22,20,.45); }

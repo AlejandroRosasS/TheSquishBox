@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useAdmin } from "./AdminContext";
 import { useDb } from "./DbContext";
 import { authenticate3DS, openCulqiCheckout, preloadCulqi } from "@/lib/culqi/client";
@@ -58,7 +58,6 @@ export const cardText = (c: Billing["card"]) => (c ? [c.brand, c.last4 ? `••
  */
 export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId | null; billing: Billing | null; onClose: () => void; onDone: (message: string) => void }) {
   const { bundle } = useAdmin();
-  const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const biz = bundle.storefront.business;
   const [quote, setQuote] = useState<QuoteView | null>(null);
@@ -71,7 +70,6 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
   const [businessName, setBusinessName] = useState(billing?.businessName ?? biz?.legalName ?? "");
 
   useEffect(() => {
-    ref.current?.showModal();
     preloadCulqi();
     // Para cambiar solo la tarjeta se pide la llave con el plan actual (no cobra nada).
     void quotePlanAction(plan ?? "pro").then((r) => {
@@ -84,10 +82,7 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
     });
   }, [plan]);
 
-  const close = () => {
-    ref.current?.close();
-    onClose();
-  };
+  const close = () => onClose();
 
   const run = async (call: (i: PayInput) => Promise<ChangeResult>) => {
     setErr(null);
@@ -116,7 +111,6 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
 
   const finish = (r: ChangeResult) => {
     if (r.ok) {
-      ref.current?.close();
       onDone(r.message);
       return;
     }
@@ -136,7 +130,10 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
         : "Confirmar";
 
   return (
-    <dialog ref={ref} className="a-dialog" style={{ width: "min(520px, calc(100vw - 24px))" }} aria-labelledby={`${id}-h`} onCancel={onClose}>
+    // Capa propia (no <dialog> modal): un <dialog> abierto con showModal() queda por encima de TODO, incluida la
+    // ventana de Culqi, y no deja escribir la tarjeta. Esta capa tiene z-index bajo y Culqi se abre encima.
+    <div className="plan-pop" onKeyDown={(e) => { if (e.key === "Escape" && !busy) close(); }}>
+      <div className="a-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} style={{ width: "min(520px, calc(100vw - 24px))", overflowY: "auto" }}>
       <form className="stack g4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <h2 className="a-h2" id={`${id}-h`}>{plan ? `Pasar al plan ${PLAN_LABEL[plan]}` : "Cambiar tarjeta"}</h2>
         {plan && quote && (
@@ -187,6 +184,7 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
           <button className="a-btn primary" type="submit" disabled={busy || !publicKey || (plan !== null && !quote)}>{busy ? "Procesando…" : label}</button>
         </div>
       </form>
-    </dialog>
+      </div>
+    </div>
   );
 }
