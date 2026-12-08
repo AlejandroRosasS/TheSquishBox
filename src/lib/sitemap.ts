@@ -6,6 +6,7 @@ import { linePath, productPath, publicLines } from "./seo";
 import { COMPLAINTS_ROUTE, CONTACT_ROUTE, LEGAL_ROUTES } from "./legal";
 import { PARTY_ROUTE, isContactForm } from "./customOrder";
 import { enabledCustomPages } from "./customPages";
+import { LOCALES_ROUTE, localPath, publicLocales } from "./locales";
 import { isPreviewHost, storeLive, validDomain } from "./hosts";
 
 /** Rutas que nunca se indexan: admin, servidor y pasos de compra. */
@@ -48,6 +49,9 @@ export function sitemapEntries(bundle: TenantBundle, origin: string, mode: Expos
     });
     entries.push({ url: url(productPath(p)), changeFrequency: "weekly", priority: 0.8, images: images.length ? images : undefined });
   }
+  const locales = publicLocales(tenant);
+  if (locales.length) entries.push({ url: url(LOCALES_ROUTE), changeFrequency: "monthly", priority: 0.7 });
+  if (locales.length > 1) for (const l of locales) entries.push({ url: url(localPath(l, locales.length)), changeFrequency: "monthly", priority: 0.6 });
   for (const page of enabledCustomPages(tenant)) entries.push({ url: url(`/${page.path}`), changeFrequency: "weekly", priority: 0.8 });
   entries.push({ url: url(CONTACT_ROUTE), changeFrequency: "monthly", priority: 0.6 });
   if (tenant.customOrder.enabled && !isContactForm(tenant)) entries.push({ url: url(PARTY_ROUTE), changeFrequency: "monthly", priority: 0.6 });

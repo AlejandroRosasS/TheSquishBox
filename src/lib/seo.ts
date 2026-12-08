@@ -110,8 +110,8 @@ export function productMetadata(bundle: TenantBundle, p: Product): Metadata {
 }
 
 /** Metadatos de una página sin entrada propia en SEO (páginas legales, contacto). */
-export function plainMetadata(bundle: TenantBundle, page: SeoPage, path: string): Metadata {
-  return build(bundle, page, path);
+export function plainMetadata(bundle: TenantBundle, page: SeoPage, path: string, image?: string): Metadata {
+  return build(bundle, page, path, image);
 }
 
 /** URL pública de una línea de productos (página indexable con sus productos). */

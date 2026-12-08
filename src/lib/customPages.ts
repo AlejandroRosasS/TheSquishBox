@@ -1,4 +1,5 @@
 import type { Link, Storefront, Tenant } from "./types";
+import { LOCALES_ROUTE, localesOf, publicLocales } from "./locales";
 
 /**
  * Páginas a medida: módulos desarrollados para una marca en particular (p. ej. el configurador de arreglos de Bloom).
@@ -37,7 +38,7 @@ export const CUSTOM_PAGE_MODULES: CustomPageModule[] = [
 
 /** Primer tramo de las rutas que ya existen en la tienda: una página a medida no puede usarlos. */
 export const RESERVED_PATHS = [
-  "admin", "api", "pronto", "tienda", "p", "carrito", "checkout", "pedido", "resena", "contacto", "fiesta",
+  "admin", "api", "pronto", "tienda", "locales", "p", "carrito", "checkout", "pedido", "resena", "contacto", "fiesta",
   "terminos", "privacidad", "entregas", "cambios-y-devoluciones", "libro-de-reclamaciones",
   "sitemap.xml", "robots.txt", "favicon.ico", "tenants", "_next",
 ];
@@ -88,10 +89,13 @@ export function customPageByPath(tenant: Pick<Tenant, "slug" | "customPages">, p
   return enabledCustomPages(tenant).find((p) => p.path === path);
 }
 
-/** Menú de la tienda: el de Textos + las páginas a medida prendidas (sin repetir direcciones). */
-export function storeNav(tenant: Pick<Tenant, "slug" | "customPages">, storefront: Pick<Storefront, "nav">): Link[] {
-  const extra = enabledCustomPages(tenant)
-    .map((p) => ({ label: p.label, href: `/${p.path}` }))
+/** Menú de la tienda: el de Textos + locales y páginas a medida prendidas (sin repetir direcciones). */
+export function storeNav(tenant: Pick<Tenant, "slug" | "customPages" | "locales">, storefront: Pick<Storefront, "nav">): Link[] {
+  // Locales (tiendas físicas) prendidos y con al menos uno listo: van antes de las páginas a medida.
+  const locales = publicLocales(tenant).length ? [{ label: localesOf(tenant).label, href: LOCALES_ROUTE }] : [];
+  const extra = [...locales, ...enabledCustomPages(tenant).map((p) => ({ label: p.label, href: `/${p.path}` }))]
     .filter((l) => !storefront.nav.some((n) => n.href === l.href));
-  return [...storefront.nav, ...extra];
+  // Antes de «Contacto» si el menú lo tiene (suele ser el último).
+  const at = storefront.nav.findIndex((n) => n.href === "/contacto");
+  return at < 0 ? [...storefront.nav, ...extra] : [...storefront.nav.slice(0, at), ...extra, ...storefront.nav.slice(at)];
 }

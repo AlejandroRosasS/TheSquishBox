@@ -128,6 +128,11 @@ export const OTHER_IMAGES = {
     where: "En el pago, junto al número de Yape (132 × 132 px). Tiene que verse nítido para que lo puedan escanear.",
     tip: "Usa la imagen que descargas en Yape («Mi QR» › Descargar), sin capturas de pantalla recortadas.",
   },
+  local: {
+    label: "Foto del local", size: "1280 × 800 px", shape: "horizontal 16:10",
+    where: "En la página Locales: la primera es la principal (tarjeta y ficha del local) y las demás van debajo, en miniatura. Google también la usa para tu local.",
+    tip: "La primera, de la fachada o la entrada, para que te reconozcan al llegar. Las demás, del interior.",
+  },
   supply: {
     label: "Foto del insumo", size: "1080 × 1080 px", shape: "cuadrada 1:1",
     where: "En el inventario y, si el insumo se ofrece en una página a medida (p. ej. el configurador de arreglos), como miniatura cuadrada para el cliente.",

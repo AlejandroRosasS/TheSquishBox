@@ -137,6 +137,15 @@ export function SettingsView() {
           </div>
           {mounted && inv.data.enabled && <Link className="a-btn" href="/admin/inventario" style={{ alignSelf: "flex-start" }}>Ir a Inventario</Link>}
         </section>
+        <section className="a-card" aria-labelledby="aj-locales" style={{ marginTop: 16 }}>
+          <div className="row between g3">
+            <div className="grow">
+              <b id="aj-locales">Tiendas físicas</b>
+              <p className="a-cap">Página «Locales» con dirección, fotos, mapa, «Cómo llegar» y horario de cada local, o atención solo con cita. Se prende y se edita en su propia pantalla.</p>
+            </div>
+          </div>
+          <Link className="a-btn" href="/admin/locales" style={{ alignSelf: "flex-start", marginTop: 12 }}>Ir a Tiendas físicas</Link>
+        </section>
         <CustomPagesSettings />
       </div>
       <div role="tabpanel" id="aj-panel-suscripcion" aria-labelledby="aj-tab-suscripcion" hidden={tab !== "suscripcion"}>

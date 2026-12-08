@@ -1,3 +1,5 @@
+import type { LocalesConfig } from "./locales";
+
 export type PaletteTokens = {
   name: string;
   bg: string;
@@ -53,6 +55,8 @@ export type Tenant = {
   notes?: string;
   /** Páginas a medida prendidas por la marca (ver src/lib/customPages.ts), por clave de módulo. */
   customPages?: Record<string, { enabled: boolean; label: string; path: string; /** Datos públicos del módulo (sin costos), los publica su panel. */ data?: unknown }>;
+  /** Locales (tiendas físicas) de la marca: se editan en Admin › Tiendas físicas (ver src/lib/locales.ts). */
+  locales?: Partial<LocalesConfig>;
 };
 
 export type Variant = {

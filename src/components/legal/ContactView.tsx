@@ -6,6 +6,8 @@ import { Rich } from "@/components/Rich";
 import { ContactForm } from "@/components/party/ContactForm";
 import { IconClock, IconInstagram, IconMail, IconPin, IconWhatsApp } from "@/components/Icons";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
+import Link from "next/link";
+import { LOCALES_ROUTE, localesOf, publicLocales } from "@/lib/locales";
 
 /**
  * Página Contacto: datos de la marca + formulario (motivo, mensaje y datos del cliente).
@@ -19,7 +21,8 @@ export function ContactView({ bundle }: { bundle: TenantBundle }) {
   const wa = show.phone ? whatsappLink(b.phone) : null;
   const ig = `https://www.instagram.com/${tenant.instagram}/`;
   const mail = !show.email || isPlaceholder(b.email) ? null : `mailto:${b.email}`;
-  const anyData = Object.values(show).some(Boolean);
+  const locales = publicLocales(tenant);
+  const anyData = Object.values(show).some(Boolean) || locales.length > 0;
   const withForm = tenant.customOrder.enabled && isContactForm(tenant);
   return (
     <div className="wrap" style={{ paddingBlock: "48px 96px" }}>
@@ -39,6 +42,7 @@ export function ContactView({ bundle }: { bundle: TenantBundle }) {
                 {show.email && <li><IconMail size="sm" /><div><span className="label">Correo</span>{mail ? <a className="link" href={mail}>{b.email}</a> : <span>{b.email}</span>}</div></li>}
                 {show.instagram && <li><IconInstagram size="sm" /><div><span className="label">Instagram</span><a className="link" href={ig} target="_blank" rel="noreferrer">@{tenant.instagram}</a></div></li>}
                 {show.address && <li><IconPin size="sm" /><div><span className="label">Dirección</span><span>{b.address}</span></div></li>}
+                {locales.length > 0 && <li><IconPin size="sm" /><div><span className="label">{localesOf(tenant).label}</span><Link className="link" href={LOCALES_ROUTE}>{locales.length === 1 ? `Visítanos en ${locales[0].name}` : `Ver nuestros ${locales.length} locales`}</Link></div></li>}
                 {show.hours && <li><IconClock size="sm" /><div><span className="label">Horario de atención</span><span>{b.hours}</span></div></li>}
               </ul>
             </div>
