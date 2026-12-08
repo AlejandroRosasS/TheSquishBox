@@ -8,7 +8,7 @@ import { limaToday, makePricer } from "@/lib/sales/pricer";
 import { promptCampaigns, salesPrompt } from "@/lib/sales/prompt";
 import { saleRow } from "@/lib/sales/rows";
 import { existingRefs, salesContext } from "@/lib/sales/server";
-import { downloadFile, linkChat, tenantsOfChat, webhookSecret, type TgChat } from "@/lib/telegram/bot";
+import { downloadFile, ensureCommands, linkChat, tenantsOfChat, webhookSecret, type TgChat } from "@/lib/telegram/bot";
 import { onVtaButton, onVtaText, startVta } from "@/lib/telegram/vta";
 import { citasMessage, confirmFromBot, parseDay } from "@/lib/telegram/citas";
 import { tenantSlug } from "@/lib/tenant";
@@ -64,6 +64,8 @@ export async function POST(req: NextRequest) {
   }
   if (!serviceConfigured()) return NextResponse.json({ ok: false, message: "Falta SUPABASE_SECRET_KEY" }, { status: 503 });
   const update = (await req.json().catch(() => ({}))) as Update;
+  // Menú «/» con /citas, /vta…: los bots ya vinculados lo reciben con el primer mensaje.
+  await ensureCommands().catch(() => {});
   try {
     if (update.callback_query) await onButton(update.callback_query);
     else if (update.message) await onMessage(update.message);

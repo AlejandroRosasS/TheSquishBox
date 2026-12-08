@@ -6,7 +6,7 @@ import { track } from "@/lib/analytics";
 import { directionsUrl, fmtDate, fmtTime, openState, upcomingClosures, wazeUrl, type Local, type OpenState } from "@/lib/locales";
 import { whatsappLink } from "@/lib/format";
 import { IconCalendar, IconPin, IconWhatsApp } from "@/components/Icons";
-import { bookPath, type PublicAgenda } from "@/lib/agendas";
+import { MY_APPOINTMENTS_ROUTE, bookPath, type PublicAgenda } from "@/lib/agendas";
 
 /**
  * «Abierto ahora · cierra a las 7 p. m.» en hora de Lima. Se calcula en el navegador
@@ -68,6 +68,7 @@ export function LocalActions({ local, brandWhatsapp, brandName, agenda }: { loca
           <IconCalendar size="sm" /> Reservar cita
         </Link>
       )}
+      {agenda && <Link className="btn ghost" href={MY_APPOINTMENTS_ROUTE}>Ya tengo cita</Link>}
       {bookHref && (
         <a className="btn" href={bookHref} target="_blank" rel="noreferrer" onClick={() => track("book_appointment", { local: local.name, channel: "whatsapp" })}>
           <IconWhatsApp size="sm" /> Reservar cita
