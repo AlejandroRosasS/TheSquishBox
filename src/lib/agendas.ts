@@ -11,6 +11,8 @@ import { DAYS, emptyWeek, fmtTime, type Closure, type DayKey, type TimeRange, ty
 
 export const BOOK_ROUTE = "/reservar";
 export const APPOINTMENT_ROUTE = "/cita";
+/** «¿Ya tienes una cita?»: el cliente escribe su correo y le llegan sus citas (no hay cuentas de cliente). */
+export const MY_APPOINTMENTS_ROUTE = "/cita";
 export const CITAS_ADMIN_ROUTE = "/admin/citas";
 
 export type Modality = "presencial" | "video" | "llamada";

@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { IconAlert, IconCalendar, IconClock, IconPin, IconVideo, IconWhatsApp } from "@/components/Icons";
 import { whatsappLink } from "@/lib/format";
 import { fullAddress, publicLocales } from "@/lib/locales";
-import { APPT_STATUS_LABEL, MODALITY_LABEL, bookPath, fmtMinutes, fmtWhen, icsFile } from "@/lib/agendas";
+import { APPT_STATUS_LABEL, MODALITY_LABEL, MY_APPOINTMENTS_ROUTE, bookPath, fmtMinutes, fmtWhen, icsFile } from "@/lib/agendas";
 import { appointmentByToken, cancelAppointment, type PublicAppointment } from "@/lib/db/appointments";
 import { partyCode } from "@/lib/db/orders";
 import { track } from "@/lib/analytics";
@@ -37,16 +37,17 @@ export function AppointmentView({ token }: { token: string }) {
   }, [token, source, tenant.slug]);
 
   if (failed) {
-    return <Box><p className="body">No pudimos abrir tu cita. Revisa tu conexión y vuelve a cargar la página.</p></Box>;
+    return <AppointmentShell><p className="body">No pudimos abrir tu cita. Revisa tu conexión y vuelve a cargar la página.</p></AppointmentShell>;
   }
-  if (ap === undefined) return <Box />;
+  if (ap === undefined) return <AppointmentShell />;
   if (!ap) {
     return (
-      <Box>
+      <AppointmentShell>
         <h1 className="h3" style={{ margin: 0 }}>No encontramos esta cita</h1>
         <p className="body muted">Revisa que el link esté completo (viene en el correo de tu reserva).</p>
-        <Link className="btn ghost" href="/">Ir a la tienda</Link>
-      </Box>
+        <Link className="btn" href={MY_APPOINTMENTS_ROUTE}>Buscar mis citas con mi correo</Link>
+        <Link className="textlink" href="/">Ir a la tienda</Link>
+      </AppointmentShell>
     );
   }
 
@@ -86,7 +87,7 @@ export function AppointmentView({ token }: { token: string }) {
   };
 
   return (
-    <Box>
+    <AppointmentShell>
       <p className="eyebrow">Cita N.º {code}</p>
       <h1 className="h3" style={{ margin: 0 }}>{ap.name ? `${ap.name}, ` : ""}{ap.status === "cancelled" ? "esta cita está cancelada" : ap.status === "pending" ? "tu cita está por confirmar" : ap.status === "confirmed" ? (future ? "te esperamos" : "esta cita ya pasó") : `estado: ${APPT_STATUS_LABEL[ap.status].toLowerCase()}`}</h1>
       <ul className="bk-sum-list" style={{ textAlign: "left", alignSelf: "stretch" }}>
@@ -114,12 +115,12 @@ export function AppointmentView({ token }: { token: string }) {
       {error && <div className="alert" role="alert"><IconAlert /><span className="small">{error}</span></div>}
       {ap.status === "cancelled" && agendaLive && <Link className="btn" href={bookPath(agendaLive)}>Reservar otra hora</Link>}
       {wa && <a className="textlink" href={wa} target="_blank" rel="noreferrer"><IconWhatsApp size="sm" /> ¿Quieres cambiar algo? Escríbenos</a>}
-    </Box>
+    </AppointmentShell>
   );
 }
 
 /** La página vive fuera del menú de la tienda (como la del pedido): solo el logo arriba. */
-function Box({ children }: { children?: React.ReactNode }) {
+export function AppointmentShell({ children }: { children?: React.ReactNode }) {
   const { tenant } = useStore();
   return (
     <>
