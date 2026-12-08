@@ -16,6 +16,7 @@ import { PLAN_LABEL } from "@/lib/plans";
 import { isManager } from "@/lib/team/roles";
 import { fullAddress, localesOf } from "@/lib/locales";
 import { partyCode } from "@/lib/db/orders";
+import { formatPrice } from "@/lib/format";
 import {
   APPT_STATUS_LABEL, BOOK_ROUTE, MODALITY_LABEL, agendaProblems, fmtDay, fmtMinutes, fmtTime, fmtWhen, limaDate, limaTime, newAgenda,
   type Agenda, type AgendaType, type AppointmentStatus, type Modality,
@@ -130,6 +131,14 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
     toast(e ?? msg);
   };
 
+  const markPaid = async (a: Appt) => {
+    if (!window.confirm(`¿Recibiste el adelanto de ${formatPrice(a.deposit, bundle.tenant.currency)} de ${a.customer.name}? La cita se confirma y le avisamos por correo.`)) return;
+    setBusy(a.id);
+    const e = await c.markDepositPaid(a);
+    setBusy(null);
+    toast(e ?? "Adelanto recibido: la cita quedó confirmada");
+  };
+
   if (!c.appts || !c.agendas) return <p className="a-cap">Cargando…</p>;
   if (!c.agendas.length && !c.appts.length) {
     return (
@@ -176,12 +185,20 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
                     <div className="row g2" style={{ flexWrap: "wrap" }}>
                       <b>{a.customer.name}</b>
                       <span className={`st ${ST_CLASS[a.status]}`}>{APPT_STATUS_LABEL[a.status]}{a.status === "cancelled" && a.cancelledBy ? ` (${a.cancelledBy})` : ""}</span>
+                      {a.deposit > 0 && (
+                        <span className={`st ${a.payStatus === "paid" ? "pagado" : a.payStatus === "refunded" ? "devuelto" : "pend"}`}>
+                          {a.payStatus === "paid" ? "Adelanto pagado" : a.payStatus === "refunded" ? "Adelanto devuelto" : `Falta adelanto${a.payMethod === "yape" ? " (Yape)" : a.payMethod === "tarjeta" ? " (tarjeta)" : ""}`} · {formatPrice(a.deposit, bundle.tenant.currency)}
+                        </span>
+                      )}
                     </div>
                     <span className="a-cap">{[a.typeName, ag ? `${ag.name} · ${MODALITY_LABEL[ag.modality]}` : "", a.product].filter(Boolean).join(" · ")}</span>
                     <span className="a-cap">{[a.customer.phone, a.customer.email].filter(Boolean).join(" · ")}{k ? <> · <Link href={`/admin/pedidos/${k}`}>{k}</Link></> : null}</span>
                     {a.note && <p className="a-cap" style={{ whiteSpace: "pre-wrap", color: "var(--a-text)" }}>«{a.note}»</p>}
                   </div>
                   <div className="row g2 ct-actions">
+                    {a.deposit > 0 && a.payStatus === "pending" && (a.status === "pending" || a.status === "confirmed") && (
+                      <button className="a-btn primary sm" type="button" disabled={busy === a.id} onClick={() => void markPaid(a)}>Adelanto recibido</button>
+                    )}
                     {a.status === "pending" && !past && <button className="a-btn primary sm" type="button" disabled={busy === a.id} onClick={() => void act(a, "confirmed", "Cita confirmada: le avisamos por correo")}>Confirmar</button>}
                     {(a.status === "confirmed" || a.status === "pending") && past && (
                       <>
@@ -229,6 +246,9 @@ function waMessage(a: Appt, ag: Agenda | undefined, o: { brand: string; first: s
   if (a.status === "no_show") return { label: "Ofrecer otra hora", text: `${hi} Te esperamos en tu cita del ${when}. ¿Todo bien? Si quieres, eliges otra hora aquí: ${book}` };
   if (a.status === "done") return { label: "Agradecer", text: `${hi} ¡Gracias por venir! Cualquier cosa que necesites, nos escribes por aquí.` };
   if (o.past) return { label: "Escribir", text: `${hi} Te escribimos por tu cita del ${when}.` };
+  if (a.status === "pending" && a.deposit > 0 && a.payStatus === "pending") {
+    return { label: "Pedir el adelanto", text: `${hi} Separamos tu cita del ${when}${what}. Para confirmarla falta el adelanto de S/ ${a.deposit.toFixed(2)}: puedes pagarlo con Yape y mandarnos la captura por aquí.` };
+  }
   if (a.status === "pending") return { label: "Pedir confirmación", text: `${hi} Recibimos tu reserva para el ${when}${what}. ¿Nos confirmas que vienes? ${where}`.trim() };
   return { label: "Recordar", text: `${hi} Te recordamos tu cita: ${when}${what}. ${where}`.trim() };
 }
@@ -478,11 +498,15 @@ function AgendaForm({ draft: d, setDraft, locales, saving, error, onSave, onCanc
               <label htmlFor={`ag-t${i}-price`}>Precio (opcional)</label>
               <div className="a-prefix"><span>S/</span><input id={`ag-t${i}-price`} inputMode="decimal" value={t.price ?? ""} onChange={(e) => { const n = Number(e.target.value.replace(",", ".")); setType(i, { price: e.target.value && Number.isFinite(n) && n > 0 ? n : undefined }); }} /></div>
             </div>
+            <div className="a-field">
+              <label htmlFor={`ag-t${i}-dep`}>Adelanto (opcional)</label>
+              <div className="a-prefix"><span>S/</span><input id={`ag-t${i}-dep`} inputMode="decimal" value={t.deposit ?? ""} onChange={(e) => { const n = Number(e.target.value.replace(",", ".")); setType(i, { deposit: e.target.value && Number.isFinite(n) && n > 0 ? n : undefined }); }} /></div>
+            </div>
             {d.types.length > 1 && <button className="a-btn ghost sm danger" type="button" style={{ alignSelf: "flex-end" }} aria-label={`Quitar ${t.name || `tipo ${i + 1}`}`} onClick={() => edit({ types: d.types.filter((_, j) => j !== i) })}><AITrash size="sm" /></button>}
           </div>
         ))}
         {d.types.length < 8 && <button className="a-btn ghost sm" type="button" style={{ alignSelf: "flex-start" }} onClick={addType}><AIPlus size="sm" /> Otro tipo de cita</button>}
-        <p className="a-cap">El precio solo se muestra como referencia: la cita no se paga al reservar.</p>
+        <p className="a-cap">El precio solo se muestra como referencia. Si pones un <b>adelanto</b>, el cliente lo paga para separar la hora (con tarjeta si tienes Culqi activo, o con Yape) y la cita se confirma al recibirlo. Con tarjeta, si no paga en 30 minutos la hora se libera sola; con Yape, tú marcas «Adelanto recibido».</p>
       </fieldset>
 
       <fieldset className="stack g3" style={{ border: 0, padding: 0, margin: 0 }}>

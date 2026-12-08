@@ -49,6 +49,8 @@ export async function GET(req: NextRequest) {
     const r = await dispatchAlerts(db, siteOrigin(req), 40_000);
     // Correos pidiendo reseña (a los 3 días de entregado). Un problema aquí no afecta los avisos de pedidos.
     const reviews = await sendReviewEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
+    // Horas separadas con tarjeta que no se pagaron en 30 minutos: se liberan (migración 0034; sin ella no hace nada).
+    const expired = await db.rpc("expire_unpaid_appointments").then((x) => (x.error ? 0 : Number(x.data) || 0), () => 0);
     // Correos de citas: confirmación, recordatorio del día anterior y cancelación por el equipo.
     const appts = await sendAppointmentEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
     // Resumen de las citas del día (una vez por la mañana).
@@ -56,7 +58,7 @@ export async function GET(req: NextRequest) {
     const ga = await sendGaPurchases(db).catch(() => ({ sent: 0, failed: 0 }));
     // Cancelados o devueltos después de contarse como compra → devolución en Analytics.
     const refunds = await sendGaRefunds(db).catch(() => ({ sent: 0, failed: 0 }));
-    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, appointmentEmails: appts, appointmentDigest: digest, gaPurchases: ga, gaRefunds: refunds });
+    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, appointmentEmails: appts, appointmentDigest: digest, expiredHolds: expired, gaPurchases: ga, gaRefunds: refunds });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "" }, { status: 500 });
   }

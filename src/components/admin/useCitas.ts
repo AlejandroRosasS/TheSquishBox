@@ -23,11 +23,16 @@ export type Appt = {
   note: string;
   marketing: boolean;
   cancelledBy: string | null;
+  /** Adelanto (migración 0034): 0 = sin adelanto. */
+  deposit: number;
+  payStatus: "none" | "pending" | "paid" | "refunded";
+  payMethod: string | null;
 };
 
 type ApptRow = {
   id: string; order_id: string | null; agenda_id: string; type_name: string; minutes: number; starts_at: string; ends_at: string; status: AppointmentStatus;
   customer: Record<string, unknown> | null; product: Record<string, unknown> | null; note: string; consent: Record<string, unknown> | null; cancelled_by: string | null;
+  deposit?: number | string | null; pay_status?: string | null; pay_method?: string | null;
   orders: { number: number; party: Record<string, unknown> | null } | null;
 };
 
@@ -47,6 +52,9 @@ const toAppt = (r: ApptRow): Appt => ({
   note: r.note ?? "",
   marketing: r.consent?.marketing === true,
   cancelledBy: r.cancelled_by,
+  deposit: Number(r.deposit) || 0,
+  payStatus: (["pending", "paid", "refunded"].includes(r.pay_status ?? "") ? r.pay_status : "none") as Appt["payStatus"],
+  payMethod: r.pay_method ?? null,
 });
 
 /** Estado del pedido (orders.status) que acompaña a cada estado de la cita. */
@@ -69,7 +77,7 @@ const toRow = (a: AgendaDraft) => ({
   video_link: a.modality === "video" ? a.videoLink.trim() : "",
   hours: a.hours,
   closures: a.closures.filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date)),
-  types: a.types.map((t) => ({ id: t.id, name: t.name.trim(), minutes: t.minutes, ...(t.price ? { price: t.price } : {}), ...(t.description?.trim() ? { description: t.description.trim() } : {}) })),
+  types: a.types.map((t) => ({ id: t.id, name: t.name.trim(), minutes: t.minutes, ...(t.price ? { price: t.price } : {}), ...(t.deposit ? { deposit: t.deposit } : {}), ...(t.description?.trim() ? { description: t.description.trim() } : {}) })),
   slot_step: a.slotStep,
   buffer_min: a.bufferMin,
   notice_hours: a.noticeHours,
@@ -117,12 +125,15 @@ export function useCitas() {
     }
     if (!ready) return;
     const since = new Date(Date.now() - 45 * 86400000).toISOString();
-    const [ag, ap] = await Promise.all([
+    const cols = "id, order_id, agenda_id, type_name, minutes, starts_at, ends_at, status, customer, product, note, consent, cancelled_by, orders(number, party)";
+    const appts = (extra: string) =>
+      db.client.from("appointments").select(cols + extra).eq("tenant_id", ready.tenantId).gte("starts_at", since).order("starts_at").limit(1000);
+    const [ag, ap0] = await Promise.all([
       db.client.from("agendas").select("*").eq("tenant_id", ready.tenantId).order("position").order("created_at"),
-      db.client.from("appointments")
-        .select("id, order_id, agenda_id, type_name, minutes, starts_at, ends_at, status, customer, product, note, consent, cancelled_by, orders(number, party)")
-        .eq("tenant_id", ready.tenantId).gte("starts_at", since).order("starts_at").limit(1000),
+      appts(", deposit, pay_status, pay_method"),
     ]);
+    // Sin la migración 0034 no existen las columnas del adelanto: se leen las citas sin ellas.
+    const ap = ap0.error && /deposit|pay_status|pay_method/i.test(ap0.error.message) ? await appts("") : ap0;
     if (ag.error || ap.error) {
       const msg = (ag.error ?? ap.error)!.message;
       // Sin la migración 0033 las tablas no existen.
@@ -176,6 +187,23 @@ export function useCitas() {
     return null;
   };
 
+  /** Marca el adelanto como recibido (Yape): el pedido R- queda pagado y la base confirma la cita si la agenda confirma sola. */
+  const markDepositPaid = async (ap: Appt): Promise<string | null> => {
+    if (!db) {
+      const l = readLocal();
+      writeLocal({ ...l, appts: l.appts.map((x) => (x.id === ap.id ? { ...x, payStatus: "paid" } : x)) });
+      return null;
+    }
+    if (!ready) return "La marca no está cargada en la base.";
+    if (!ap.orderId) return "Esta cita no tiene pedido.";
+    const r = await db.client.from("orders").update({ payment_status: "paid" }).eq("id", ap.orderId).eq("tenant_id", ready.tenantId).neq("payment_status", "paid").select("id");
+    if (r.error) return r.error.message;
+    await db.client.from("order_events").insert({ tenant_id: ready.tenantId, order_id: ap.orderId, kind: "paid", text: `Adelanto de la cita recibido${ap.payMethod === "yape" ? " por Yape" : ""} (marcado por el equipo)` });
+    kickAlerts();
+    await load();
+    return null;
+  };
+
   /** Cambia el estado de una cita y de su pedido (R-0000). Al confirmar o cancelar, el cliente recibe un correo. */
   const setStatus = async (ap: Appt, status: AppointmentStatus): Promise<string | null> => {
     if (!db) {
@@ -201,5 +229,5 @@ export function useCitas() {
     return null;
   };
 
-  return { agendas, appts, missing, error, demo: !db, load, saveAgenda, deleteAgenda, setStatus };
+  return { agendas, appts, missing, error, demo: !db, load, saveAgenda, deleteAgenda, setStatus, markDepositPaid };
 }

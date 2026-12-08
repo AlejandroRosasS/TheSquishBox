@@ -23,6 +23,9 @@ type Row = {
   confirmed_email_at: string | null;
   reminder_email_at: string | null;
   cancel_email_at: string | null;
+  deposit?: number | string | null;
+  pay_status?: string | null;
+  pay_method?: string | null;
   agendas: { name: string; modality: string; local_id: string | null; video_link: string } | null;
   orders: { number: number } | null;
 };
@@ -41,14 +44,18 @@ export async function sendAppointmentEmails(db: SupabaseClient, origin: string):
   const { data: t } = await db.from("tenants").select("id").eq("slug", tenantSlug()).maybeSingle();
   if (!t) return out;
   const now = Date.now();
-  const { data, error } = await db
-    .from("appointments")
-    .select("id, token, status, type_name, minutes, starts_at, created_at, customer, cancelled_by, booked_email_at, confirmed_email_at, reminder_email_at, cancel_email_at, agendas(name, modality, local_id, video_link), orders(number)")
-    .eq("tenant_id", t.id)
-    .in("status", ["pending", "confirmed", "cancelled"])
-    .gt("starts_at", new Date(now).toISOString())
-    .order("starts_at")
-    .limit(200);
+  const query = (extra: string) =>
+    db
+      .from("appointments")
+      .select("id, token, status, type_name, minutes, starts_at, created_at, customer, cancelled_by, booked_email_at, confirmed_email_at, reminder_email_at, cancel_email_at, agendas(name, modality, local_id, video_link), orders(number)" + extra)
+      .eq("tenant_id", t.id)
+      .in("status", ["pending", "confirmed", "cancelled"])
+      .gt("starts_at", new Date(now).toISOString())
+      .order("starts_at")
+      .limit(200);
+  let { data, error } = await query(", deposit, pay_status, pay_method");
+  // Sin la migración 0034 no existen las columnas del adelanto.
+  if (error && /deposit|pay_status|pay_method/i.test(error.message)) ({ data, error } = await query(""));
   // Sin la migración 0033 la consulta falla: no hay citas.
   if (error || !data?.length) return out;
 
@@ -57,7 +64,9 @@ export async function sendAppointmentEmails(db: SupabaseClient, origin: string):
   for (const row of data as unknown as Row[]) {
     if (!/^\S+@\S+\.\S+$/.test(row.customer?.email ?? "")) continue;
     const start = Date.parse(row.starts_at);
-    if (row.status === "pending" && !row.booked_email_at) jobs.push({ row, kind: "booked" });
+    const payDue = Number(row.deposit) > 0 && row.pay_status === "pending";
+    // Con tarjeta, el cliente paga al toque (o la hora se libera en 30 minutos): solo va el correo de confirmación.
+    if (row.status === "pending" && !row.booked_email_at && !(payDue && row.pay_method === "tarjeta")) jobs.push({ row, kind: "booked" });
     else if (row.status === "confirmed" && !row.confirmed_email_at) jobs.push({ row, kind: "confirmed" });
     else if (
       row.status === "confirmed" && !row.reminder_email_at && start - now <= 24 * HOUR && start - now > HOUR &&
@@ -82,8 +91,21 @@ export async function sendAppointmentEmails(db: SupabaseClient, origin: string):
       const url = absoluteUrl(bundle.tenant.domain, `${APPOINTMENT_ROUTE}/${row.token}`) ?? `${origin}${APPOINTMENT_ROUTE}/${row.token}`;
       const detail = [`Cuándo: ${when} (hora de Lima)`, `${row.type_name}${row.minutes ? ` · ${fmtMinutes(row.minutes)}` : ""}`, `Dónde: ${where}`];
       const video = modality === "video" && ag?.video_link ? [`Link de la videollamada: ${ag.video_link}`] : [];
+      const payDue = Number(row.deposit) > 0 && row.pay_status === "pending";
+      const yape = bundle.tenant.payments.methods.includes("yape") ? bundle.tenant.payments.yape : undefined;
+      const deposit = `S/ ${Number(row.deposit).toFixed(2)}`;
       const mail =
-        kind === "booked"
+        kind === "booked" && payDue
+          ? {
+              subject: `Separamos tu hora: falta el adelanto${code ? ` · ${code}` : ""} · ${brand}`,
+              lines: [
+                `Hola ${nombre}, separamos tu hora. Para confirmar la cita falta el adelanto de ${deposit}.`,
+                yape?.phone ? `Yapea ${deposit} al ${yape.phone}${yape.holder ? ` (${yape.holder})` : ""} y mándanos la captura por WhatsApp. También puedes pagar desde el link de tu cita.` : "Paga el adelanto desde el link de tu cita.",
+                ...detail,
+              ],
+              field: "booked_email_at",
+            }
+          : kind === "booked"
           ? { subject: `Recibimos tu reserva${code ? ` ${code}` : ""} · ${brand}`, lines: [`Hola ${nombre}, recibimos tu reserva. Te confirmamos la hora lo antes posible.`, ...detail], field: "booked_email_at" }
           : kind === "confirmed"
             ? { subject: `Tu cita está confirmada: ${when}`, lines: [`Hola ${nombre}, tu cita${code ? ` ${code}` : ""} con ${brand} está confirmada.`, ...detail, ...video], field: "confirmed_email_at" }
@@ -96,7 +118,7 @@ export async function sendAppointmentEmails(db: SupabaseClient, origin: string):
           brand,
           subject: mail.subject,
           lines: mail.lines,
-          button: kind === "cancel" ? "Ver la cita" : "Ver o cancelar mi cita",
+          button: kind === "cancel" ? "Ver la cita" : kind === "booked" && payDue ? "Pagar o ver mi cita" : "Ver o cancelar mi cita",
           url,
           foot: `Te escribimos porque reservaste una cita con ${brand}.`,
         },

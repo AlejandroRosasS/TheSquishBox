@@ -22,7 +22,15 @@ export const MODALITY_LABEL: Record<Modality, string> = {
   llamada: "Llamada",
 };
 
-export type AgendaType = { id: string; name: string; minutes: number; price?: number; description?: string };
+export type AgendaType = {
+  id: string;
+  name: string;
+  minutes: number;
+  price?: number;
+  description?: string;
+  /** Adelanto en soles para separar la hora (migración 0034). Sin adelanto = se reserva sin pagar. */
+  deposit?: number;
+};
 
 /** Lo que ve la tienda (public_agendas): sin el link de videollamada. */
 export type PublicAgenda = {
@@ -94,9 +102,11 @@ export function readTypes(v: unknown): AgendaType[] {
       if (!id || !name || !minutes || seen.has(id)) return null;
       seen.add(id);
       const price = Number(r.price);
+      const deposit = Math.round(Number(r.deposit) * 100) / 100;
       return {
         id, name, minutes,
         ...(r.price != null && r.price !== "" && Number.isFinite(price) && price >= 0 ? { price } : {}),
+        ...(Number.isFinite(deposit) && deposit > 0 ? { deposit } : {}),
         ...(str(r.description).trim() ? { description: str(r.description).trim() } : {}),
       };
     })
