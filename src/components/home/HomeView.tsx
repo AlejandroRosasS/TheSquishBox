@@ -50,7 +50,9 @@ export function HomeView({ bundle }: { bundle: TenantBundle }) {
           <nav className="hls" aria-label="Accesos rápidos">
             {sf.highlights.map((h, i) => (
               <Link className="hl" href={h.href} key={i}>
-                <span className="c" style={hlStyle(h)}><Figure name={h.icon} /></span>
+                <span className={`c${h.image ? " img" : ""}`} style={h.image ? undefined : hlStyle(h)}>
+                  {h.image ? <Photo src={h.image} alt="" slot={SLOTS.highlight} loading="lazy" /> : <Figure name={h.icon} />}
+                </span>
                 {h.label}
               </Link>
             ))}
