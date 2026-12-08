@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminPage, Switch } from "../AdminPage";
@@ -9,7 +10,9 @@ import { HelpLink } from "../HelpLink";
 import { ImageSizeHint } from "../ImageSize";
 import { PhotoPicker, Thumb } from "../PhotoPicker";
 import { AIDown, AIPlus, AITrash, AIUp } from "../AdminIcons";
+import { useTenantUsage } from "../SubscriptionPanel";
 import { refreshStore } from "@/app/admin/actions";
+import { PLAN_LABEL } from "@/lib/plans";
 import { toPath } from "@/lib/customPages";
 import { businessOf, isPlaceholder } from "@/lib/legal";
 import {
@@ -51,6 +54,13 @@ export function LocalesAdminView() {
     void load();
   }, [load]);
 
+  // Tope de tiendas físicas según el plan (Shopin › Planes). Sin datos del plan, no se limita.
+  const { usage } = useTenantUsage();
+  const max = usage ? usage.plans[usage.plan].locales : null;
+  const atCap = max != null && cfg.items.length >= max;
+  const overCap = max != null && cfg.items.length > max;
+  const planName = usage ? PLAN_LABEL[usage.plan] : "";
+
   const dirty = useMemo(() => JSON.stringify(cfg) !== JSON.stringify(saved), [cfg, saved]);
   const ids = cfg.items.map((l) => l.id);
   const ready = cfg.items.filter((l) => l.visible && !localProblems(l).length);
@@ -90,6 +100,7 @@ export function LocalesAdminView() {
       if (seen.has(l.id)) return setError(`Dos locales usan la dirección «${l.id}». Cambia una.`);
       seen.add(l.id);
     }
+    if (overCap && cfg.items.length > saved.items.length) return setError(`Tu plan ${planName} permite ${max} ${max === 1 ? "tienda física" : "tiendas físicas"}. Quita una o cambia de plan en Ajustes › Suscripción.`);
     if (cfg.enabled && !ready.length) return setError("Para mostrar la página, deja al menos un local visible con nombre, dirección y horario.");
     setBusy(true);
     const next: LocalesConfig = { ...cfg, label: cfg.label.trim() || "Locales", title: cfg.title.trim() || "Nuestros locales" };
@@ -162,9 +173,18 @@ export function LocalesAdminView() {
           <h2 className="a-h2" id="loc-list">Locales ({cfg.items.length})</h2>
           <div className="row g2" style={{ flexWrap: "wrap" }}>
             {!cfg.items.length && !isPlaceholder(b.address) && b.address.trim() && <button className="a-btn" type="button" onClick={fromBusiness}>Usar mis datos de empresa</button>}
-            <button className="a-btn primary" type="button" onClick={add}><AIPlus size="sm" /> Nueva tienda</button>
+            <button className="a-btn primary" type="button" onClick={add} disabled={atCap}><AIPlus size="sm" /> Nueva tienda</button>
           </div>
         </div>
+        {max != null && (
+          <p className="a-cap" style={overCap ? { color: "var(--a-red)" } : undefined}>
+            {overCap
+              ? `Tienes ${cfg.items.length} tiendas y tu plan ${planName} permite ${max}. Quita las que sobran o `
+              : `Tu plan ${planName} permite hasta ${max} ${max === 1 ? "tienda física" : "tiendas físicas"}${atCap ? ". Para agregar más, " : ". "}`}
+            {(overCap || atCap) && <Link href="/admin/ajustes#suscripcion">cambia de plan</Link>}
+            {(overCap || atCap) && "."}
+          </p>
+        )}
         {!cfg.items.length && <p className="a-cap">Aún no tienes locales. Agrega el primero con «Nueva tienda».</p>}
         {cfg.items.map((l, i) => {
           const problems = localProblems(l);
@@ -384,7 +404,7 @@ function LocalEditor({ local: l, others, host, count, onChange, onRemove }: { lo
           <label htmlFor={`${p}-note`}>Nota visible (opcional)</label>
           <input id={`${p}-note`} className="a-input" maxLength={160} placeholder="Ej.: toca el timbre del 2.º piso" value={l.note ?? ""} onChange={(e) => onChange({ note: e.target.value || undefined })} />
         </div>
-        <div className="row between g3"><span>Recojo de pedidos web en este local</span><Switch on={!!l.pickup} onChange={(v) => onChange({ pickup: v })} label="Recojo de pedidos web" /></div>
+        <div className="row between g3"><span>Recojo de pedidos web en este local<br /><span className="a-cap">El cliente lo elige al pagar, en «Recojo».</span></span><Switch on={!!l.pickup} onChange={(v) => onChange({ pickup: v })} label="Recojo de pedidos web" /></div>
         <div className="row between g3"><span>Estacionamiento</span><Switch on={!!l.parking} onChange={(v) => onChange({ parking: v })} label="Estacionamiento" /></div>
         <div className="row between g3"><span>Accesible en silla de ruedas</span><Switch on={!!l.accessible} onChange={(v) => onChange({ accessible: v })} label="Accesible en silla de ruedas" /></div>
         <div className="row between g3"><div><span>Visible en la tienda</span><p className="a-cap">Apágalo para preparar un local antes de abrirlo.</p></div><Switch on={l.visible} onChange={(v) => onChange({ visible: v })} label="Local visible en la tienda" /></div>

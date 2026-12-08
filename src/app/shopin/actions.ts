@@ -312,7 +312,7 @@ export async function savePlans(rawPlans: Record<string, Record<string, string>>
       const v = Number(t);
       return Number.isFinite(v) && v >= 0 ? v : `${PLAN_LABEL[id]}: «${t}» no es un número válido.`;
     };
-    const fields = { price: val("price", false), storageMb: val("storageMb", true), visits: val("visits", true), orders: val("orders", true), emails: val("emails", true), telegram: val("telegram", true), videoMb: val("videoMb", false) };
+    const fields = { price: val("price", false), storageMb: val("storageMb", true), visits: val("visits", true), orders: val("orders", true), emails: val("emails", true), telegram: val("telegram", true), videoMb: val("videoMb", false), locales: val("locales", true) };
     const bad = Object.values(fields).find((v) => typeof v === "string");
     if (bad) return { ok: false, message: bad as string };
     plans[id] = fields as Record<string, number | null>;
