@@ -7,7 +7,9 @@ import { adClick, gaVisit } from "@/lib/analytics";
 /** Número de pedido visible: 42 → "0042". Las fiestas llevan prefijo: "F-0042"; los mensajes de Contacto, "C-0042". */
 export const orderCode = (n: number) => String(n).padStart(4, "0");
 /** `party`: el JSON guardado en orders.party (si es un mensaje de contacto, lleva kind "contact"). */
-export const partyCode = (n: number, party?: unknown) => `${isContactParty(party) ? "C" : isArrangementParty(party) ? "A" : "F"}-${orderCode(n)}`;
+export const partyCode = (n: number, party?: unknown) => `${isContactParty(party) ? "C" : isArrangementParty(party) ? "A" : isQuoteParty(party) ? "Q" : "F"}-${orderCode(n)}`;
+/** Pedido de cotización de un producto «a cotizar»: kind "quote". Código «Q-0042». */
+export const isQuoteParty = (party: unknown) => !!party && typeof party === "object" && (party as Record<string, unknown>).kind === "quote";
 /** Arreglo armado en el configurador a medida (Bloom): kind "arrangement". Código «A-0042». */
 export const isArrangementParty = (party: unknown) => !!party && typeof party === "object" && (party as Record<string, unknown>).kind === "arrangement";
 export const isContactParty = (party: unknown) => !!party && typeof party === "object" && (party as Record<string, unknown>).kind === "contact";
@@ -61,7 +63,20 @@ export type PlacePartyInput = {
   /** Fiesta: caja, cantidad, opciones… · Contacto: kind "contact", motivo (reason) y mensaje (idea). */
   party:
     | { box: string; qty: string; size: string; extras: string; idea: string; refs: string[] }
-    | { kind: "contact"; reason: string; idea: string; refs: string[] };
+    | { kind: "contact"; reason: string; idea: string; refs: string[] }
+    | QuoteParty;
+};
+
+/** Cotización pedida desde la ficha de un producto. consent = aceptó el tratamiento de datos (obligatorio) y, aparte, recibir novedades. */
+export type QuoteParty = {
+  kind: "quote";
+  product: { id: string; name: string };
+  answers: { q: string; a: string }[];
+  budget: string;
+  date: string;
+  idea: string;
+  refs: string[];
+  consent: { data: true; marketing: boolean; at: string };
 };
 
 export async function placePartyRequest(slug: string, input: PlacePartyInput): Promise<number> {
@@ -235,6 +250,20 @@ function arrangementOf(p: Record<string, unknown>): NonNullable<PartyRequest["ar
   };
 }
 
+function quoteOf(p: Record<string, unknown>): NonNullable<DbParty["quote"]> {
+  const prod = (p.product ?? {}) as Record<string, unknown>;
+  const consent = (p.consent ?? {}) as Record<string, unknown>;
+  const answers = (Array.isArray(p.answers) ? p.answers : []) as Record<string, unknown>[];
+  return {
+    productId: str(prod.id),
+    product: str(prod.name),
+    answers: answers.map((a) => ({ q: str(a.q), a: str(a.a) })).filter((a) => a.q && a.a),
+    budget: str(p.budget),
+    marketing: consent.marketing === true,
+    consentAt: str(consent.at),
+  };
+}
+
 export function toAdminParty(r: OrderRow): DbParty {
   const c = r.customer as Record<string, unknown>;
   const d = r.delivery as Record<string, unknown>;
@@ -246,6 +275,7 @@ export function toAdminParty(r: OrderRow): DbParty {
     dbId: r.id,
     ...(isContactParty(p) ? { contact: true, reason: str(p.reason) } : {}),
     ...(isArrangementParty(p) ? { arrangement: arrangementOf(p) } : {}),
+    ...(isQuoteParty(p) ? { quote: quoteOf(p) } : {}),
     name: str(c.name),
     when: whenShort(r.created_at),
     phone: str(c.phone),

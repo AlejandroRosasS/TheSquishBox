@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Product, Variant } from "@/lib/types";
 import { useStore } from "@/components/StoreContext";
-import { minQty } from "@/lib/catalog";
+import { canBuy, minQty } from "@/lib/catalog";
 import { unitsTotal } from "@/lib/campaigns";
 import { gaItem, gaValue, track, trackViewCart, rememberAdClick } from "@/lib/analytics";
 
@@ -65,7 +65,8 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
       items.flatMap((it) => {
         const product = catalog.products.find((p) => p.id === it.productId);
         const variant = product?.variants.find((v) => v.id === it.variantId);
-        if (!product || !variant) return [];
+        // Los productos que solo se cotizan no van al carrito (p. ej. un carrito guardado antes del cambio).
+        if (!product || !variant || !canBuy(product)) return [];
         // Un carrito guardado antes de que la marca pusiera un pedido mínimo se sube al mínimo.
         const qty = Math.max(minQty(product), it.qty);
         // Con tope de oferta, solo las unidades que quedan van a precio de oferta (igual que la base).

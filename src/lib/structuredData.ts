@@ -1,7 +1,7 @@
 import type { TenantBundle } from "@/tenants";
 import type { Line, Product, Variant } from "./types";
 import { asset } from "./assets";
-import { hasOptions, visibleProducts } from "./catalog";
+import { hasOptions, quoteOnly, visibleProducts } from "./catalog";
 import { googleCategoryOf, googleItemId, googlePhotos, googleShippingRate, productTypeOf, saleOf, variantAvailable, variantPath } from "./googleShopping";
 import { taxonomyUrl } from "./googleTaxonomy";
 import { businessOf, isPlaceholder, isShown, LEGAL_ROUTES } from "./legal";
@@ -123,7 +123,9 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
   const meta = productSeo(seo, p);
   const description = meta.description || p.description;
   const brand = { "@type": "Brand", name: tenant.name };
-  const ld: Ld = !hasOptions(p)
+  const ld: Ld = quoteOnly(p)
+    ? serviceLd(bundle, p, url, description)
+    : !hasOptions(p)
     ? {
         "@context": "https://schema.org",
         "@type": "Product",
@@ -168,6 +170,30 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
   void _ctx;
   const out: Ld = crumbs ? { "@context": "https://schema.org", "@graph": [node, crumbs] } : ld;
   return JSON.parse(JSON.stringify(out)) as Ld; // quita los campos vacíos (ej. sin envío publicado)
+}
+
+/**
+ * Producto que solo se cotiza: Service (sin oferta, Google no acepta Product sin precio).
+ * Con «Desde S/ X», una oferta con precio mínimo (PriceSpecification minPrice).
+ */
+function serviceLd(bundle: TenantBundle, p: Product, url: string, description: string): Ld {
+  const { tenant } = bundle;
+  const country = tenant.locale.split("-")[1] ?? "PE";
+  const home = abs(bundle, "/");
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "@id": `${url}#product`,
+    name: p.name,
+    description,
+    image: images(bundle, googlePhotos(bundle, p)),
+    url,
+    provider: home ? { "@id": `${home}#store` } : { "@type": "Organization", name: tenant.name },
+    areaServed: { "@type": "Country", name: country },
+    ...(p.priceFrom && p.priceFrom > 0
+      ? { offers: { "@type": "Offer", url, priceCurrency: tenant.currency, priceSpecification: { "@type": "PriceSpecification", minPrice: price(p.priceFrom), priceCurrency: tenant.currency } } }
+      : {}),
+  };
 }
 
 /** Migas para Google (BreadcrumbList): Inicio › Tienda › Línea › Producto. Sin «@context»: va dentro de un @graph. */
