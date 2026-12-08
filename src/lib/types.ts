@@ -130,7 +130,21 @@ export type Product = {
   dbId?: string;
   /** Direcciones anteriores (/p/<vieja>): redirigen a la actual. */
   oldSlugs?: string[];
+  /**
+   * Cómo se vende (combinables): buy = carrito; quote = «Pedir cotización» (sin precio fijo).
+   * Si falta, solo «buy». Ver canBuy/canQuote en catalog.ts.
+   */
+  saleModes?: SaleMode[];
+  /** Precio orientativo «Desde S/ X» de un producto que se cotiza (sin él dice «A cotizar»). */
+  priceFrom?: number;
+  /** Descripción larga por secciones («Qué incluye», «Cómo trabajamos»…). Líneas que empiezan con «- » son lista. */
+  sections?: ProductSection[];
+  /** Preguntas propias del formulario de cotización (máx. 5). */
+  quoteQuestions?: string[];
 };
+
+export type SaleMode = "buy" | "quote";
+export type ProductSection = { title: string; body: string };
 
 export type Line = { id: string; name: string; order: number };
 

@@ -1,7 +1,7 @@
 import type { TenantBundle } from "@/tenants";
 import type { GoogleCategory, Product, Variant } from "./types";
 import { asset } from "./assets";
-import { hasOptions, isSoldOut, minQty, unitsLeft, visibleProducts } from "./catalog";
+import { hasOptions, isSoldOut, minQty, quoteOnly, unitsLeft, visibleProducts } from "./catalog";
 import { policiesOf } from "./policies";
 import { productPath, productSeo } from "./seo";
 import { xmlText } from "./googleTaxonomy";
@@ -70,7 +70,8 @@ export function googleFeedXml(bundle: TenantBundle, origin: string, listed: bool
   const tag = (name: string, value: string | undefined) => (value ? `<g:${name}>${xmlText(value)}</g:${name}>` : "");
 
   const items: string[] = [];
-  for (const p of listed ? visibleProducts(bundle.catalog) : []) {
+  // Lo que solo se cotiza no tiene precio fijo: Merchant Center no lo acepta (en la ficha va como Service).
+  for (const p of listed ? visibleProducts(bundle.catalog).filter((x) => !quoteOnly(x)) : []) {
     const meta = productSeo(seo, p);
     const options = hasOptions(p);
     const category = googleCategoryOf(bundle, p);
@@ -149,6 +150,10 @@ export function catalogDiagnosis(bundle: TenantBundle): { store: Issue[]; produc
   if (!bundle.tenant.domain) store.push({ level: "error", text: "La marca no tiene dominio: Google necesita links completos." });
   const products = visibleProducts(bundle.catalog).map((p) => {
     const issues: Issue[] = [];
+    if (quoteOnly(p)) {
+      issues.push({ level: "info", text: "Se vende solo con cotización: no va a Google Shopping (en Google aparece como servicio)." });
+      return { id: p.id, name: p.name, issues };
+    }
     const meta = productSeo(bundle.seo, p);
     if (!p.images.length) issues.push({ level: "error", text: "Sin foto: Google no lo muestra." });
     const ref = p.variants.filter((v) => v.priceIsReference);

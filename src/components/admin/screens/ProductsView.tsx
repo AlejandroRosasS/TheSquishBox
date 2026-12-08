@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { asset } from "@/lib/assets";
-import { hasOptions, isSoldOut } from "@/lib/catalog";
+import { hasOptions, isSoldOut, quoteOnly, quotePriceLabel } from "@/lib/catalog";
 import { formatPrice } from "@/lib/format";
 import type { AdminProduct } from "@/lib/admin/types";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
@@ -20,6 +20,7 @@ const isTab = (s: string): s is TabId => TABS.some((t) => t.id === s);
 type Filter = "all" | "pub" | "draft" | "low";
 
 export function stockInfo(p: AdminProduct): { label: string; cls: string } {
+  if (quoteOnly(p)) return { label: "A cotizar", cls: "publicado" };
   if (p.stockMode === "none") return p.available === false ? { label: "Agotado", cls: "agotado" } : { label: "Sin control de stock", cls: "publicado" };
   if (p.status === "draft" && !p.variants.length) return { label: "Sin definir", cls: "borrador" };
   if (isSoldOut(p)) return { label: "Agotado", cls: "agotado" };
@@ -29,6 +30,7 @@ export function stockInfo(p: AdminProduct): { label: string; cls: string } {
 }
 
 export function priceSummary(p: AdminProduct): string {
+  if (quoteOnly(p)) return `Cotización · ${quotePriceLabel(p, "PEN").replace("A cotizar", "sin precio")}`;
   if (!p.variants.length || p.variants.every((v) => !v.price)) return "Sin precio";
   if (!hasOptions(p)) return formatPrice(p.variants[0].price);
   if (p.variants.length > 3) return `${p.variants.length} opciones · desde ${formatPrice(Math.min(...p.variants.map((v) => v.price)))}`;

@@ -1,5 +1,5 @@
 import { formatPrice } from "@/lib/format";
-import { dayLabel, isArrangementParty, isContactParty, orderCode, partyCode, pickupLocalOf, type OrderRow } from "@/lib/db/orders";
+import { dayLabel, isArrangementParty, isContactParty, isQuoteParty, orderCode, partyCode, pickupLocalOf, type OrderRow } from "@/lib/db/orders";
 
 export type AlertMessage = {
   /** Primera línea, también asunto del correo. */
@@ -67,6 +67,23 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
         title: `Nuevo mensaje de contacto ${code}`,
         lines: [who, reason ? `Motivo: ${reason}` : "", str(c.email), str(p.idea)].filter(Boolean),
         oneLine: [code, str(c.name), reason, str(p.idea).replace(/\s+/g, " ").slice(0, 120)].filter(Boolean).join(" · "),
+        url: `${origin}/admin/pedidos/${code}`,
+      };
+    }
+    if (isQuoteParty(p)) {
+      const prod = (p.product ?? {}) as Record<string, unknown>;
+      const answers = (Array.isArray(p.answers) ? p.answers : []) as Record<string, unknown>[];
+      return {
+        title: `Nueva cotización ${code} · ${str(prod.name)}`,
+        lines: [
+          who,
+          str(c.email),
+          ...answers.map((a) => `${str(a.q)}: ${str(a.a)}`).filter((t) => !t.endsWith(": ")),
+          str(p.budget) ? `Presupuesto: ${str(p.budget)}` : "",
+          date ? `Para el ${date} (por confirmar)` : "",
+          str(p.idea),
+        ].filter(Boolean),
+        oneLine: [code, str(c.name), str(prod.name), str(p.budget)].filter(Boolean).join(" · "),
         url: `${origin}/admin/pedidos/${code}`,
       };
     }

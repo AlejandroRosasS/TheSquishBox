@@ -1,4 +1,4 @@
-import type { Catalog, Product, ProductKind, Variant } from "./types";
+import type { Catalog, Product, ProductKind, ProductSection, SaleMode, Variant } from "./types";
 import { formatPrice } from "./format";
 
 export const LOW_STOCK = 3;
@@ -24,7 +24,49 @@ export function variantImage(p: Product, v: Variant): string {
   return v.image && p.images.includes(v.image) ? v.image : p.images[0];
 }
 
+// ─────────── cómo se vende: comprar y/o cotizar ───────────
+
+export const SALE_MODES: SaleMode[] = ["buy", "quote"];
+export const MAX_QUOTE_QUESTIONS = 5;
+export const MAX_SECTIONS = 8;
+
+export function saleModes(p: Pick<Product, "saleModes">): SaleMode[] {
+  const m = (p.saleModes ?? []).filter((x) => SALE_MODES.includes(x));
+  return m.length ? m : ["buy"];
+}
+export const canBuy = (p: Pick<Product, "saleModes">) => saleModes(p).includes("buy");
+export const canQuote = (p: Pick<Product, "saleModes">) => saleModes(p).includes("quote");
+/** Solo se cotiza: sin carrito, sin stock y sin precio fijo (para Google es un servicio). */
+export const quoteOnly = (p: Pick<Product, "saleModes">) => !canBuy(p);
+
+/** «Desde S/ 300» o «A cotizar». */
+export function quotePriceLabel(p: Pick<Product, "priceFrom">, currency: string): string {
+  return p.priceFrom && p.priceFrom > 0 ? `Desde ${formatPrice(p.priceFrom, currency)}` : "A cotizar";
+}
+
+/** Lee lo guardado en products.extra (base) o en el JSON del catálogo: solo campos válidos. */
+export function saleFieldsFrom(raw: Record<string, unknown> | null | undefined): Pick<Product, "saleModes" | "priceFrom" | "sections" | "quoteQuestions"> {
+  const r = raw ?? {};
+  const modes = Array.isArray(r.saleModes) ? (r.saleModes as unknown[]).filter((x): x is SaleMode => SALE_MODES.includes(x as SaleMode)) : [];
+  const from = Number(r.priceFrom);
+  const sections = Array.isArray(r.sections)
+    ? (r.sections as unknown[])
+        .map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {}))
+        .map((x): ProductSection => ({ title: typeof x.title === "string" ? x.title.trim() : "", body: typeof x.body === "string" ? x.body.trim() : "" }))
+        .filter((x) => x.title && x.body)
+        .slice(0, MAX_SECTIONS)
+    : [];
+  const qs = Array.isArray(r.quoteQuestions) ? (r.quoteQuestions as unknown[]).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()).slice(0, MAX_QUOTE_QUESTIONS) : [];
+  return {
+    ...(modes.length && !(modes.length === 1 && modes[0] === "buy") ? { saleModes: modes } : {}),
+    ...(Number.isFinite(from) && from > 0 ? { priceFrom: from } : {}),
+    ...(sections.length ? { sections } : {}),
+    ...(qs.length ? { quoteQuestions: qs } : {}),
+  };
+}
+
 export function isSoldOut(p: Product): boolean {
+  if (quoteOnly(p)) return false;
   if (p.status === "sold_out") return true;
   return tracksStock(p) && p.variants.every((v) => v.stock <= 0);
 }
@@ -44,6 +86,8 @@ export function minQty(p: Pick<Product, "minQty">): number {
 }
 
 export function minPrice(p: Product): number {
+  // Los que solo se cotizan van al final al ordenar por precio y fuera de los rangos con tope.
+  if (quoteOnly(p)) return p.priceFrom && p.priceFrom > 0 ? p.priceFrom : Number.POSITIVE_INFINITY;
   return Math.min(...p.variants.map((v) => v.price));
 }
 
@@ -56,6 +100,7 @@ export function lineName(catalog: Catalog, lineId: string): string {
 }
 
 export function priceLabel(p: Product, currency: string, soldOutSuffix?: string): string {
+  if (quoteOnly(p)) return quotePriceLabel(p, currency);
   if (isSoldOut(p)) return soldOutSuffix ? `Agotado · ${soldOutSuffix}` : "Agotado";
   const prices = p.variants.map((v) => v.price);
   const min = Math.min(...prices);
@@ -65,6 +110,7 @@ export function priceLabel(p: Product, currency: string, soldOutSuffix?: string)
 
 /** Precio regular a mostrar tachado en la tarjeta: el de la opción más barata, si está en oferta. */
 export function saleListPrice(p: Product): number | undefined {
+  if (quoteOnly(p)) return undefined;
   if (!p.variants.length) return undefined;
   const cheapest = p.variants.reduce((a, v) => (v.price < a.price ? v : a));
   return cheapest.listPrice && cheapest.listPrice > cheapest.price ? cheapest.listPrice : undefined;
@@ -76,6 +122,7 @@ export type BadgeInfo = { text: string; cls: string } | null;
 
 /** Badge de la tarjeta: agotado y stock bajo se calculan; el resto viene del catálogo. */
 export function productBadge(p: Product): BadgeInfo {
+  if (quoteOnly(p)) return p.badge ? { text: p.badge, cls: /^nuevo/i.test(p.badge) ? "new" : "soft" } : null;
   if (isSoldOut(p)) return { text: "Agotado", cls: "sold" };
   const stock = totalStock(p);
   if (tracksStock(p) && stock <= LOW_STOCK) return { text: `Últimas ${stock}`, cls: "low" };

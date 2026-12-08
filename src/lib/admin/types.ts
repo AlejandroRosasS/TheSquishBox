@@ -61,6 +61,8 @@ export type PartyRequest = {
   /** Mensaje del formulario de Contacto (no es una cotización): motivo + mensaje (en `idea`). */
   contact?: boolean;
   reason?: string;
+  /** Cotización de un producto «a cotizar» (código Q-0000). La fecha va en `date` y el mensaje en `idea`. */
+  quote?: { productId: string; product: string; answers: { q: string; a: string }[]; budget: string; marketing: boolean; consentAt: string };
   /** Arreglo armado en el configurador a medida (código A-0000). */
   arrangement?: {
     band: string;

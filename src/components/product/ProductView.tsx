@@ -11,13 +11,15 @@ import { Photo } from "@/components/Photo";
 import { SLOTS } from "@/lib/media";
 import { formatPrice } from "@/lib/format";
 import { campaignDate, offerUnits, unitsTotal } from "@/lib/campaigns";
-import { hasOptions, isSoldOut, LOW_STOCK, minQty, unitsLeft, variantStockLabel } from "@/lib/catalog";
+import { canBuy, canQuote, hasOptions, isSoldOut, LOW_STOCK, minQty, quotePriceLabel, unitsLeft, variantStockLabel } from "@/lib/catalog";
 import { IconInstagram, IconMinus, IconPlus, IconTruck } from "@/components/Icons";
 import { Stars } from "@/components/reviews/Stars";
 import { countText, ratingText } from "@/lib/reviews";
 import { gaItem, track } from "@/lib/analytics";
 import { videoFor } from "@/lib/video";
 import { GalleryVideo, VideoMark } from "./GalleryVideo";
+import { QuoteForm } from "./QuoteForm";
+import { ProductSections } from "./ProductSections";
 
 export function ProductView({ product: p, lineLabel }: { product: Product; lineLabel: string }) {
   const { tenant, catalog, storefront: sf } = useStore();
@@ -26,8 +28,12 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
   const cart = useCart();
   const cur = tenant.currency;
   const min = minQty(p);
+  // Cómo se vende: carrito, cotización o ambos. Lo que solo se cotiza no tiene precio fijo ni stock.
+  const buy = canBuy(p);
+  const quote = canQuote(p);
+  const [quoting, setQuoting] = useState(false);
   // Con pedido mínimo, una opción con menos unidades que el mínimo no se puede pedir.
-  const allOut = isSoldOut(p) || p.variants.every((v) => unitsLeft(p, v) < min);
+  const allOut = buy && (isSoldOut(p) || p.variants.every((v) => unitsLeft(p, v) < min));
   const firstAvailable = p.variants.find((v) => unitsLeft(p, v) >= min) ?? p.variants[0];
   const [vid, setVid] = useState(firstAvailable.id);
   const [img, setImg] = useState(0);
@@ -40,7 +46,7 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
 
   // Google Analytics: una vista por producto abierto (con la opción que se muestra primero).
   useEffect(() => {
-    track("view_item", { currency: tenant.currency, value: firstAvailable.price, items: [gaItem(p, firstAvailable, 1, catalog.lines)] });
+    track("view_item", { currency: tenant.currency, value: buy ? firstAvailable.price : p.priceFrom ?? 0, items: [gaItem(p, firstAvailable, 1, catalog.lines)] });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir otro producto
   }, [p.id]);
   const left = unitsLeft(p, v);
@@ -76,6 +82,10 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
   }, [p.id]);
 
   const add = () => cart.add(p.id, v.id, qty);
+  const openQuote = () => {
+    setQuoting(true);
+    requestAnimationFrame(() => document.getElementById("cotizar")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   const submitNotify = (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,6 +152,9 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
                 <span><b>{ratingText(p.rating.avg)}</b> · {countText(p.rating.count)}</span>
               </a>
             )}
+            {!buy ? (
+              <div className="row g3" style={{ marginTop: 6 }}><span className="price-lg">{quotePriceLabel(p, cur)}</span></div>
+            ) : (
             <div className="row g3" style={{ marginTop: 6 }}>
               <span className="price-lg">{formatPrice(v.price, cur)}</span>
               {v.listPrice !== undefined && v.listPrice > v.price && (
@@ -154,20 +167,21 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
                 </span>
               )}
             </div>
-            {v.campaign && v.listPrice !== undefined && (
+            )}
+            {buy && v.campaign && v.listPrice !== undefined && (
               <p className="small muted">
                 {v.campaign.name} · precio de oferta hasta el {campaignDate(v.campaign.endsAt)}
                 {v.campaign.left !== undefined && <> · {v.campaign.left === 1 ? "queda 1 unidad" : `quedan ${v.campaign.left} unidades`} a este precio</>}
               </p>
             )}
-            {offerUnits(v, qty) !== null && v.listPrice !== undefined && (
+            {buy && offerUnits(v, qty) !== null && v.listPrice !== undefined && (
               <p className="small" aria-live="polite">
                 {offerUnits(v, qty)} a {formatPrice(v.price, cur)} y {qty - (offerUnits(v, qty) ?? 0)} a precio regular ({formatPrice(v.listPrice, cur)}).
               </p>
             )}
           </div>
 
-          {options && (
+          {buy && options && (
             <div className="stack g3">
               <span className="label" id="variant-q">{p.optionsLabel || sf.product.variantQuestion}</span>
               <div className="seg" role="radiogroup" aria-labelledby="variant-q">
@@ -192,7 +206,7 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
             </div>
           )}
 
-          {!curOut ? (
+          {!buy ? null : !curOut ? (
             <div className="stack g3">
               <div className="row g3">
                 <div className="qty">
@@ -239,16 +253,32 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
             </form>
           )}
 
+          {quote && (
+            <div className="stack g3" id="cotizar" style={{ scrollMarginTop: 90 }}>
+              {quoting ? (
+                <QuoteForm product={p} onClose={() => setQuoting(false)} />
+              ) : (
+                <>
+                  <button className={`btn ${buy ? "ghost" : ""} block`} type="button" onClick={() => setQuoting(true)}>Pedir cotización</button>
+                  <p className="small muted">{buy ? "¿Lo quieres a tu medida o en cantidad? Pide una cotización." : "Cuéntanos qué necesitas y te enviamos una propuesta con su precio."}</p>
+                </>
+              )}
+            </div>
+          )}
+
+          {buy && (
           <div className="note">
             <IconTruck size="sm" />
             <span><Rich text={sf.product.deliveryNote} /></span>
           </div>
+          )}
 
           <div className="info-list">
             <div className="info-item">
               <h3>Descripción</h3>
               <p className="body muted">{p.description}</p>
             </div>
+            {p.sections?.length ? <ProductSections sections={p.sections} /> : null}
             {tipsText && (
               <div className="info-item">
                 <h3>{sf.product.tipsTitle}</h3>
@@ -263,7 +293,16 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
         </div>
       </div>
 
-      {!curOut && (
+      {!buy && !quoting && (
+        <div className="sticky-buy only-m flex">
+          <div className="stack" style={{ lineHeight: 1.2 }}>
+            <span className="price">{quotePriceLabel(p, cur)}</span>
+          </div>
+          <button className="btn grow" type="button" onClick={openQuote}>Pedir cotización</button>
+        </div>
+      )}
+      {!buy && !quoting && <div className="sticky-spacer" aria-hidden="true" />}
+      {buy && !curOut && (
         <div className="sticky-buy only-m flex">
           <div className="stack" style={{ lineHeight: 1.2 }}>
             {options && <span className="small muted">{v.label}</span>}
@@ -272,7 +311,7 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
           <button className="btn grow" type="button" onClick={add}>Agregar al carrito</button>
         </div>
       )}
-      {!curOut && <div className="sticky-spacer" aria-hidden="true" />}
+      {buy && !curOut && <div className="sticky-spacer" aria-hidden="true" />}
     </>
   );
 }
