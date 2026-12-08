@@ -47,6 +47,27 @@ export function Header() {
     setMenu(false);
   }, [path]);
 
+  // Celular: la cabecera se esconde al bajar y vuelve al subir (en PC queda siempre fija; ver store.css).
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY;
+        if (y < 120) setHidden(false);
+        else if (y - last > 8) setHidden(true);
+        else if (last - y > 8) setHidden(false);
+        if (Math.abs(y - last) > 8 || y < 120) last = y;
+        ticking = false;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   useEffect(() => {
     if (!menu) return;
     closeRef.current?.focus();
@@ -60,7 +81,7 @@ export function Header() {
   return (
     <>
       <div className="announce">{storefront.announce}</div>
-      <header className="header">
+      <header className={`header header-main${hidden ? " hide" : ""}`} onFocus={() => setHidden(false)}>
         <div className="wrap header-in">
           <Suspense fallback={<nav className="nav only-d" aria-label="Principal" />}>
             <Nav />

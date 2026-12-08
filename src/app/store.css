@@ -143,8 +143,11 @@
 .icon-btn svg, .ico { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ico.sm { width: 18px; height: 18px; } .ico.xs { width: 14px; height: 14px; }
 .cart-count { position: absolute; top: 5px; right: 3px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--primary); color: var(--on-primary); font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
-/* PC y tablet: la cabecera queda fija arriba al bajar (en celular no, para dejar más pantalla). */
-@container page (min-width: 761px) { .header { position: sticky; top: 0; z-index: 30; } .store [id] { scroll-margin-top: 96px; } }
+/* Cabecera fija arriba. PC y tablet: siempre visible. Celular: se esconde al bajar y vuelve al subir (clase .hide, Header.tsx). */
+.store .header-main { position: sticky; top: 0; z-index: 30; transition: transform .25s ease; }
+.store [id] { scroll-margin-top: 96px; }
+@container page (max-width: 760px) { .header-main.hide { transform: translateY(-100%); } .store [id] { scroll-margin-top: 80px; } }
+@media (prefers-reduced-motion: reduce) { .store .header-main { transition: none; } }
 @container page (max-width: 760px) { .header-in { min-height: 68px; grid-template-columns: auto 1fr auto; } .header-in .logo-slot { justify-self: center; } }
 
 /* ---------- Botones ---------- */
