@@ -10,6 +10,7 @@ import { saleRow } from "@/lib/sales/rows";
 import { existingRefs, salesContext } from "@/lib/sales/server";
 import { downloadFile, linkChat, tenantsOfChat, webhookSecret, type TgChat } from "@/lib/telegram/bot";
 import { onVtaButton, onVtaText, startVta } from "@/lib/telegram/vta";
+import { citasMessage, confirmFromBot, parseDay } from "@/lib/telegram/citas";
 import { tenantSlug } from "@/lib/tenant";
 
 /**
@@ -18,6 +19,7 @@ import { tenantSlug } from "@/lib/tenant";
  * - Un CSV de ventas (archivo o texto pegado): responde con un resumen y botones Registrar/Cancelar.
  * - /prompt: el prompt para armar el CSV con Claude o ChatGPT.
  * - /vta: registrar una venta paso a paso con botones (src/lib/telegram/vta.ts).
+ * - /citas [día]: las citas de un día, con botón para confirmar las pendientes (src/lib/telegram/citas.ts).
  * Telegram firma cada llamada con `X-Telegram-Bot-Api-Secret-Token` (ver webhookSecret).
  */
 
@@ -43,6 +45,8 @@ const send = (chatId: number, text: string, extra: Record<string, unknown> = {})
 const HELP = (brand?: string) =>
   [
     `Hola${brand ? `, equipo de ${brand}` : ""}. Además de avisarte los pedidos, cargo ventas manuales (Instagram, ferias, colegios).`,
+    "",
+    "Citas de un día: /citas (hoy), /citas mañana, /citas viernes o /citas 15/12.",
     "",
     "Una venta a la vez: escribe /vta y elige con los botones el canal, el pago, los productos y el monto.",
     "",
@@ -100,6 +104,13 @@ async function onMessage(m: Message) {
   }
   const tenant = tenants[0];
 
+  if (cmd?.[1]?.toLowerCase() === "citas") {
+    const date = parseDay(cmd[2] ?? "");
+    if (!date) return void (await send(m.chat.id, "No entendí el día. Prueba: /citas, /citas mañana, /citas viernes o /citas 15/12."));
+    const r = await citasMessage(db, tenant, date);
+    await send(m.chat.id, r.text, r.buttons.length ? { reply_markup: { inline_keyboard: r.buttons } } : {});
+    return;
+  }
   if (cmd?.[1]?.toLowerCase() === "vta") {
     await startVta(db, tenant, m.chat.id);
     return;
@@ -194,6 +205,14 @@ async function review(db: ReturnType<typeof serviceClient>, tenant: { id: string
 async function onButton(q: NonNullable<Update["callback_query"]>) {
   const db = serviceClient();
   if (q.data?.startsWith("v:")) return onVtaButton(db, q);
+  if (q.data?.startsWith("ap:c:")) {
+    const chatId = q.message?.chat.id;
+    const tenant = chatId ? (await tenantsOfChat(db, chatId)).find((t) => t.slug === tenantSlug()) : undefined;
+    const text = tenant ? await confirmFromBot(db, tenant.id, q.data.slice(5)) : "Este chat no está vinculado a la tienda.";
+    await telegram("answerCallbackQuery", { callback_query_id: q.id, text });
+    if (tenant && chatId) await send(chatId, text);
+    return;
+  }
   const [action, id] = (q.data ?? "").split(":");
   const msg = q.message;
   const answer = (text: string) => telegram("answerCallbackQuery", { callback_query_id: q.id, text });

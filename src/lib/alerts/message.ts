@@ -84,7 +84,7 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
           str(c.email),
           [str(ty.name), str(ag.name), MODALITY_LABEL[str(ag.modality) as Modality] ?? ""].filter(Boolean).join(" · "),
           str(prod.name) ? `Producto: ${str(prod.name)}` : "",
-          pending ? "Confírmala en Admin › Citas." : "",
+          pending ? "Confírmala en Admin › Citas (o en Telegram con /citas)." : "",
           str(p.idea),
         ].filter(Boolean),
         oneLine: [code, str(c.name), when, str(ty.name)].filter(Boolean).join(" · "),
