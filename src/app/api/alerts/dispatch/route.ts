@@ -5,6 +5,10 @@ import { siteOrigin } from "@/lib/alerts/origin";
 import { sendReviewEmails } from "@/lib/reviewEmails";
 import { sendAppointmentEmails } from "@/lib/appointmentEmails";
 import { sendGaPurchases, sendGaRefunds } from "@/lib/gaPurchase";
+import { ensureWebhook } from "@/lib/telegram/bot";
+
+/** Una vez por instancia: confirma que el bot de Telegram apunta a este despliegue (para /citas, /vta…). */
+let webhookChecked = false;
 
 export const maxDuration = 60;
 
@@ -36,6 +40,11 @@ export async function GET(req: NextRequest) {
   if (!serviceConfigured()) return NextResponse.json({ ok: false, message: "Falta SUPABASE_SECRET_KEY." }, { status: 503 });
   try {
     const db = serviceClient();
+    if (!webhookChecked && process.env.TELEGRAM_BOT_TOKEN) {
+      // Los chats vinculados antes del webhook solo recibían avisos: sin esto el bot no lee comandos.
+      webhookChecked = true;
+      await ensureWebhook(siteOrigin(req)).catch((e) => console.error("telegram setWebhook", e));
+    }
     const r = await dispatchAlerts(db, siteOrigin(req), 40_000);
     // Correos pidiendo reseña (a los 3 días de entregado). Un problema aquí no afecta los avisos de pedidos.
     const reviews = await sendReviewEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
