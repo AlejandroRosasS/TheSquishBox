@@ -7,6 +7,7 @@ import { taxonomyUrl } from "./googleTaxonomy";
 import { businessOf, isPlaceholder, isShown, LEGAL_ROUTES } from "./legal";
 import { absoluteUrl, linePath, lineSeo, productPath, productSeo } from "./seo";
 import { policiesOf } from "./policies";
+import { closuresLd, directionsUrl, fullAddress, localPath, openingHoursLd, publicLocales, type Local } from "./locales";
 
 /**
  * Datos estructurados (schema.org, JSON-LD) para Google. Todo sale del tenant: sirven para cualquier marca.
@@ -256,6 +257,42 @@ export function storeLd(bundle: TenantBundle): Ld | null {
     },
   };
   return JSON.parse(JSON.stringify(ld)) as Ld; // quita los campos vacíos
+}
+
+/**
+ * Locales (tiendas físicas): un nodo Store por local, ligado a la tienda online de la portada.
+ * Un local «solo con cita» no manda horario (Google lo leería como «abierto»).
+ */
+export function localesLd(bundle: TenantBundle, only?: Local): Ld | null {
+  const { tenant } = bundle;
+  const home = abs(bundle, "/");
+  if (!home) return null;
+  const all = publicLocales(tenant);
+  const list = only ? all.filter((l) => l.id === only.id) : all;
+  if (!list.length) return null;
+  const country = tenant.locale.split("-")[1] || "PE";
+  const nodes = list.map((l) => {
+    const url = abs(bundle, localPath(l, all.length));
+    const withHours = l.mode !== "appointment";
+    return {
+      "@type": "Store",
+      "@id": `${url}#local`,
+      name: l.name.toLowerCase().includes(tenant.name.toLowerCase()) ? l.name : `${tenant.name} · ${l.name}`,
+      url,
+      image: l.photos.length ? images(bundle, l.photos) : undefined,
+      telephone: l.phone || l.whatsapp || undefined,
+      address: { "@type": "PostalAddress", streetAddress: l.address, addressLocality: l.district || undefined, addressRegion: l.city || undefined, addressCountry: country },
+      geo: l.lat !== undefined && l.lng !== undefined ? { "@type": "GeoCoordinates", latitude: l.lat, longitude: l.lng } : undefined,
+      hasMap: l.mapsUrl || directionsUrl(l),
+      description: l.mode === "appointment" ? `Atención solo con cita en ${fullAddress(l)}.` : undefined,
+      openingHoursSpecification: withHours ? openingHoursLd(l.hours) : undefined,
+      specialOpeningHoursSpecification: withHours && l.closures.length ? closuresLd(l.closures) : undefined,
+      currenciesAccepted: tenant.currency,
+      parentOrganization: { "@id": `${home}#store` },
+    };
+  });
+  const ld: Ld = nodes.length === 1 ? { "@context": "https://schema.org", ...nodes[0] } : { "@context": "https://schema.org", "@graph": nodes };
+  return JSON.parse(JSON.stringify(ld)) as Ld;
 }
 
 /** JSON listo para <script type="application/ld+json"> (sin "</script>" que corte el HTML). */
