@@ -26,7 +26,7 @@ export function variantImage(p: Product, v: Variant): string {
 
 // ─────────── cómo se vende: comprar y/o cotizar ───────────
 
-export const SALE_MODES: SaleMode[] = ["buy", "quote"];
+export const SALE_MODES: SaleMode[] = ["buy", "quote", "book"];
 export const MAX_QUOTE_QUESTIONS = 5;
 export const MAX_SECTIONS = 8;
 
@@ -36,7 +36,9 @@ export function saleModes(p: Pick<Product, "saleModes">): SaleMode[] {
 }
 export const canBuy = (p: Pick<Product, "saleModes">) => saleModes(p).includes("buy");
 export const canQuote = (p: Pick<Product, "saleModes">) => saleModes(p).includes("quote");
-/** Solo se cotiza: sin carrito, sin stock y sin precio fijo (para Google es un servicio). */
+/** Se reserva una cita (necesita una agenda elegida). */
+export const canBook = (p: Pick<Product, "saleModes" | "bookAgenda">) => saleModes(p).includes("book") && !!p.bookAgenda;
+/** Sin carrito (solo se cotiza o se reserva): sin stock y sin precio fijo (para Google es un servicio). */
 export const quoteOnly = (p: Pick<Product, "saleModes">) => !canBuy(p);
 
 /** «Desde S/ 300» o «A cotizar». */
@@ -45,7 +47,7 @@ export function quotePriceLabel(p: Pick<Product, "priceFrom">, currency: string)
 }
 
 /** Lee lo guardado en products.extra (base) o en el JSON del catálogo: solo campos válidos. */
-export function saleFieldsFrom(raw: Record<string, unknown> | null | undefined): Pick<Product, "saleModes" | "priceFrom" | "sections" | "quoteQuestions"> {
+export function saleFieldsFrom(raw: Record<string, unknown> | null | undefined): Pick<Product, "saleModes" | "priceFrom" | "sections" | "quoteQuestions" | "bookAgenda"> {
   const r = raw ?? {};
   const modes = Array.isArray(r.saleModes) ? (r.saleModes as unknown[]).filter((x): x is SaleMode => SALE_MODES.includes(x as SaleMode)) : [];
   const from = Number(r.priceFrom);
@@ -62,6 +64,7 @@ export function saleFieldsFrom(raw: Record<string, unknown> | null | undefined):
     ...(Number.isFinite(from) && from > 0 ? { priceFrom: from } : {}),
     ...(sections.length ? { sections } : {}),
     ...(qs.length ? { quoteQuestions: qs } : {}),
+    ...(modes.includes("book") && typeof r.bookAgenda === "string" && r.bookAgenda ? { bookAgenda: r.bookAgenda } : {}),
   };
 }
 

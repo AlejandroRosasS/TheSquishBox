@@ -758,3 +758,31 @@ body.no-scroll { overflow: hidden; }
 .quote-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-height: 44px; }
 .quote-check input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--primary); flex: none; }
 .pdp-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ─────────── Reservar cita (/reservar/<agenda>) y gestión (/cita/<link>) ─────────── */
+.bk-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
+.bk-where { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 15px; color: var(--text-2); }
+.bk-where .ico { color: var(--primary); flex: none; margin-top: 2px; }
+.bk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.bk-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 76px; padding: 8px 4px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.bk-day .bk-wd, .bk-day .bk-mo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); }
+.bk-day .bk-dn { font-size: 20px; font-weight: 700; line-height: 1.1; }
+.bk-day.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.bk-day.on .bk-wd, .bk-day.on .bk-mo { color: var(--on-primary); }
+.bk-day:disabled { cursor: not-allowed; opacity: .4; background: var(--surface-2); text-decoration: line-through; }
+.bk-day:focus-visible, .bk-slot:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.bk-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.bk-slots:focus { outline: none; }
+.bk-slot { justify-content: center; height: 44px; font-size: 15px; }
+.bk-sum-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
+.bk-sum-list li { display: flex; gap: 10px; align-items: flex-start; }
+.bk-sum-list .ico { color: var(--primary); flex: none; margin-top: 2px; }
+@media (min-width: 980px) {
+  .bk-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 56px; }
+  .bk-sum { position: sticky; top: 96px; }
+}
+@media (max-width: 760px) {
+  .bk-days { gap: 6px; grid-template-columns: repeat(7, minmax(44px, 1fr)); overflow-x: auto; }
+  .bk-day { min-height: 68px; }
+  .bk-sum { order: -1; }
+}

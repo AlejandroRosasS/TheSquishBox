@@ -11,8 +11,9 @@ import { Photo } from "@/components/Photo";
 import { SLOTS } from "@/lib/media";
 import { formatPrice } from "@/lib/format";
 import { campaignDate, offerUnits, unitsTotal } from "@/lib/campaigns";
-import { canBuy, canQuote, hasOptions, isSoldOut, LOW_STOCK, minQty, quotePriceLabel, unitsLeft, variantStockLabel } from "@/lib/catalog";
-import { IconInstagram, IconMinus, IconPlus, IconTruck } from "@/components/Icons";
+import { bookPath } from "@/lib/agendas";
+import { canBook, canBuy, canQuote, hasOptions, isSoldOut, LOW_STOCK, minQty, quotePriceLabel, unitsLeft, variantStockLabel } from "@/lib/catalog";
+import { IconCalendar, IconInstagram, IconMinus, IconPlus, IconTruck } from "@/components/Icons";
 import { Stars } from "@/components/reviews/Stars";
 import { countText, ratingText } from "@/lib/reviews";
 import { gaItem, track } from "@/lib/analytics";
@@ -22,7 +23,7 @@ import { QuoteForm } from "./QuoteForm";
 import { ProductSections } from "./ProductSections";
 
 export function ProductView({ product: p, lineLabel }: { product: Product; lineLabel: string }) {
-  const { tenant, catalog, storefront: sf } = useStore();
+  const { tenant, catalog, storefront: sf, agendas } = useStore();
   // Texto de los tips: el de Textos manda; si una marca no lo tiene, se usan los del catálogo.
   const tipsText = (sf.product.tipsText ?? (catalog.tips ?? []).join(" ")).trim();
   const cart = useCart();
@@ -31,6 +32,9 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
   // Cómo se vende: carrito, cotización o ambos. Lo que solo se cotiza no tiene precio fijo ni stock.
   const buy = canBuy(p);
   const quote = canQuote(p);
+  // Reservar una cita: solo si la agenda elegida está activa.
+  const agenda = canBook(p) ? (agendas ?? []).find((a) => a.id === p.bookAgenda) : undefined;
+  const bookHref = agenda ? `${bookPath(agenda)}?producto=${encodeURIComponent(p.id)}` : null;
   const [quoting, setQuoting] = useState(false);
   // Con pedido mínimo, una opción con menos unidades que el mínimo no se puede pedir.
   const allOut = buy && (isSoldOut(p) || p.variants.every((v) => unitsLeft(p, v) < min));
@@ -253,6 +257,13 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
             </form>
           )}
 
+          {bookHref && (
+            <div className="stack g3">
+              <Link className={`btn ${buy ? "ghost" : ""} block`} href={bookHref}><IconCalendar size="sm" /> Reservar una cita</Link>
+              <p className="small muted">{agenda!.modality === "presencial" ? "Elige el día y la hora que te acomoden y te esperamos." : agenda!.modality === "video" ? "Elige el día y la hora: conversamos por videollamada." : "Elige el día y la hora: te llamamos."}</p>
+            </div>
+          )}
+
           {quote && (
             <div className="stack g3" id="cotizar" style={{ scrollMarginTop: 90 }}>
               {quoting ? (
@@ -293,15 +304,15 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
         </div>
       </div>
 
-      {!buy && !quoting && (
+      {!buy && !quoting && (quote || bookHref) && (
         <div className="sticky-buy only-m flex">
           <div className="stack" style={{ lineHeight: 1.2 }}>
             <span className="price">{quotePriceLabel(p, cur)}</span>
           </div>
-          <button className="btn grow" type="button" onClick={openQuote}>Pedir cotización</button>
+          {quote || !bookHref ? <button className="btn grow" type="button" onClick={openQuote}>Pedir cotización</button> : <Link className="btn grow" href={bookHref}>Reservar una cita</Link>}
         </div>
       )}
-      {!buy && !quoting && <div className="sticky-spacer" aria-hidden="true" />}
+      {!buy && !quoting && (quote || bookHref) && <div className="sticky-spacer" aria-hidden="true" />}
       {buy && !curOut && (
         <div className="sticky-buy only-m flex">
           <div className="stack" style={{ lineHeight: 1.2 }}>

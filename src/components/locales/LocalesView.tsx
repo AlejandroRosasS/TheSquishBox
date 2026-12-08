@@ -4,6 +4,7 @@ import { Photo } from "@/components/Photo";
 import { Rich } from "@/components/Rich";
 import { IconClock, IconPin, IconWhatsApp } from "@/components/Icons";
 import { embedUrl, fullAddress, groupedHours, localPath, localesOf, publicLocales, type Local } from "@/lib/locales";
+import { agendaForLocal } from "@/lib/agendas";
 import { ClosuresNote, LocalActions, OpenNow } from "./LocalLive";
 
 /** Llave de la plataforma para el mapa incrustado (Maps Embed API, sin costo). Sin llave: sin mapa, con botones. */
@@ -48,6 +49,7 @@ export function LocalDetail({ bundle, local: l, eyebrow, back }: { bundle: Tenan
   const map = embedUrl(l, mapsKey());
   const [main, ...rest] = l.photos;
   const tags = [l.pickup && "Recojo de pedidos web", l.parking && "Estacionamiento", l.accessible && "Accesible en silla de ruedas"].filter(Boolean) as string[];
+  const agenda = agendaForLocal(bundle.agendas, l.id);
   const phone = l.phone || l.whatsapp;
   return (
     <div className="wrap" style={{ paddingBlock: "40px 96px" }}>
@@ -90,7 +92,7 @@ export function LocalDetail({ bundle, local: l, eyebrow, back }: { bundle: Tenan
               </li>
             )}
           </ul>
-          <LocalActions local={l} brandWhatsapp={tenant.whatsapp} brandName={tenant.name} />
+          <LocalActions local={l} brandWhatsapp={tenant.whatsapp} brandName={tenant.name} agenda={agenda} />
           {l.note && <div className="note"><span><Rich text={l.note} /></span></div>}
           <div className="contact-card stack g3">
             <h2 className="loc-h"><IconClock size="sm" /> {l.mode === "appointment" ? "Horario de citas" : "Horario de atención"}</h2>
@@ -99,8 +101,8 @@ export function LocalDetail({ bundle, local: l, eyebrow, back }: { bundle: Tenan
                 <div key={h.days}><dt>{h.days}</dt><dd>{h.hours}</dd></div>
               ))}
             </dl>
-            {l.mode === "appointment" && <p className="small muted">Atendemos solo con cita: resérvala por WhatsApp y te confirmamos la hora.</p>}
-            {l.mode === "both" && <p className="small muted">Puedes venir en este horario o reservar una cita por WhatsApp.</p>}
+            {l.mode === "appointment" && <p className="small muted">{agenda ? "Atendemos solo con cita: elige tu día y hora en «Reservar cita»." : "Atendemos solo con cita: resérvala por WhatsApp y te confirmamos la hora."}</p>}
+            {l.mode === "both" && <p className="small muted">{agenda ? "Puedes venir en este horario o reservar una cita." : "Puedes venir en este horario o reservar una cita por WhatsApp."}</p>}
           </div>
           <ClosuresNote local={l} />
           {tags.length > 0 && (

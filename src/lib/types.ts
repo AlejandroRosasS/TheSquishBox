@@ -131,7 +131,8 @@ export type Product = {
   /** Direcciones anteriores (/p/<vieja>): redirigen a la actual. */
   oldSlugs?: string[];
   /**
-   * Cómo se vende (combinables): buy = carrito; quote = «Pedir cotización» (sin precio fijo).
+   * Cómo se vende (combinables): buy = carrito; quote = «Pedir cotización» (sin precio fijo);
+   * book = «Reservar una cita» en la agenda `bookAgenda` (Admin › Citas).
    * Si falta, solo «buy». Ver canBuy/canQuote en catalog.ts.
    */
   saleModes?: SaleMode[];
@@ -141,9 +142,11 @@ export type Product = {
   sections?: ProductSection[];
   /** Preguntas propias del formulario de cotización (máx. 5). */
   quoteQuestions?: string[];
+  /** Agenda donde se reserva (modo «book»). */
+  bookAgenda?: string;
 };
 
-export type SaleMode = "buy" | "quote";
+export type SaleMode = "buy" | "quote" | "book";
 export type ProductSection = { title: string; body: string };
 
 export type Line = { id: string; name: string; order: number };
