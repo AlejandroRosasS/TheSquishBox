@@ -22,7 +22,15 @@ export const MODALITY_LABEL: Record<Modality, string> = {
   llamada: "Llamada",
 };
 
-export type AgendaType = { id: string; name: string; minutes: number; price?: number; description?: string };
+export type AgendaType = {
+  id: string;
+  name: string;
+  minutes: number;
+  price?: number;
+  description?: string;
+  /** Adelanto en soles para separar la hora (migración 0034). Sin adelanto = se reserva sin pagar. */
+  deposit?: number;
+};
 
 /** Lo que ve la tienda (public_agendas): sin el link de videollamada. */
 export type PublicAgenda = {
@@ -94,9 +102,11 @@ export function readTypes(v: unknown): AgendaType[] {
       if (!id || !name || !minutes || seen.has(id)) return null;
       seen.add(id);
       const price = Number(r.price);
+      const deposit = Math.round(Number(r.deposit) * 100) / 100;
       return {
         id, name, minutes,
         ...(r.price != null && r.price !== "" && Number.isFinite(price) && price >= 0 ? { price } : {}),
+        ...(Number.isFinite(deposit) && deposit > 0 ? { deposit } : {}),
         ...(str(r.description).trim() ? { description: str(r.description).trim() } : {}),
       };
     })
@@ -257,6 +267,39 @@ const icsDate = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").
 const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
 /** Archivo .ics para guardar la cita en el calendario del celular. */
+/** Calendario con varias citas (suscripción desde Google Calendar u otro). */
+export function icsCalendar(name: string, events: { uid: string; start: string; end: string; title: string; location?: string; description?: string; url?: string; tentative?: boolean }[]): string {
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Tienda//Citas//ES",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${icsText(name)}`,
+    "X-WR-TIMEZONE:America/Lima",
+    "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
+    "X-PUBLISHED-TTL:PT1H",
+  ];
+  const now = icsDate(Date.now());
+  for (const e of events) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${e.uid}`,
+      `DTSTAMP:${now}`,
+      `DTSTART:${icsDate(Date.parse(e.start))}`,
+      `DTEND:${icsDate(Date.parse(e.end))}`,
+      `SUMMARY:${icsText(e.title)}`,
+      `STATUS:${e.tentative ? "TENTATIVE" : "CONFIRMED"}`,
+      ...(e.location ? [`LOCATION:${icsText(e.location)}`] : []),
+      ...(e.description ? [`DESCRIPTION:${icsText(e.description)}`] : []),
+      ...(e.url ? [`URL:${e.url}`] : []),
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n") + "\r\n";
+}
+
 export function icsFile(p: { uid: string; start: string; end: string; title: string; location?: string; description?: string; url?: string }): string {
   const lines = [
     "BEGIN:VCALENDAR",

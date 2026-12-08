@@ -9,7 +9,7 @@ export type ChannelKey = (typeof CHANNELS)[number];
 
 export const EVENTS = [
   "order_new", "order_paid", "order_preparing", "order_ready", "order_awaiting_courier", "order_in_transit", "order_delivered", "order_cancelled",
-  "party_new", "review_new",
+  "party_new", "review_new", "appt_digest",
 ] as const;
 export type AlertEvent = (typeof EVENTS)[number];
 
@@ -38,6 +38,12 @@ export const EVENT_GROUPS: { title: string; events: { key: AlertEvent; label: st
     events: [
       { key: "party_new", label: "Nuevo mensaje de contacto", desc: "Cuando alguien te escribe desde el formulario de Contacto" },
       { key: "review_new", label: "Nueva reseña", desc: "Cuando un cliente deja una reseña: la revisas y la publicas en Reseñas" },
+    ],
+  },
+  {
+    title: "Citas",
+    events: [
+      { key: "appt_digest", label: "Resumen diario de citas", desc: "Cada mañana a las 7:00, las citas del día (solo si hay). Por Telegram y correo" },
     ],
   },
 ];

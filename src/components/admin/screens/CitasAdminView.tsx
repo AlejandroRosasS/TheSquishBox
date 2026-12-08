@@ -11,10 +11,12 @@ import { useTenantUsage } from "../SubscriptionPanel";
 import { ClosuresEditor, WeekHoursEditor } from "../WeekHoursEditor";
 import { useCitas, type AgendaDraft, type Appt } from "../useCitas";
 import { waTo } from "./OrderView";
+import { calendarFeedPath } from "@/app/admin/citas-actions";
 import { PLAN_LABEL } from "@/lib/plans";
 import { isManager } from "@/lib/team/roles";
-import { localesOf } from "@/lib/locales";
+import { fullAddress, localesOf } from "@/lib/locales";
 import { partyCode } from "@/lib/db/orders";
+import { formatPrice } from "@/lib/format";
 import {
   APPT_STATUS_LABEL, BOOK_ROUTE, MODALITY_LABEL, agendaProblems, fmtDay, fmtMinutes, fmtTime, fmtWhen, limaDate, limaTime, newAgenda,
   type Agenda, type AgendaType, type AppointmentStatus, type Modality,
@@ -129,6 +131,14 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
     toast(e ?? msg);
   };
 
+  const markPaid = async (a: Appt) => {
+    if (!window.confirm(`¿Recibiste el adelanto de ${formatPrice(a.deposit, bundle.tenant.currency)} de ${a.customer.name}? La cita se confirma y le avisamos por correo.`)) return;
+    setBusy(a.id);
+    const e = await c.markDepositPaid(a);
+    setBusy(null);
+    toast(e ?? "Adelanto recibido: la cita quedó confirmada");
+  };
+
   if (!c.appts || !c.agendas) return <p className="a-cap">Cargando…</p>;
   if (!c.agendas.length && !c.appts.length) {
     return (
@@ -164,7 +174,8 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
               const ag = names.get(a.agendaId);
               const past = now != null && Date.parse(a.endsAt) < now;
               const first = a.customer.name.split(" ")[0] ?? "";
-              const wa = waTo(a.customer.phone, `Hola ${first}, te escribimos de ${bundle.tenant.name} por tu cita del ${fmtWhen(a.startsAt)}.`);
+              const msg = waMessage(a, ag, { brand: bundle.tenant.name, first, past, locales: localesOf(bundle.tenant).items, host: hostOf(bundle.tenant.domain) });
+              const wa = waTo(a.customer.phone, msg.text);
               const k = code(a);
               const isFocus = !!focus && focus === k;
               return (
@@ -174,12 +185,20 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
                     <div className="row g2" style={{ flexWrap: "wrap" }}>
                       <b>{a.customer.name}</b>
                       <span className={`st ${ST_CLASS[a.status]}`}>{APPT_STATUS_LABEL[a.status]}{a.status === "cancelled" && a.cancelledBy ? ` (${a.cancelledBy})` : ""}</span>
+                      {a.deposit > 0 && (
+                        <span className={`st ${a.payStatus === "paid" ? "pagado" : a.payStatus === "refunded" ? "devuelto" : "pend"}`}>
+                          {a.payStatus === "paid" ? "Adelanto pagado" : a.payStatus === "refunded" ? "Adelanto devuelto" : `Falta adelanto${a.payMethod === "yape" ? " (Yape)" : a.payMethod === "tarjeta" ? " (tarjeta)" : ""}`} · {formatPrice(a.deposit, bundle.tenant.currency)}
+                        </span>
+                      )}
                     </div>
                     <span className="a-cap">{[a.typeName, ag ? `${ag.name} · ${MODALITY_LABEL[ag.modality]}` : "", a.product].filter(Boolean).join(" · ")}</span>
                     <span className="a-cap">{[a.customer.phone, a.customer.email].filter(Boolean).join(" · ")}{k ? <> · <Link href={`/admin/pedidos/${k}`}>{k}</Link></> : null}</span>
                     {a.note && <p className="a-cap" style={{ whiteSpace: "pre-wrap", color: "var(--a-text)" }}>«{a.note}»</p>}
                   </div>
                   <div className="row g2 ct-actions">
+                    {a.deposit > 0 && a.payStatus === "pending" && (a.status === "pending" || a.status === "confirmed") && (
+                      <button className="a-btn primary sm" type="button" disabled={busy === a.id} onClick={() => void markPaid(a)}>Adelanto recibido</button>
+                    )}
                     {a.status === "pending" && !past && <button className="a-btn primary sm" type="button" disabled={busy === a.id} onClick={() => void act(a, "confirmed", "Cita confirmada: le avisamos por correo")}>Confirmar</button>}
                     {(a.status === "confirmed" || a.status === "pending") && past && (
                       <>
@@ -188,7 +207,7 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
                       </>
                     )}
                     {(a.status === "done" || a.status === "no_show") && <button className="a-btn ghost sm" type="button" disabled={busy === a.id} onClick={() => void act(a, "confirmed", "Cita vuelta a «Confirmada»")}>Deshacer</button>}
-                    {wa && <a className="a-btn wa sm" href={wa} target="_blank" rel="noreferrer" aria-label={`WhatsApp a ${a.customer.name}`}><AIWhatsApp /></a>}
+                    {wa && <a className="a-btn wa sm" href={wa} target="_blank" rel="noreferrer" title={`Abre WhatsApp con el mensaje listo: ${msg.label.toLowerCase()}`} aria-label={`WhatsApp a ${a.customer.name}: ${msg.label}`}><AIWhatsApp /> {msg.label}</a>}
                     {(a.status === "pending" || a.status === "confirmed") && !past && <button className="a-btn ghost danger sm" type="button" disabled={busy === a.id} onClick={() => void act(a, "cancelled", "Cita cancelada: le avisamos por correo")}>Cancelar</button>}
                   </div>
                 </li>
@@ -208,6 +227,104 @@ const BUFFERS = [0, 5, 10, 15, 30, 60];
 const NOTICE = [[0, "Sin anticipación"], [1, "1 hora"], [2, "2 horas"], [4, "4 horas"], [12, "12 horas"], [24, "1 día"], [48, "2 días"], [72, "3 días"]] as const;
 const AHEAD = [7, 14, 30, 60, 90, 180];
 const DURATIONS = [15, 20, 30, 45, 60, 90, 120, 180, 240];
+
+/**
+ * Mensaje armado para WhatsApp según el estado de la cita (el equipo lo revisa antes de enviarlo):
+ * por confirmar → pedir confirmación; confirmada → recordatorio con dirección o link; cancelada o no vino → link para
+ * reservar otra hora; atendida → gracias.
+ */
+function waMessage(a: Appt, ag: Agenda | undefined, o: { brand: string; first: string; past: boolean; locales: ReturnType<typeof localesOf>["items"]; host: string }): { label: string; text: string } {
+  const when = fmtWhen(a.startsAt);
+  const what = a.typeName ? ` (${a.typeName})` : "";
+  const local = ag?.localId ? o.locales.find((l) => l.id === ag.localId) : undefined;
+  const where = ag?.modality === "presencial"
+    ? local ? `Te esperamos en ${local.name}: ${fullAddress(local)}.` : ""
+    : ag?.modality === "video" ? (ag.videoLink ? `Entras a la videollamada aquí: ${ag.videoLink}` : "Te mandamos el link de la videollamada por aquí.") : "Te llamamos a este número.";
+  const book = `https://${o.host}${BOOK_ROUTE}${ag ? `/${ag.id}` : ""}`;
+  const hi = `Hola ${o.first}, te escribimos de ${o.brand}.`;
+  if (a.status === "cancelled") return { label: "Ofrecer otra hora", text: `${hi} Tu cita del ${when} quedó cancelada. Si quieres otra hora, la eliges aquí: ${book}` };
+  if (a.status === "no_show") return { label: "Ofrecer otra hora", text: `${hi} Te esperamos en tu cita del ${when}. ¿Todo bien? Si quieres, eliges otra hora aquí: ${book}` };
+  if (a.status === "done") return { label: "Agradecer", text: `${hi} ¡Gracias por venir! Cualquier cosa que necesites, nos escribes por aquí.` };
+  if (o.past) return { label: "Escribir", text: `${hi} Te escribimos por tu cita del ${when}.` };
+  if (a.status === "pending" && a.deposit > 0 && a.payStatus === "pending") {
+    return { label: "Pedir el adelanto", text: `${hi} Separamos tu cita del ${when}${what}. Para confirmarla falta el adelanto de S/ ${a.deposit.toFixed(2)}: puedes pagarlo con Yape y mandarnos la captura por aquí.` };
+  }
+  if (a.status === "pending") return { label: "Pedir confirmación", text: `${hi} Recibimos tu reserva para el ${when}${what}. ¿Nos confirmas que vienes? ${where}`.trim() };
+  return { label: "Recordar", text: `${hi} Te recordamos tu cita: ${when}${what}. ${where}`.trim() };
+}
+
+/** Link del calendario (.ics) para ver las citas en Google Calendar, sin conectar la cuenta de Google. */
+function CalendarFeed({ host, toast }: { host: string; toast: (m: string) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const show = async () => {
+    setBusy(true);
+    setError(null);
+    const r = await calendarFeedPath().catch(() => ({ ok: false as const, error: "No se pudo generar el link." }));
+    setBusy(false);
+    if (r.ok) setUrl(`https://${host}${r.path}`);
+    else setError(r.error === "Sin acceso." ? "Disponible con la tienda conectada a la base." : r.error);
+  };
+  return (
+    <div className="loc-a-item stack g2" style={{ background: "var(--a-sunken)", padding: 14, borderRadius: 10 }}>
+      <div className="row between g3" style={{ flexWrap: "wrap" }}>
+        <b>Tus citas en Google Calendar</b>
+        <HelpLink title="Ver tus citas en Google Calendar" label="¿Cómo lo agrego?">
+          <p>1. Copia el link de tu calendario de citas.</p>
+          <p>2. En la computadora, abre <b>calendar.google.com</b> › a la izquierda, junto a «Otros calendarios», toca <b>+</b> › <b>Desde URL</b>.</p>
+          <p>3. Pega el link y toca <b>Agregar calendario</b>. Desde ese momento lo ves también en el celular.</p>
+          <p>Google lo actualiza solo cada algunas horas: para lo último, mira Admin › Citas o escribe /citas en Telegram. Las citas por confirmar salen como «Por confirmar».</p>
+          <p>El link es privado: no lo compartas fuera del equipo, porque muestra los datos de tus clientes.</p>
+        </HelpLink>
+      </div>
+      <p className="a-cap">Suscríbete desde Google Calendar (o el calendario del iPhone) y tus citas aparecen solas, de todas tus agendas.</p>
+      {url ? (
+        <>
+          <code className="a-cap" style={{ wordBreak: "break-all" }}>{url}</code>
+          <div className="row g2" style={{ flexWrap: "wrap" }}>
+            <button className="a-btn sm" type="button" onClick={() => { void navigator.clipboard?.writeText(url); toast("Link del calendario copiado"); }}>Copiar link</button>
+            <a className="a-btn ghost sm" href="https://calendar.google.com/calendar/u/0/r/settings/addbyurl" target="_blank" rel="noreferrer">Abrir Google Calendar</a>
+          </div>
+        </>
+      ) : (
+        <div className="row g2"><button className="a-btn sm" type="button" disabled={busy} onClick={() => void show()}>{busy ? "Generando…" : "Mostrar link del calendario"}</button></div>
+      )}
+      {error && <p className="a-cap" style={{ color: "var(--a-red)" }}>{error}</p>}
+    </div>
+  );
+}
+
+/** Links para Instagram y Google: van a /reservar (con una agenda, directo a su calendario) y marcan la fuente en Analytics. */
+const LINK_SOURCES = [
+  { key: "instagram", label: "Instagram", utm: "utm_source=instagram&utm_medium=social&utm_campaign=reservas" },
+  { key: "google", label: "Google", utm: "utm_source=google&utm_medium=organic&utm_campaign=perfil_empresa_reservas" },
+] as const;
+
+function BookingLinks({ host, toast }: { host: string; toast: (m: string) => void }) {
+  const base = `https://${host}${BOOK_ROUTE}`;
+  const copy = (text: string, what: string) => { void navigator.clipboard?.writeText(text); toast(`Link ${what} copiado`); };
+  return (
+    <div className="loc-a-item stack g2" style={{ background: "var(--a-sunken)", padding: 14, borderRadius: 10 }}>
+      <div className="row between g3" style={{ flexWrap: "wrap" }}>
+        <b>Tu link de reservas</b>
+        <HelpLink title="¿Dónde pego mi link de reservas?" label="¿Dónde lo pego?">
+          <p><b>Instagram:</b> Editar perfil › Enlaces › Agregar enlace externo. Pega el link «para Instagram» y ponle de título «Reserva tu cita».</p>
+          <p><b>Google (Perfil de Empresa):</b> busca tu negocio en Google › Editar perfil › Reservas (o «Enlaces de citas») › pega el link «para Google». Así sale el botón «Reservar» en Google y en Maps.</p>
+          <p>Cada link lleva una marca para que en Google Analytics veas cuántas reservas llegan de Instagram y cuántas de Google.</p>
+        </HelpLink>
+      </div>
+      <p className="a-cap">Un solo link para todas tus agendas: si tienes una, abre directo su calendario; si tienes varias, el cliente elige.</p>
+      <code className="a-cap" style={{ wordBreak: "break-all" }}>{host}{BOOK_ROUTE}</code>
+      <div className="row g2" style={{ flexWrap: "wrap" }}>
+        <button className="a-btn sm" type="button" onClick={() => copy(base, "")}>Copiar link</button>
+        {LINK_SOURCES.map((s) => (
+          <button key={s.key} className="a-btn ghost sm" type="button" onClick={() => copy(`${base}?${s.utm}`, `para ${s.label}`)}>Copiar para {s.label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function AgendasEditor({ citas: c, host, toast }: { citas: ReturnType<typeof useCitas>; host: string; toast: (m: string) => void }) {
   const { bundle } = useAdmin();
@@ -264,6 +381,8 @@ function AgendasEditor({ citas: c, host, toast }: { citas: ReturnType<typeof use
           {atCap && <><Link href="/admin/ajustes#suscripcion">cambia de plan</Link>.</>}
         </p>
       )}
+      {(c.agendas ?? []).some((a) => a.active && !agendaProblems(a).length) && <BookingLinks host={host} toast={toast} />}
+      {count > 0 && <CalendarFeed host={host} toast={toast} />}
       {!count && <p className="a-cap">Una agenda es tu horario de citas, con sus tipos de cita (por ejemplo «Asesoría, 45 min»). Puede ser en un local de Tiendas físicas o virtual.</p>}
       {(c.agendas ?? []).map((a) => {
         const problems = agendaProblems(a);
@@ -379,11 +498,15 @@ function AgendaForm({ draft: d, setDraft, locales, saving, error, onSave, onCanc
               <label htmlFor={`ag-t${i}-price`}>Precio (opcional)</label>
               <div className="a-prefix"><span>S/</span><input id={`ag-t${i}-price`} inputMode="decimal" value={t.price ?? ""} onChange={(e) => { const n = Number(e.target.value.replace(",", ".")); setType(i, { price: e.target.value && Number.isFinite(n) && n > 0 ? n : undefined }); }} /></div>
             </div>
+            <div className="a-field">
+              <label htmlFor={`ag-t${i}-dep`}>Adelanto (opcional)</label>
+              <div className="a-prefix"><span>S/</span><input id={`ag-t${i}-dep`} inputMode="decimal" value={t.deposit ?? ""} onChange={(e) => { const n = Number(e.target.value.replace(",", ".")); setType(i, { deposit: e.target.value && Number.isFinite(n) && n > 0 ? n : undefined }); }} /></div>
+            </div>
             {d.types.length > 1 && <button className="a-btn ghost sm danger" type="button" style={{ alignSelf: "flex-end" }} aria-label={`Quitar ${t.name || `tipo ${i + 1}`}`} onClick={() => edit({ types: d.types.filter((_, j) => j !== i) })}><AITrash size="sm" /></button>}
           </div>
         ))}
         {d.types.length < 8 && <button className="a-btn ghost sm" type="button" style={{ alignSelf: "flex-start" }} onClick={addType}><AIPlus size="sm" /> Otro tipo de cita</button>}
-        <p className="a-cap">El precio solo se muestra como referencia: la cita no se paga al reservar.</p>
+        <p className="a-cap">El precio solo se muestra como referencia. Si pones un <b>adelanto</b>, el cliente lo paga para separar la hora (con tarjeta si tienes Culqi activo, o con Yape) y la cita se confirma al recibirlo. Con tarjeta, si no paga en 30 minutos la hora se libera sola; con Yape, tú marcas «Adelanto recibido».</p>
       </fieldset>
 
       <fieldset className="stack g3" style={{ border: 0, padding: 0, margin: 0 }}>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/components/StoreContext";
 import { IconAlert, IconCalendar, IconCheck, IconClock, IconPin, IconVideo, IconWhatsApp } from "@/components/Icons";
 import { track } from "@/lib/analytics";
@@ -14,7 +14,7 @@ import {
   MY_APPOINTMENTS_ROUTE, MODALITY_LABEL, addDays, bookableRange, fmtDay, fmtMinutes, fmtTime, fmtWhen, freeSlots, icsFile, limaMs, opensOn,
   type Busy, type PublicAgenda,
 } from "@/lib/agendas";
-import { bookAppointment, fetchBusy } from "@/lib/db/appointments";
+import { bookAppointment, fetchBusy, type PayMethod } from "@/lib/db/appointments";
 import { partyCode } from "@/lib/db/orders";
 
 const digits = (s: string) => s.replace(/\D/g, "");
@@ -27,8 +27,13 @@ type Done = { code: string; status: "pending" | "confirmed"; startsAt: string; e
  * al guardar (si alguien la tomó un segundo antes, avisa y se recargan las horas).
  */
 export function BookingView({ agenda: a }: { agenda: PublicAgenda }) {
-  const { tenant, catalog, source } = useStore();
+  const { tenant, catalog, source, culqiKey } = useStore();
   const params = useSearchParams();
+  const router = useRouter();
+  // Medios para el adelanto: los mismos del checkout (Yape con número; tarjeta solo con Culqi activo).
+  const payMethods = (["yape", "tarjeta"] as PayMethod[]).filter((m) =>
+    m === "yape" ? tenant.payments.methods.includes("yape") && !!tenant.payments.yape?.phone : tenant.payments.methods.includes("tarjeta") && source === "db" && !!culqiKey,
+  );
   const local = a.localId ? publicLocales(tenant).find((l) => l.id === a.localId) : undefined;
   const product = useMemo(() => {
     const id = params.get("producto");
@@ -41,6 +46,8 @@ export function BookingView({ agenda: a }: { agenda: PublicAgenda }) {
     return a.types.find((x) => x.id === t)?.id ?? a.types[0]?.id ?? "";
   });
   const type = a.types.find((t) => t.id === typeId) ?? a.types[0];
+  const deposit = source === "db" ? (type?.deposit ?? 0) : 0;
+  const [payMethod, setPayMethod] = useState<PayMethod>(payMethods[0] ?? "yape");
 
   // Hora actual (en el navegador: la página puede venir del caché).
   const [now, setNow] = useState<number | null>(null);
@@ -145,7 +152,14 @@ export function BookingView({ agenda: a }: { agenda: PublicAgenda }) {
           note: note.trim(),
           ...(product ? { product } : {}),
           consent: { data: true, marketing, at: new Date().toISOString() },
+          ...(deposit > 0 ? { pay_method: payMethod } : {}),
         });
+        if (r.deposit > 0) {
+          // Con adelanto, se paga en el link de la cita (ahí también queda para volver a pagar si algo falla).
+          track("book_appointment", { channel: "web", agenda: a.name, appointment_type: type.name, deposit: r.deposit, payment_type: r.payMethod ?? "", ...(product ? { item_id: product.id } : {}) });
+          router.push(`${APPOINTMENT_ROUTE}/${r.token}${r.payMethod === "tarjeta" ? "?pagar=1" : ""}`);
+          return;
+        }
         result = { code: partyCode(r.number, { kind: "appointment" }), status: r.status === "pending" ? "pending" : "confirmed", startsAt: r.startsAt, endsAt: r.endsAt, token: r.token, name: first };
       } catch (err) {
         setSending(false);
@@ -322,9 +336,34 @@ export function BookingView({ agenda: a }: { agenda: PublicAgenda }) {
                 <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
                 <span className="small">Quiero recibir novedades y promociones de {tenant.name} (opcional).</span>
               </label>
+              {deposit > 0 && (
+                <fieldset className="stack g2" style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend className="h4" style={{ marginBottom: 8 }}>Adelanto para separar tu hora: {formatPrice(deposit, tenant.currency)}</legend>
+                  {payMethods.length > 1 && (
+                    <div className="stack g2" role="radiogroup" aria-label="¿Cómo pagas el adelanto?">
+                      {payMethods.map((m) => (
+                        <button key={m} type="button" role="radio" aria-checked={m === payMethod} className={`opt ${m === payMethod ? "on" : ""}`} onClick={() => setPayMethod(m)}>
+                          <span className={`radio ${m === payMethod ? "on" : ""}`} aria-hidden="true" />
+                          <span className="grow stack">
+                            <b>{m === "yape" ? "Yape" : "Tarjeta de crédito o débito"}</b>
+                            <span className="small muted">{m === "yape" ? "Yapeas y nos mandas la captura. Confirmamos tu cita al verla." : "Pagas al toque y tu cita queda lista."}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="small muted">
+                    {payMethods.length === 0
+                      ? "Te escribimos para coordinar el pago del adelanto."
+                      : payMethod === "tarjeta"
+                        ? "Al reservar se abre la ventana segura de Culqi. Separamos la hora 30 minutos mientras pagas."
+                        : `Al reservar te mostramos el número de Yape${tenant.payments.yape?.holder ? ` (${tenant.payments.yape.holder})` : ""}. La hora queda separada hasta que confirmemos tu pago.`}
+                  </p>
+                </fieldset>
+              )}
               {sendError && <div className="alert" role="alert"><IconAlert /><span className="small">{sendError}</span></div>}
-              <button className="btn block" type="submit" disabled={sending}>{sending ? "Reservando…" : `Reservar ${fmtDay(date)}, ${fmtTime(slot)}`}</button>
-              <p className="small muted" style={{ textAlign: "center" }}>{a.autoConfirm ? "La cita queda confirmada al reservar." : "Te confirmamos la hora lo antes posible."}</p>
+              <button className="btn block" type="submit" disabled={sending}>{sending ? "Reservando…" : deposit > 0 && payMethod === "tarjeta" && payMethods.includes("tarjeta") ? `Reservar y pagar ${formatPrice(deposit, tenant.currency)}` : `Reservar ${fmtDay(date)}, ${fmtTime(slot)}`}</button>
+              <p className="small muted" style={{ textAlign: "center" }}>{deposit > 0 ? "Tu cita se confirma cuando recibimos el adelanto." : a.autoConfirm ? "La cita queda confirmada al reservar." : "Te confirmamos la hora lo antes posible."}</p>
             </form>
           )}
         </div>
@@ -336,6 +375,7 @@ export function BookingView({ agenda: a }: { agenda: PublicAgenda }) {
             <li><IconClock size="sm" /><span>{type ? fmtMinutes(type.minutes) : ""}{type?.price ? ` · ${formatPrice(type.price, tenant.currency)}` : ""}</span></li>
             <li><IconCalendar size="sm" /><span>{date && slot ? cap(`${fmtDay(date)}, ${fmtTime(slot)}`) : date ? cap(fmtDay(date)) : "Elige día y hora"}</span></li>
             <li>{a.modality === "presencial" ? <IconPin size="sm" /> : <IconVideo size="sm" />}<span>{where}</span></li>
+            {deposit > 0 && <li><IconCheck size="sm" /><span>Adelanto para separar: <b>{formatPrice(deposit, tenant.currency)}</b></span></li>}
           </ul>
         </aside>
       </div>

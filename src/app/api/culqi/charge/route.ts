@@ -2,10 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { tenantSlug } from "@/lib/tenant";
 import { createCharge, culqiAccount, markPaid, toCents } from "@/lib/culqi/server";
-import { orderCode } from "@/lib/db/orders";
+import { orderCode, partyCode } from "@/lib/db/orders";
 
 /**
- * Cobra un pedido de la tienda con el token de tarjeta que devolvió Culqi Checkout.
+ * Cobra un pedido de la tienda (o el adelanto de una cita, pedido R-) con el token de tarjeta que devolvió Culqi Checkout.
  * El monto sale del pedido en la base, nunca del navegador.
  * body: { orderId, token, authentication3DS? }
  */
@@ -26,13 +26,21 @@ export async function POST(req: NextRequest) {
 
   const { data: o } = await db
     .from("orders")
-    .select("id, number, kind, status, payment_method, payment_status, customer, delivery, total")
+    .select("id, number, kind, status, payment_method, payment_status, customer, delivery, party, total")
     .eq("id", orderId)
     .eq("tenant_id", acct.tenantId)
     .maybeSingle();
-  if (!o || o.kind !== "store") return fail("No encontramos tu pedido.", 404);
+  const isAppt = o?.kind === "party" && (o.party as { kind?: string } | null)?.kind === "appointment";
+  if (!o || (o.kind !== "store" && !isAppt)) return fail("No encontramos tu pedido.", 404);
   if (o.payment_status === "paid") return NextResponse.json({ ok: true, number: o.number });
-  if (o.status === "cancelled" || o.payment_method !== "tarjeta") return fail("Este pedido ya no se puede pagar con tarjeta.", 409);
+  if (isAppt) {
+    // Adelanto de una cita: se puede pagar con tarjeta aunque al reservar se haya elegido Yape,
+    // mientras la cita siga en pie y, si se eligió tarjeta, dentro de los 30 minutos.
+    const { data: ap } = await db.from("appointments").select("status, pay_status, pay_deadline, deposit").eq("order_id", o.id).maybeSingle();
+    if (!ap || !["pending", "confirmed"].includes(ap.status) || Number(ap.deposit) <= 0 || Number(o.total) <= 0) return fail("Esta cita ya no se puede pagar.", 409);
+    if (ap.pay_deadline && Date.parse(ap.pay_deadline) < Date.now()) return fail("Se venció el tiempo para pagar y la hora se liberó. Reserva otra vez.", 409);
+  } else if (o.status === "cancelled" || o.payment_method !== "tarjeta") return fail("Este pedido ya no se puede pagar con tarjeta.", 409);
+  if (o.status === "cancelled") return fail("Esta cita ya no se puede pagar.", 409);
 
   const c = (o.customer ?? {}) as Record<string, string>;
   const d = (o.delivery ?? {}) as Record<string, string>;
@@ -40,7 +48,7 @@ export async function POST(req: NextRequest) {
     token,
     amountCents: toCents(o.total),
     email: c.email ?? "",
-    description: `Tienda web · Pedido ${orderCode(o.number)}`,
+    description: isAppt ? `Tienda web · Adelanto de cita ${partyCode(o.number, { kind: "appointment" })}` : `Tienda web · Pedido ${orderCode(o.number)}`,
     // canal: "web" separa estos cobros de los que la marca haga con la misma cuenta en otros sitios.
     metadata: { canal: "web", tenant: slug, order_id: o.id, order_number: String(o.number) },
     customer: { name: c.name ?? "", phone: c.phone ?? "", address: [d.address, d.district].filter(Boolean).join(", ") },

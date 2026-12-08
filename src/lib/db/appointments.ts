@@ -24,16 +24,20 @@ export type BookInput = {
   note: string;
   product?: { id: string; name: string };
   consent: { data: true; marketing: boolean; at: string };
+  /** Solo si el tipo de cita pide adelanto. */
+  pay_method?: PayMethod;
 };
 
-export type BookResult = { number: number; token: string; status: AppointmentStatus; startsAt: string; endsAt: string };
+export type PayMethod = "yape" | "tarjeta";
+
+export type BookResult = { number: number; token: string; status: AppointmentStatus; startsAt: string; endsAt: string; deposit: number; payMethod: PayMethod | null };
 
 export async function bookAppointment(slug: string, input: BookInput): Promise<BookResult> {
   const { data, error } = await publicClient().rpc("book_appointment", { tenant_slug: slug, p: input });
   if (error) throw new Error(error.message);
   kickAlerts();
   const r = data as Record<string, unknown>;
-  return { number: Number(r.number), token: String(r.token), status: r.status as AppointmentStatus, startsAt: String(r.startsAt), endsAt: String(r.endsAt) };
+  return { number: Number(r.number), token: String(r.token), status: r.status as AppointmentStatus, startsAt: String(r.startsAt), endsAt: String(r.endsAt), deposit: Number(r.deposit) || 0, payMethod: (r.payMethod as PayMethod | null) ?? null };
 }
 
 export type PublicAppointment = {
@@ -50,6 +54,19 @@ export type PublicAppointment = {
   videoLink: string | null;
   product: { id: string; name: string } | null;
   tenant: string;
+  /** Adelanto (migración 0034). null = la cita no pide adelanto. */
+  pay?: {
+    deposit: number;
+    status: "pending" | "paid" | "refunded" | "none";
+    method: PayMethod | null;
+    /** Hasta cuándo está separada la hora si se eligió tarjeta. */
+    deadline: string | null;
+    orderId: string;
+    /** El plazo para pagar con tarjeta ya venció. */
+    expired: boolean;
+    /** Nombre y correo para la ventana de Culqi (solo mientras falta pagar). */
+    payer: { name: string; email: string } | null;
+  } | null;
 };
 
 export async function appointmentByToken(token: string): Promise<PublicAppointment | null> {
