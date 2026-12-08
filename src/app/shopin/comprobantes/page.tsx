@@ -10,7 +10,7 @@ import { docLabel, isStale, STATUS_CLASS, STATUS_LABEL, type InvoiceStatus } fro
 import { invoicingFrom } from "@/lib/invoicing/server";
 import { soles } from "@/lib/plans";
 
-type Search = Promise<{ ver?: string }>;
+type Search = Promise<{ ver?: string; ajustes?: string }>;
 
 export default function ComprobantesPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -54,7 +54,7 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
       </ShopinShell>
     );
   }
-  const { ver } = await searchParams;
+  const { ver, ajustes } = await searchParams;
   const tab = TABS.find((t) => t.key === ver) ?? TABS[0];
   const db = serviceClient();
   const [rows, setting, tenants] = await Promise.all([
@@ -67,6 +67,8 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
   const name = new Map(((tenants.data ?? []) as { id: string; name: string }[]).map((t) => [t.id, t.name]));
   const list = (rows.data ?? []) as Row[];
   const now = serverNow();
+  const canSettings = access.role === "owner" && ready;
+  const showSettings = canSettings && ajustes === "1";
 
   return (
     <ShopinShell current="comprobantes" email={access.email} role={access.role}>
@@ -78,11 +80,24 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
       </div>
       {!ready && <p className="shp-err">Falta correr la migración 0035_invoices.sql en Supabase.</p>}
 
-      <nav className="row g2 wrap-row" aria-label="Filtro">
-        {TABS.map((t) => (
-          <Link key={t.key} className={`a-btn sm${t.key === tab.key ? " primary" : ""}`} href={`/shopin/comprobantes?ver=${t.key}`} aria-current={t.key === tab.key ? "page" : undefined}>{t.label}</Link>
-        ))}
-      </nav>
+      <div className="row g2 wrap-row">
+        <nav className="row g2 wrap-row" aria-label="Filtro">
+          {TABS.map((t) => (
+            <Link key={t.key} className={`a-btn sm${t.key === tab.key ? " primary" : ""}`} href={`/shopin/comprobantes?ver=${t.key}${showSettings ? "&ajustes=1" : ""}`} aria-current={t.key === tab.key ? "page" : undefined}>{t.label}</Link>
+          ))}
+        </nav>
+        {canSettings && (
+          <Link
+            className={`a-btn sm${showSettings ? " primary" : ""}`}
+            href={`/shopin/comprobantes?ver=${tab.key}${showSettings ? "" : "&ajustes=1"}`}
+            aria-label={showSettings ? "Cerrar ajustes" : "Ajustes de comprobantes"}
+            aria-expanded={showSettings}
+            title="Ajustes"
+          >
+            <span aria-hidden="true" style={{ fontSize: 16 }}>⚙</span>
+          </Link>
+        )}
+      </div>
 
       <section className="a-card">
         {list.length === 0 ? (
@@ -112,10 +127,10 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
         )}
       </section>
 
-      {access.role === "owner" && ready && (
+      {showSettings && (
         <InvoicingSettingsForm issuerRuc={s.issuerRuc} issuerName={s.issuerName} accountantEmails={s.accountantEmails.join(", ")} />
       )}
-      {access.role === "owner" && (
+      {showSettings && (
         <p className="a-cap">
           Acceso del contador: créale un usuario en Supabase (Authentication › Add user) y agrégalo en platform_admins con el rol «accountant». Al entrar activa su código de verificación y solo ve esta sección.
         </p>
