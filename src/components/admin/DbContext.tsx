@@ -7,6 +7,8 @@ import { browserClient } from "@/lib/db/browser";
 import type { Doc } from "@/lib/admin/storage";
 import { refreshStore } from "@/app/admin/actions";
 import { isRole, type Role } from "@/lib/team/roles";
+import { touchProductsForSeo } from "@/lib/admin/seoTouch";
+import type { Seo } from "@/lib/types";
 
 /** Documentos editables del admin y su tipo en la base (`site_docs.kind`). */
 export const DOC_KINDS = { appearance: "appearance", texts: "storefront", seo: "seo" } as const;
@@ -113,6 +115,8 @@ function DbProviderInner({ slug, children }: { slug: string; children: ReactNode
           .from("site_docs")
           .upsert({ tenant_id: s.tenantId, kind, stage: "published", body: next.published, updated_at: now, updated_by: s.user.id });
         if (error) throw new Error(error.message);
+        // SEO de un producto o línea cambiado: su página cuenta como modificada para el sitemap (lastmod).
+        if (kind === "seo") await touchProductsForSeo(client, s.tenantId, prev.published as Seo | null, next.published as Seo, now).catch(() => {});
       }
       if (!same(prev.draft, next.draft)) {
         const q = client.from("site_docs");
