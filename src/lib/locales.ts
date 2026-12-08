@@ -271,6 +271,27 @@ export function fmtDate(iso: string): string {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("es-PE", { day: "numeric", month: "long", timeZone: "UTC" });
 }
 
+// ─────────── recojo de pedidos web ───────────
+
+/** Locales donde el cliente puede recoger su pedido (los que tienen «Recojo» prendido). */
+export const pickupLocales = (tenant: Pick<Tenant, "locales">): Local[] => publicLocales(tenant).filter((l) => l.pickup);
+
+/** Lo que se guarda en el pedido (delivery.local): queda fijo aunque después cambie el local. */
+export type PickupLocal = { id: string; name: string; address: string };
+export const pickupSnapshot = (l: Local): PickupLocal => ({ id: l.id, name: l.name.trim(), address: fullAddress(l) });
+
+/** ¿El local cierra ese día (AAAA-MM-DD)? Devuelve el motivo, o null si atiende. */
+export function closedOn(l: Pick<Local, "hours" | "closures">, iso: string): string | null {
+  const closure = l.closures.find((c) => c.date === iso);
+  if (closure) return closure.note.trim() ? `cerrado: ${closure.note.trim()}` : "cerrado ese día";
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const day = (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as DayKey[])[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  if (l.hours[day].length) return null;
+  const name = DAYS.find((x) => x.key === day)!.label.toLowerCase();
+  return `no atiende los ${name.endsWith("o") ? `${name}s` : name}`;
+}
+
 // ─────────── mapas ───────────
 
 export const fullAddress = (l: Pick<Local, "address" | "district" | "city">) =>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/components/StoreContext";
 import { useCart } from "@/components/cart/CartProvider";
 import { OfferSplitNote } from "@/components/cart/CartLineControls";
@@ -14,6 +14,7 @@ import { saveOrder } from "@/lib/orders";
 import { kickAlerts, orderCode, placeOrder } from "@/lib/db/orders";
 import { gaItem, gaValue, track } from "@/lib/analytics";
 import { useToday } from "@/lib/useToday";
+import { closedOn, directionsUrl, fullAddress, groupedHours, pickupLocales, pickupSnapshot } from "@/lib/locales";
 import { authenticate3DS, chargeOrder, deviceFingerprint, openCulqiCheckout, preloadCulqi } from "@/lib/culqi/client";
 import { IconAlert, IconBag, IconChevronLeft, IconLock, IconPin, IconTruck } from "@/components/Icons";
 
@@ -50,6 +51,10 @@ export function CheckoutView() {
     cardNumber: "", cardExp: "", cardCvv: "",
   });
   const [ship, setShip] = useState<Ship>("delivery");
+  // Locales con recojo (Admin › Tiendas físicas). Sin ninguno, el recojo es el «punto acordado» de siempre.
+  const pickups = useMemo(() => pickupLocales(tenant), [tenant]);
+  const [pickupId, setPickupId] = useState<string>(pickups.length === 1 ? pickups[0].id : "");
+  const pickupAt = pickups.find((l) => l.id === pickupId) ?? null;
   const [doc, setDoc] = useState<Doc>("boleta");
   const [pay, setPay] = useState<Pay>(methods[0] ?? "yape");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -118,7 +123,14 @@ export function CheckoutView() {
       if (f.address.trim().length < 5) e.address = "Escribe tu dirección.";
       if (!f.date) e.date = "Elige una fecha.";
       if (f.gift.length > 120) e.gift = "Máximo 120 caracteres.";
-    } else if (!f.pickupDate) e.pickupDate = "Elige una fecha.";
+    } else {
+      if (pickups.length && !pickupAt) e.pickupLocal = "Elige dónde recoges tu pedido.";
+      if (!f.pickupDate) e.pickupDate = "Elige una fecha.";
+      else if (pickupAt) {
+        const why = closedOn(pickupAt, f.pickupDate);
+        if (why) e.pickupDate = `${pickupAt.name} ${why}. Elige otra fecha.`;
+      }
+    }
     if (doc === "boleta" && digits(f.dni).length !== 8) e.dni = "El DNI tiene 8 dígitos.";
     if (doc === "factura") {
       if (digits(f.ruc).length !== 11) e.ruc = "El RUC tiene 11 dígitos.";
@@ -136,7 +148,7 @@ export function CheckoutView() {
   const shippingInfo = () =>
     isDelivery
       ? { type: "delivery" as const, address: f.address.trim(), district: f.district, reference: f.reference.trim(), date: f.date, recipient: f.recipient.trim(), gift: f.gift.trim(), ...(courier ? { courier } : {}) }
-      : { type: "pickup" as const, date: f.pickupDate };
+      : { type: "pickup" as const, date: f.pickupDate, ...(pickupAt ? { local: pickupSnapshot(pickupAt) } : {}) };
   const docData = () => (doc === "boleta" ? { type: "boleta" as const, dni: digits(f.dni) } : { type: "factura" as const, ruc: digits(f.ruc), razon: f.razon.trim() });
 
   const orderErrorText = (msg: string) =>
@@ -149,6 +161,12 @@ export function CheckoutView() {
     const shipping = shippingInfo();
     // Google Analytics: pedido registrado con su forma de pago. La compra (`purchase`) NO se manda desde aquí:
     // la manda el servidor cuando el pago queda confirmado (Yape: el equipo lo marca; tarjeta: Culqi lo cobra).
+    track("add_shipping_info", {
+      currency: tenant.currency,
+      value: gaValue(cart.subtotal),
+      shipping_tier: shipping.type === "delivery" ? `Delivery · ${shipping.district}` : shipping.local ? `Recojo · ${shipping.local.name}` : "Recojo",
+      items: cart.lines.map((l, i) => gaItem(l.product, l.variant, l.qty, catalog.lines, i)),
+    });
     track("add_payment_info", {
       currency: tenant.currency,
       value: gaValue(cart.subtotal),
@@ -198,7 +216,7 @@ export function CheckoutView() {
           customer: { ...customerInfo(), doc: docData() },
           delivery: shipping.type === "delivery"
             ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
-            : { mode: "pickup", date: shipping.date },
+            : { mode: "pickup", date: shipping.date, ...(shipping.local ? { local: shipping.local } : {}) },
           payment_method: "tarjeta",
           gift_message: shipping.type === "delivery" ? shipping.gift : "",
         });
@@ -279,7 +297,7 @@ export function CheckoutView() {
             customer: { ...customerInfo(), doc: docData() },
             delivery: shipping.type === "delivery"
               ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
-              : { mode: "pickup", date: shipping.date },
+              : { mode: "pickup", date: shipping.date, ...(shipping.local ? { local: shipping.local } : {}) },
             payment_method: pay,
             gift_message: shipping.type === "delivery" ? shipping.gift : "",
           });
@@ -327,7 +345,7 @@ export function CheckoutView() {
                   <span className="radio" /><IconTruck /><span className="grow"><b>Delivery</b><br /><span className="small muted">{sf.checkout.deliveryLabel}</span></span>
                 </button>
                 <button className={`opt ${!isDelivery ? "on" : ""}`} type="button" role="radio" aria-checked={!isDelivery} onClick={() => setShip("pickup")}>
-                  <span className="radio" /><IconPin /><span className="grow"><b>Recojo</b><br /><span className="small muted">{sf.checkout.pickupLabel}</span></span>
+                  <span className="radio" /><IconPin /><span className="grow"><b>Recojo</b><br /><span className="small muted">{pickups.length === 1 ? `En ${pickups[0].name} · Gratis` : pickups.length > 1 ? `En ${pickups.length} locales · Gratis` : sf.checkout.pickupLabel}</span></span>
                 </button>
               </div>
 
@@ -354,8 +372,34 @@ export function CheckoutView() {
                 </div>
               ) : (
                 <div className="stack g4">
-                  <div className="note"><IconPin size="sm" /><span><Rich text={sf.checkout.pickupNote} /></span></div>
-                  <div className={fieldCls("pickupDate")}><label htmlFor="c-pickupDate">Fecha preferida de recojo</label><input className="input" type="date" min={today} value={f.pickupDate} onChange={set("pickupDate")} {...aria("pickupDate")} /><span className="hint">Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp.</span>{err("pickupDate")}</div>
+                  {pickups.length ? (
+                    <div className={fieldCls("pickupLocal")}>
+                      <span className="label" id="c-pickupLocal">{pickups.length > 1 ? "¿Dónde recoges?" : "Recoges en"}</span>
+                      <div className="stack g2" role="radiogroup" aria-labelledby="c-pickupLocal" aria-describedby={errors.pickupLocal ? "c-pickupLocal-err" : undefined}>
+                        {pickups.map((l) => {
+                          const on = pickupAt?.id === l.id;
+                          const hours = groupedHours(l.hours).filter((g) => g.hours !== "Cerrado");
+                          return (
+                            <div key={l.id} className={`opt pick-loc ${on ? "on" : ""}`}>
+                              <button type="button" className="pick-hit" role="radio" aria-checked={on} onClick={() => { setPickupId(l.id); setErrors((x) => ({ ...x, pickupLocal: "" })); }}>
+                                <span className="radio" />
+                                <span className="grow">
+                                  <b>{l.name}</b><br />
+                                  <span className="small muted">{fullAddress(l)}</span>
+                                  {hours.map((g) => <span key={g.days} className="small muted pick-h">{g.days}: {g.hours}</span>)}
+                                </span>
+                              </button>
+                              <a className="small pick-map" href={directionsUrl(l)} target="_blank" rel="noopener noreferrer">Cómo llegar</a>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {errors.pickupLocal ? <p className="err-msg" id="c-pickupLocal-err">{errors.pickupLocal}</p> : null}
+                    </div>
+                  ) : (
+                    <div className="note"><IconPin size="sm" /><span><Rich text={sf.checkout.pickupNote} /></span></div>
+                  )}
+                  <div className={fieldCls("pickupDate")}><label htmlFor="c-pickupDate">Fecha preferida de recojo</label><input className="input" type="date" min={today} value={f.pickupDate} onChange={set("pickupDate")} {...aria("pickupDate")} /><span className="hint">{pickups.length ? "Es una fecha tentativa: te confirmamos el día y la hora por WhatsApp." : "Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp."}</span>{err("pickupDate")}</div>
                 </div>
               )}
             </section>

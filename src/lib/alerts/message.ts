@@ -1,5 +1,5 @@
 import { formatPrice } from "@/lib/format";
-import { dayLabel, isArrangementParty, isContactParty, orderCode, partyCode, type OrderRow } from "@/lib/db/orders";
+import { dayLabel, isArrangementParty, isContactParty, orderCode, partyCode, pickupLocalOf, type OrderRow } from "@/lib/db/orders";
 
 export type AlertMessage = {
   /** Primera línea, también asunto del correo. */
@@ -36,7 +36,7 @@ function changeMessage(o: OrderRow, origin: string, event: string): AlertMessage
   const total = formatPrice(Number(o.total));
   const what = CHANGE_TITLE[event] ?? event;
   const who = [str(c.name), str(c.phone)].filter(Boolean).join(" · ");
-  const where = d.mode === "pickup" ? "Recojo" : [str(d.district), str(d.address)].filter(Boolean).join(" · ");
+  const where = d.mode === "pickup" ? `Recojo${pickupLocalOf(d)?.name ? ` en ${pickupLocalOf(d)?.name}` : ""}` : [str(d.district), str(d.address)].filter(Boolean).join(" · ");
   const method = PAY[o.payment_method ?? ""] ?? o.payment_method ?? "";
   const pay = event === "order_paid" ? `${total} con ${method}` : o.payment_status === "paid" ? `Pagado · ${total}` : `Pago por confirmar · ${total}`;
   return {
@@ -106,7 +106,8 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
 
   const code = orderCode(o.number);
   const pickup = d.mode === "pickup";
-  const where = pickup ? `Recojo${date ? ` · ${date}` : ""}` : [`Delivery a ${str(d.district)}`, date].filter(Boolean).join(" · ");
+  const local = pickup ? pickupLocalOf(d) : null;
+  const where = pickup ? `Recojo${local ? ` en ${local.name}` : ""}${date ? ` · ${date}` : ""}` : [`Delivery a ${str(d.district)}`, date].filter(Boolean).join(" · ");
   const items = (o.items ?? []).map((it) => `• ${it.qty ?? 1} × ${str(it.name)}${it.variant ? ` (${str(it.variant)})` : ""}`);
   const pay = o.payment_status === "paid" ? `Pagado con ${PAY[o.payment_method ?? ""] ?? o.payment_method}` : `Pago por confirmar · ${PAY[o.payment_method ?? ""] ?? o.payment_method ?? ""}`;
   // Delivery con previa coordinación: el total va sin delivery y el costo se acuerda por WhatsApp.

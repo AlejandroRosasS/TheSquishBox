@@ -2,6 +2,8 @@
  * Copia del pedido en el navegador para la página de confirmación (/pedido/<n>).
  * Con Supabase el pedido de verdad vive en la base (la tienda no puede leerlo de vuelta); sin Supabase es el pedido de la demo.
  */
+import type { PickupLocal } from "./locales";
+
 export type OrderLine = { productId: string; name: string; variantLabel: string; qty: number; price: number; image: string };
 
 export type Order = {
@@ -10,7 +12,7 @@ export type Order = {
   customer: { name: string; phone: string; email: string };
   shipping:
     | { type: "delivery"; address: string; district: string; reference: string; date: string; recipient: string; gift: string; courier?: string }
-    | { type: "pickup"; date: string };
+    | { type: "pickup"; date: string; local?: PickupLocal };
   doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string };
   payment: { method: string };
   lines: OrderLine[];
