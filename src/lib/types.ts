@@ -28,6 +28,12 @@ export type Tenant = {
   panelSubtitle?: string;
   /** Ícono de la pestaña del navegador y de Google (cuadrado). Sin él se usa el logo con imagen. */
   favicon?: string;
+  /** Fondo de la franja del logo (cabecera de la tienda). Vacío = el «Fondo» de la paleta. */
+  headerBg?: string;
+  /** Letras e íconos de esa franja. Vacío = el «Texto» de la paleta. */
+  headerText?: string;
+  /** Íconos de esa franja (menú del celular, buscar, carrito). Vacío = igual que headerText. */
+  headerIcons?: string;
   logo: {
     /** "image": se muestra con su forma propia (redonda, cuadrada o alargada), sin recortarla. */
     type: "css" | "image";
