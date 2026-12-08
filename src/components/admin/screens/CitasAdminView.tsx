@@ -13,7 +13,7 @@ import { useCitas, type AgendaDraft, type Appt } from "../useCitas";
 import { waTo } from "./OrderView";
 import { PLAN_LABEL } from "@/lib/plans";
 import { isManager } from "@/lib/team/roles";
-import { localesOf } from "@/lib/locales";
+import { fullAddress, localesOf } from "@/lib/locales";
 import { partyCode } from "@/lib/db/orders";
 import {
   APPT_STATUS_LABEL, BOOK_ROUTE, MODALITY_LABEL, agendaProblems, fmtDay, fmtMinutes, fmtTime, fmtWhen, limaDate, limaTime, newAgenda,
@@ -164,7 +164,8 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
               const ag = names.get(a.agendaId);
               const past = now != null && Date.parse(a.endsAt) < now;
               const first = a.customer.name.split(" ")[0] ?? "";
-              const wa = waTo(a.customer.phone, `Hola ${first}, te escribimos de ${bundle.tenant.name} por tu cita del ${fmtWhen(a.startsAt)}.`);
+              const msg = waMessage(a, ag, { brand: bundle.tenant.name, first, past, locales: localesOf(bundle.tenant).items, host: hostOf(bundle.tenant.domain) });
+              const wa = waTo(a.customer.phone, msg.text);
               const k = code(a);
               const isFocus = !!focus && focus === k;
               return (
@@ -188,7 +189,7 @@ function AgendaList({ citas: c, focus, onCreate }: { citas: ReturnType<typeof us
                       </>
                     )}
                     {(a.status === "done" || a.status === "no_show") && <button className="a-btn ghost sm" type="button" disabled={busy === a.id} onClick={() => void act(a, "confirmed", "Cita vuelta a «Confirmada»")}>Deshacer</button>}
-                    {wa && <a className="a-btn wa sm" href={wa} target="_blank" rel="noreferrer" aria-label={`WhatsApp a ${a.customer.name}`}><AIWhatsApp /></a>}
+                    {wa && <a className="a-btn wa sm" href={wa} target="_blank" rel="noreferrer" title={`Abre WhatsApp con el mensaje listo: ${msg.label.toLowerCase()}`} aria-label={`WhatsApp a ${a.customer.name}: ${msg.label}`}><AIWhatsApp /> {msg.label}</a>}
                     {(a.status === "pending" || a.status === "confirmed") && !past && <button className="a-btn ghost danger sm" type="button" disabled={busy === a.id} onClick={() => void act(a, "cancelled", "Cita cancelada: le avisamos por correo")}>Cancelar</button>}
                   </div>
                 </li>
@@ -208,6 +209,28 @@ const BUFFERS = [0, 5, 10, 15, 30, 60];
 const NOTICE = [[0, "Sin anticipación"], [1, "1 hora"], [2, "2 horas"], [4, "4 horas"], [12, "12 horas"], [24, "1 día"], [48, "2 días"], [72, "3 días"]] as const;
 const AHEAD = [7, 14, 30, 60, 90, 180];
 const DURATIONS = [15, 20, 30, 45, 60, 90, 120, 180, 240];
+
+/**
+ * Mensaje armado para WhatsApp según el estado de la cita (el equipo lo revisa antes de enviarlo):
+ * por confirmar → pedir confirmación; confirmada → recordatorio con dirección o link; cancelada o no vino → link para
+ * reservar otra hora; atendida → gracias.
+ */
+function waMessage(a: Appt, ag: Agenda | undefined, o: { brand: string; first: string; past: boolean; locales: ReturnType<typeof localesOf>["items"]; host: string }): { label: string; text: string } {
+  const when = fmtWhen(a.startsAt);
+  const what = a.typeName ? ` (${a.typeName})` : "";
+  const local = ag?.localId ? o.locales.find((l) => l.id === ag.localId) : undefined;
+  const where = ag?.modality === "presencial"
+    ? local ? `Te esperamos en ${local.name}: ${fullAddress(local)}.` : ""
+    : ag?.modality === "video" ? (ag.videoLink ? `Entras a la videollamada aquí: ${ag.videoLink}` : "Te mandamos el link de la videollamada por aquí.") : "Te llamamos a este número.";
+  const book = `https://${o.host}${BOOK_ROUTE}${ag ? `/${ag.id}` : ""}`;
+  const hi = `Hola ${o.first}, te escribimos de ${o.brand}.`;
+  if (a.status === "cancelled") return { label: "Ofrecer otra hora", text: `${hi} Tu cita del ${when} quedó cancelada. Si quieres otra hora, la eliges aquí: ${book}` };
+  if (a.status === "no_show") return { label: "Ofrecer otra hora", text: `${hi} Te esperamos en tu cita del ${when}. ¿Todo bien? Si quieres, eliges otra hora aquí: ${book}` };
+  if (a.status === "done") return { label: "Agradecer", text: `${hi} ¡Gracias por venir! Cualquier cosa que necesites, nos escribes por aquí.` };
+  if (o.past) return { label: "Escribir", text: `${hi} Te escribimos por tu cita del ${when}.` };
+  if (a.status === "pending") return { label: "Pedir confirmación", text: `${hi} Recibimos tu reserva para el ${when}${what}. ¿Nos confirmas que vienes? ${where}`.trim() };
+  return { label: "Recordar", text: `${hi} Te recordamos tu cita: ${when}${what}. ${where}`.trim() };
+}
 
 /** Links para Instagram y Google: van a /reservar (con una agenda, directo a su calendario) y marcan la fuente en Analytics. */
 const LINK_SOURCES = [
