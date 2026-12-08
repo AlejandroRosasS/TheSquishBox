@@ -106,3 +106,7 @@
 .shp-copy { display: inline-flex; align-items: center; gap: 6px; }
 .shp-copy button { min-height: 36px; }
 @media (max-width: 760px) { .shp-dl { grid-template-columns: 1fr; } .shp-dl dt { padding-top: 6px; } }
+.shp-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 12px; align-items: end; }
+.shp-filters .a-field:first-of-type { grid-column: span 2; }
+.shp-filters-go { align-self: end; }
+@media (max-width: 760px) { .shp-filters .a-field:first-of-type { grid-column: 1 / -1; } }
