@@ -162,7 +162,7 @@ function PaymentCard({ billing, onCard }: { billing: Billing; onCard: () => void
           <tbody>
             {billing.charges.map((c) => (
               <tr key={c.id}>
-                <td>{fmtDate(c.created_at)}</td>
+                <td>{new Date(c.created_at).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit", year: "numeric" })}</td>
                 <td>{KIND[c.kind] ?? c.kind} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan}<span className="a-cap" style={{ display: "block" }}>{fmtDate(c.period_start)} al {fmtDate(c.period_end)}</span></td>
                 <td className="num">{soles(Number(c.amount))}</td>
                 <td>{c.status === "paid" ? (c.receipt_url ? <a href={c.receipt_url} target="_blank" rel="noreferrer">Pagado · comprobante</a> : "Pagado") : "Rechazado"}</td>
