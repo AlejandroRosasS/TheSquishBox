@@ -334,6 +334,8 @@ export type Storefront = {
     sentLead: string;
   };
   notFound: Img & { title: string; lead: string };
+  /** Diseño de los correos de la marca (citas, reseñas, equipo, plan). Colores vacíos = los de la franja del logo y el «Principal» de la paleta. */
+  emails: { headerBg: string; headerText: string; buttonBg: string; buttonText: string; signature: string; note: string };
   /**
    * Página "en construcción" del dominio principal mientras la tienda vive en demo.<dominio>.
    * `title`: el texto entre *asteriscos* va resaltado. `photos`: hasta 6 fotos decorativas.

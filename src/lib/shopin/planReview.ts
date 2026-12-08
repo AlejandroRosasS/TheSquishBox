@@ -1,5 +1,6 @@
 import { serviceClient } from "@/lib/db/service";
 import { sendTeamEmail } from "@/lib/team/email";
+import { tenantMailLook } from "@/lib/mail/look";
 import { ownerEmails } from "@/lib/team/owners";
 import { todayLima } from "@/lib/news";
 import { lastMonth, nextPlan, overLimit, thisMonth, PLAN_LABEL, soles, topPct, usageFromRpc, type PlanId, type PlanLimits, type Usage } from "@/lib/plans";
@@ -113,12 +114,14 @@ async function notify(b: Brand, u: Usage, kind: string, key: string, to: PlanId 
   const m = mailFor(kind, b, u, to, at);
   const url = b.domain ? `https://${b.domain}/admin/ajustes#suscripcion` : "https://shopin.prep4sales.com/shopin";
   const errors: string[] = [];
+  const look = recipients.length ? await tenantMailLook(db, b.id, b.name) : undefined;
   for (const email of recipients) {
     const isCopy = !owners.includes(email);
     const r = await sendTeamEmail(
       {
         to: email,
         brand: b.name,
+        look,
         subject: isCopy ? `[Copia] ${m.subject}` : m.subject,
         lines: m.lines,
         button: "Ver mi plan y consumo",

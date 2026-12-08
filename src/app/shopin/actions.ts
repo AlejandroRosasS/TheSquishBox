@@ -47,6 +47,7 @@ export async function requestShopinReset(rawEmail: string): Promise<{ ok: true; 
   await sendTeamEmail({
     to: email,
     brand: SHOPIN_NAME,
+    shopin: false,
     subject: `Cambia tu contraseña de ${SHOPIN_NAME}`,
     lines: [`Pediste cambiar tu contraseña de ${SHOPIN_NAME}.`, "Si no fuiste tú, ignora este correo: tu contraseña actual sigue funcionando."],
     button: "Crear contraseña nueva",

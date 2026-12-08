@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTenantBundle, tenantSlug } from "@/lib/tenant";
 import { absoluteUrl } from "@/lib/seo";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
+import { storeMailLook } from "@/lib/mail/look";
 import { fullAddress, publicLocales } from "@/lib/locales";
 import { APPOINTMENT_ROUTE, MODALITY_LABEL, fmtMinutes, fmtWhen, type Modality } from "@/lib/agendas";
 import { partyCode } from "@/lib/db/orders";
@@ -41,6 +42,7 @@ type Row = {
 export async function sendAppointmentEmails(db: SupabaseClient, origin: string): Promise<{ sent: number; failed: number }> {
   const out = { sent: 0, failed: 0 };
   if (!teamEmailReady()) return out;
+  let look: ReturnType<typeof storeMailLook> | undefined;
   const { data: t } = await db.from("tenants").select("id").eq("slug", tenantSlug()).maybeSingle();
   if (!t) return out;
   const now = Date.now();
@@ -116,6 +118,7 @@ export async function sendAppointmentEmails(db: SupabaseClient, origin: string):
         {
           to: row.customer.email as string,
           brand,
+          look: await (look ??= storeMailLook(origin)),
           subject: mail.subject,
           lines: mail.lines,
           button: kind === "cancel" ? "Ver la cita" : kind === "booked" && payDue ? "Pagar o ver mi cita" : "Ver o cancelar mi cita",

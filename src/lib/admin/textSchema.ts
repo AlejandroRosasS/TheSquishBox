@@ -38,6 +38,7 @@ export const TEXT_SECTIONS: TextSection[] = [
   { id: "checkout", title: "Checkout", where: "Finalizar compra", onHome: false, keys: ["checkout"] },
   { id: "confirmation", title: "Confirmación", where: "Pedido confirmado", onHome: false, keys: ["confirmation"] },
   { id: "party", title: "Formulario del pedido especial", where: "Pedido especial", onHome: false, keys: ["party"], needsCustomOrder: true, form: "party" },
+  { id: "emails", title: "Correos enviados", where: "Los correos que mandamos a tus clientes y a tu equipo (citas, reseñas, invitaciones, plan)", onHome: false, keys: ["emails"], note: "Todos los correos llevan tu logo y tus colores. Aquí puedes ajustar la franja, el botón, la firma y una nota al pie. El texto de cada correo (por ejemplo, el de reseñas) se edita en su sección." },
   { id: "notFound", title: "Página 404", where: "Página no encontrada", onHome: false, keys: ["notFound"] },
 ];
 
@@ -52,6 +53,7 @@ export const PRODUCT_LIST_KEYS = new Set(["productIds", "popularIds"]);
 
 const LABELS: Record<string, string> = {
   announce: "Barra de anuncio",
+  emails: "Correos enviados",
   nav: "Menú principal",
   hero: "Portada",
   eyebrow: "Antetítulo",

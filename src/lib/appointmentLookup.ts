@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTenantBundle, tenantSlug } from "@/lib/tenant";
 import { absoluteUrl } from "@/lib/seo";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
+import { storeMailLook } from "@/lib/mail/look";
 import { APPOINTMENT_ROUTE, bookPath, fmtWhen } from "@/lib/agendas";
 import { LOCALES_ROUTE } from "@/lib/locales";
 
@@ -67,6 +68,7 @@ export async function sendMyAppointments(db: SupabaseClient, email: string, orig
     {
       to: email,
       brand,
+      look: await storeMailLook(origin),
       subject: upcoming.length ? `Tus citas con ${brand}` : `No tienes citas próximas con ${brand}`,
       lines,
       links: [...upcoming, ...others].map(link),

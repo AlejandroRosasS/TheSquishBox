@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTenantBundle, tenantSlug } from "@/lib/tenant";
 import { absoluteUrl } from "@/lib/seo";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
+import { storeMailLook } from "@/lib/mail/look";
 import { ensureOrderRequest } from "@/lib/db/reviews";
 import { fillTemplate, reviewPath } from "@/lib/reviews";
 
@@ -47,6 +48,7 @@ export async function sendReviewEmails(db: SupabaseClient, origin: string): Prom
   const bundle = await getTenantBundle();
   const sf = bundle.storefront.reviews;
   const brand = bundle.tenant.name;
+  const look = await storeMailLook(origin);
   for (const o of due) {
     try {
       const req = await ensureOrderRequest(db, t.id as string, {
@@ -61,6 +63,7 @@ export async function sendReviewEmails(db: SupabaseClient, origin: string): Prom
         {
           to: o.customer.email as string,
           brand,
+          look,
           subject: fillTemplate(sf.emailSubject, { nombre, marca: brand }),
           lines: [fillTemplate(sf.emailText, { nombre, marca: brand }), ...req.items.map((i) => `• ${i.name}`)],
           button: sf.emailButton,

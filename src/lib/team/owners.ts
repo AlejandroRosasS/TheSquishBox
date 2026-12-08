@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/db/service";
 import { rulesFrom } from "@/lib/plans";
 import { sendTeamEmail } from "@/lib/team/email";
+import { tenantMailLook } from "@/lib/mail/look";
 
 /** Correos de los dueños de una marca (tenant_members con rol owner). */
 export async function ownerEmails(tenantId: string, db: SupabaseClient = serviceClient()): Promise<string[]> {
@@ -18,11 +19,13 @@ export async function emailOwners(db: SupabaseClient, tenantId: string, brand: s
   const copy = copyEmail && /@/.test(copyEmail) ? [copyEmail] : [];
   const to = [...new Set([...owners, ...copy])];
   const errors: string[] = [];
+  const look = to.length ? await tenantMailLook(db, tenantId, brand) : undefined;
   for (const email of to) {
     const res = await sendTeamEmail(
       {
         to: email,
         brand,
+        look,
         subject: owners.includes(email) ? subject : `[Copia] ${subject}`,
         lines,
         button,
