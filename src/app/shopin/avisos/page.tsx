@@ -35,8 +35,8 @@ async function Avisos() {
   return (
     <ShopinShell current="avisos" email={access.email}>
       <AvisosLive
-        initial={person?.prefs ?? defaultPrefs(access.role, access.email)}
-        role={access.role}
+        initial={person?.prefs ?? defaultPrefs(access.role === "support" ? "support" : "owner", access.email)}
+        role={access.role === "support" ? "support" : "owner"}
         migrated={migrated}
         ready={{ telegram: channelReady("telegram"), email: channelReady("email") }}
         bot={bot}

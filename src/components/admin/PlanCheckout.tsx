@@ -7,6 +7,8 @@ import { authenticate3DS, openCulqiCheckout, preloadCulqi } from "@/lib/culqi/cl
 import { changeCardAction, changePlanAction, quotePlanAction, type PayInput } from "@/app/admin/plan-actions";
 import { PLAN_LABEL, soles, type PlanId } from "@/lib/plans";
 import type { ChangeResult, QuoteView } from "@/lib/billing/server";
+import type { ReceiptData } from "@/lib/invoicing/rules";
+import { ReceiptFields, emptyReceipt } from "./ReceiptFields";
 
 /** Estado de cobro de la marca (función tenant_billing, migración 0032). */
 export type Billing = {
@@ -18,7 +20,11 @@ export type Billing = {
   email: string | null;
   ruc: string | null;
   businessName: string | null;
-  charges: { id: number; kind: string; plan: string; amount: number; status: string; period_start: string; period_end: string; receipt_url: string | null; created_at: string }[];
+  receipt: Partial<ReceiptData> | null;
+  charges: {
+    id: number; kind: string; plan: string; amount: number; status: string; period_start: string; period_end: string; receipt_url: string | null; created_at: string;
+    invoice: { status: string; type: string; series: string | null; number: number | null; issued_on: string | null } | null;
+  }[];
 };
 
 export function useTenantBilling(): { billing: Billing | null; reload: () => void } {
@@ -42,6 +48,7 @@ export function useTenantBilling(): { billing: Billing | null; reload: () => voi
         email: (d.email as string | null) ?? null,
         ruc: (d.ruc as string | null) ?? null,
         businessName: (d.business_name as string | null) ?? null,
+        receipt: (d.receipt as Partial<ReceiptData> | null) ?? null,
         charges: Array.isArray(d.charges) ? (d.charges as Billing["charges"]) : [],
       });
     });
@@ -66,8 +73,7 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
   const [busy, setBusy] = useState(false);
   const [newCard, setNewCard] = useState(plan === null || !billing?.card);
   const [email, setEmail] = useState(billing?.email ?? biz?.email ?? "");
-  const [ruc, setRuc] = useState(billing?.ruc ?? biz?.ruc ?? "");
-  const [businessName, setBusinessName] = useState(billing?.businessName ?? biz?.legalName ?? "");
+  const [receipt, setReceipt] = useState<ReceiptData>(() => emptyReceipt(billing?.receipt, { ruc: billing?.ruc ?? biz?.ruc, name: billing?.businessName ?? biz?.legalName }));
   // Culqi registra al titular de la tarjeta como persona: nombre y apellido por separado (solo letras).
   const [holderFirst, setHolderFirst] = useState("");
   const [holderLast, setHolderLast] = useState("");
@@ -91,7 +97,9 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
     setErr(null);
     setBusy(true);
     try {
-      let input: PayInput = { ruc, businessName };
+      const charging = plan !== null && (quote?.amount ?? 0) > 0;
+      if (charging && receipt.type === "factura" && (receipt.doc.length !== 11 || receipt.name.trim().length < 3)) throw new Error("Para factura escribe el RUC (11 dígitos) y la razón social.");
+      let input: PayInput = charging || !plan ? { receipt } : {};
       if (newCard) {
         if (!/@/.test(email)) throw new Error("Escribe el correo donde te llegan los recibos.");
         if (holderFirst.trim().length < 2 || holderLast.trim().length < 2) throw new Error("Escribe el nombre y el apellido del titular de la tarjeta.");
@@ -176,19 +184,10 @@ export function PlanCheckout({ plan, billing, onClose, onDone }: { plan: PlanId 
                     <input className="a-input" required value={holderLast} onChange={(e) => setHolderLast(e.target.value)} autoComplete="cc-family-name" />
                   </label>
                 </div>
-                <div className="row g2 wrap-row">
-                  <label className="stack g1" style={{ flex: "1 1 140px" }}>
-                    <span className="a-label">RUC (opcional, para factura)</span>
-                    <input className="a-input" inputMode="numeric" value={ruc} onChange={(e) => setRuc(e.target.value.replace(/\D/g, "").slice(0, 11))} />
-                  </label>
-                  <label className="stack g1" style={{ flex: "2 1 200px" }}>
-                    <span className="a-label">Razón social</span>
-                    <input className="a-input" value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
-                  </label>
-                </div>
                 <p className="a-cap">Escribes tu tarjeta en la ventana segura de Culqi: nosotros nunca vemos el número. Culqi la valida con un cargo que se devuelve al instante.</p>
               </>
             )}
+            {(!plan || (quote && quote.amount > 0)) && <ReceiptFields value={receipt} onChange={setReceipt} />}
           </div>
         )}
 

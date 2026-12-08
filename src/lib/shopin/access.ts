@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { serverClient } from "@/lib/db/server";
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
@@ -7,7 +7,8 @@ import { shopinMode } from "./mode";
 
 /** Solo para el servidor. */
 
-export type PlatformRole = "owner" | "support";
+/** accountant = contador: solo entra a Shopin › Comprobantes. */
+export type PlatformRole = "owner" | "support" | "accountant";
 
 export type ShopinAccess =
   | { state: "no-db"; missing: string }
@@ -21,7 +22,7 @@ export type ShopinAccess =
  * Quién está mirando Shopin. Para ver datos hace falta: sesión, segundo factor (aal2)
  * y una fila en platform_admins. Fuera del despliegue de Shopin, /shopin no existe.
  */
-export async function shopinAccess(): Promise<ShopinAccess> {
+export async function shopinAccess(opts: { accountant?: boolean } = {}): Promise<ShopinAccess> {
   if (!shopinMode()) notFound();
   // Siempre por pedido: la sesión de Supabase usa la hora actual y Next no debe intentar prerenderizarla.
   await connection();
@@ -37,12 +38,15 @@ export async function shopinAccess(): Promise<ShopinAccess> {
   const { data: admin } = await serviceClient().from("platform_admins").select("role").eq("user_id", claims.sub).maybeSingle();
   if (!admin) return { state: "not-admin", email };
   if (claims.aal !== "aal2") return { state: "needs-mfa", email };
-  return { state: "ok", userId: claims.sub, email, role: admin.role === "support" ? "support" : "owner" };
+  const role: PlatformRole = admin.role === "support" ? "support" : admin.role === "accountant" ? "accountant" : "owner";
+  // El contador solo ve Comprobantes: cualquier otra pantalla lo lleva ahí.
+  if (role === "accountant" && !opts.accountant) redirect("/shopin/comprobantes");
+  return { state: "ok", userId: claims.sub, email, role };
 }
 
 /** Para las acciones del servidor: corta si no hay acceso completo. */
-export async function requireShopin(): Promise<Extract<ShopinAccess, { state: "ok" }>> {
-  const a = await shopinAccess();
+export async function requireShopin(opts: { accountant?: boolean } = {}): Promise<Extract<ShopinAccess, { state: "ok" }>> {
+  const a = await shopinAccess(opts);
   if (a.state !== "ok") throw new Error("Sin acceso a Shopin.");
   return a;
 }

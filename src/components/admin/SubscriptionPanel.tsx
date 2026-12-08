@@ -6,6 +6,9 @@ import { useDb } from "./DbContext";
 import { PlanMeters, planName } from "@/components/PlanMeters";
 import Link from "next/link";
 import { cardText, fmtDate, PlanCheckout, useTenantBilling, type Billing } from "./PlanCheckout";
+import { ReceiptFields, emptyReceipt } from "./ReceiptFields";
+import { saveReceiptAction } from "@/app/admin/plan-actions";
+import { docLabel, type ReceiptData } from "@/lib/invoicing/rules";
 import type { PlanId } from "@/lib/plans";
 import { nextPlan, overLimit, thisMonth, PLAN_IDS, PLAN_LABEL, soles, topPct, usageFromRpc, type PlanLimits, type Usage } from "@/lib/plans";
 
@@ -115,7 +118,7 @@ export function SubscriptionPanel() {
         </p>
       </section>
       {done && <p className="a-note" role="status">{done}</p>}
-      {canPay && billing && <PaymentCard billing={billing} onCard={() => setPick("card")} />}
+      {canPay && billing && <PaymentCard billing={billing} onCard={() => setPick("card")} onSaved={reload} />}
       <section className="a-card" aria-labelledby="aj-planes">
         <h2 className="a-h2" id="aj-planes">Planes</h2>
         <ul className="plan-cards">
@@ -145,7 +148,55 @@ export function SubscriptionPanel() {
 const KIND: Record<string, string> = { start: "Alta", upgrade: "Cambio de plan", renewal: "Renovación" };
 
 /** Estado del pago, tarjeta y recibos (solo cuando el cobro está prendido en Shopin). */
-function PaymentCard({ billing, onCard }: { billing: Billing; onCard: () => void }) {
+function invoiceText(c: Billing["charges"][number]) {
+  if (c.status === "processing") return "Por confirmar";
+  if (c.status !== "paid") return "Rechazado";
+  if (c.receipt_url) return <a href={c.receipt_url} target="_blank" rel="noreferrer">Pagado · comprobante</a>;
+  const i = c.invoice;
+  if (i?.status === "issued") return <>Pagado<span className="a-cap" style={{ display: "block" }}>{docLabel(i.type, i.series, i.number)}</span></>;
+  if (i && i.status !== "skipped") return <>Pagado<span className="a-cap" style={{ display: "block" }}>{i.type === "factura" ? "Factura" : "Boleta"} en emisión</span></>;
+  return "Pagado";
+}
+
+/** Datos del comprobante para los próximos cobros (boleta o factura). */
+function ReceiptEditor({ billing, onSaved }: { billing: Billing; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState<ReceiptData>(() => emptyReceipt(billing.receipt, { ruc: billing.ruc, name: billing.businessName }));
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const now = emptyReceipt(billing.receipt, { ruc: billing.ruc, name: billing.businessName });
+  if (!open) {
+    return (
+      <div className="row between g2 wrap-row">
+        <p className="a-sub">Comprobante: {now.type === "factura" ? `Factura a ${now.name || "—"} (RUC ${now.doc || "—"})` : `Boleta${now.name ? ` a ${now.name}` : ""}`}</p>
+        <button type="button" className="a-btn sm" onClick={() => { setV(now); setOpen(true); setMsg(null); }}>Cambiar datos</button>
+        {msg && <p className={msg.ok ? "a-note" : "a-err"} role="status">{msg.text}</p>}
+      </div>
+    );
+  }
+  return (
+    <form className="stack g2" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      const r = await saveReceiptAction(v).catch(() => ({ ok: false as const, message: "No se pudo guardar." }));
+      setBusy(false);
+      if (!r.ok) return setMsg({ ok: false, text: r.message });
+      setOpen(false);
+      setMsg({ ok: true, text: "Listo: los próximos comprobantes salen con estos datos." });
+      onSaved();
+    }}>
+      <ReceiptFields value={v} onChange={setV} />
+      <p className="a-cap">Solo cambia los comprobantes de los próximos cobros.</p>
+      {msg && !msg.ok && <p className="a-err" role="alert">{msg.text}</p>}
+      <div className="row g2">
+        <button type="button" className="a-btn" onClick={() => setOpen(false)} disabled={busy}>Cancelar</button>
+        <button type="submit" className="a-btn primary" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
+      </div>
+    </form>
+  );
+}
+
+function PaymentCard({ billing, onCard, onSaved }: { billing: Billing; onCard: () => void; onSaved: () => void }) {
   return (
     <section className="a-card" aria-labelledby="aj-pago">
       <div className="row between g2 wrap-row">
@@ -158,6 +209,7 @@ function PaymentCard({ billing, onCard }: { billing: Billing; onCard: () => void
       {billing.state === "lapsed" && <p className="a-sub">Tu tienda volvió al plan Free porque no se pudo cobrar. Elige un plan para volver.</p>}
       {billing.state === "active" && billing.paidUntil && <p className="a-sub">Pagado hasta el {fmtDate(billing.paidUntil)}. Se renueva solo ese día.</p>}
       <p className="a-sub">{billing.card ? `Tarjeta: ${cardText(billing.card)}` : "Sin tarjeta guardada."}{billing.email ? ` · Recibos a ${billing.email}` : ""}</p>
+      <ReceiptEditor billing={billing} onSaved={onSaved} />
       {billing.charges.length > 0 && (
         <table className="a-table">
           <caption className="a-label" style={{ textAlign: "left" }}>Cobros</caption>
@@ -168,7 +220,7 @@ function PaymentCard({ billing, onCard }: { billing: Billing; onCard: () => void
                 <td>{new Date(c.created_at).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit", year: "numeric" })}</td>
                 <td>{KIND[c.kind] ?? c.kind} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan}<span className="a-cap" style={{ display: "block" }}>{fmtDate(c.period_start)} al {fmtDate(c.period_end)}</span></td>
                 <td className="num">{soles(Number(c.amount))}</td>
-                <td>{c.status === "paid" ? (c.receipt_url ? <a href={c.receipt_url} target="_blank" rel="noreferrer">Pagado · comprobante</a> : "Pagado") : "Rechazado"}</td>
+                <td>{invoiceText(c)}</td>
               </tr>
             ))}
           </tbody>

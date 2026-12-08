@@ -98,3 +98,11 @@
 .shp-how summary::before { content: "▸"; font-size: 11px; }
 .shp-how[open] summary::before { content: "▾"; }
 .shp-step.optional { opacity: .7; }
+
+/* Comprobantes: datos para copiar en SUNAT SOL */
+.shp-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.shp-dl dt { color: var(--a-text-2); font-size: 13px; padding-top: 10px; }
+.shp-dl dd { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 40px; }
+.shp-copy { display: inline-flex; align-items: center; gap: 6px; }
+.shp-copy button { min-height: 36px; }
+@media (max-width: 760px) { .shp-dl { grid-template-columns: 1fr; } .shp-dl dt { padding-top: 6px; } }

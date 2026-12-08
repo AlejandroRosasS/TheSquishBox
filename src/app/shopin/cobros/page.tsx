@@ -6,6 +6,7 @@ import { serviceClient } from "@/lib/db/service";
 import { ShopinShell, Loading } from "@/components/shopin/ShopinShell";
 import { ShopinLogin } from "@/components/shopin/ShopinLogin";
 import { BillingEditor } from "@/components/shopin/BillingEditor";
+import { OpenAttempt } from "@/components/shopin/OpenAttempt";
 import { date } from "@/components/shopin/format";
 import { billingFrom } from "@/lib/billing/server";
 import { PLAN_LABEL, soles, type PlanId } from "@/lib/plans";
@@ -59,6 +60,24 @@ async function Cobros() {
       </div>
       {!ready && <p className="shp-err">Falta correr la migración 0032_billing.sql en Supabase.</p>}
 
+      {(charges.data ?? []).some((c) => c.status === "processing") && (
+        <section className="a-card stack g2" aria-labelledby="cb-open">
+          <h2 className="a-label" id="cb-open">Cobros por confirmar</h2>
+          <p className="a-sub">Culqi no respondió al cobrar: puede que se haya cobrado o no. Mientras esté aquí, esa marca no se vuelve a cobrar. Búscalo en CulqiPanel (metadata «attempt» = número de intento) y resuélvelo. Si tienes el webhook de Culqi configurado, se resuelve solo.</p>
+          <ul className="shp-list">
+            {(charges.data ?? []).filter((c) => c.status === "processing").map((c) => (
+              <li key={c.id}>
+                <span className="stack">
+                  <strong>Intento {c.id} · {name.get(c.tenant_id)?.name ?? "Marca"} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan} · {soles(Number(c.amount))}{c.live ? "" : " (prueba)"}</strong>
+                  <span className="a-cap">{date(c.created_at, true)}{c.error ? ` · ${c.error}` : ""}</span>
+                </span>
+                {access.role === "owner" && <OpenAttempt attempt={c.id} />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {ready && <BillingEditor enabled={b.enabled} graceDays={b.graceDays} retryDays={b.retryDays} keyMode={keyMode} canEdit={access.role === "owner"} />}
 
       <section className="a-card">
@@ -95,7 +114,7 @@ async function Cobros() {
               <li key={c.id}>
                 <span className="stack">
                   <strong>{name.get(c.tenant_id)?.name ?? "Marca"} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan} · {soles(Number(c.amount))}{c.live ? "" : " (prueba)"}</strong>
-                  <span className={c.status === "paid" ? "a-cap" : "a-cap warn"}>{c.status === "paid" ? "Pagado" : `Rechazado: ${c.error ?? ""}`}</span>
+                  <span className={c.status === "paid" ? "a-cap" : "a-cap warn"}>{c.status === "paid" ? "Pagado" : c.status === "processing" ? "Por confirmar" : c.status === "void" ? `No se cobró (revisado)` : `Rechazado: ${c.error ?? ""}`}</span>
                 </span>
                 <span className="a-cap">{date(c.created_at, true)}</span>
               </li>
