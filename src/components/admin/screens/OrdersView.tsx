@@ -1,5 +1,7 @@
 "use client";
 
+import { MODALITY_LABEL, fmtTime, limaDate, limaTime, type Modality } from "@/lib/agendas";
+import { dayLabel } from "@/lib/db/orders";
 import Link from "next/link";
 import { useState } from "react";
 import { DELIVERY_STATUS, money, ORDER_STATUS, partyStatus } from "@/lib/admin/format";
@@ -88,17 +90,17 @@ export function OrdersView() {
               <Link key={r.id} className="a-tr" href={`/admin/pedidos/${r.id}`} style={cols}>
                 <span className="c-d" style={{ fontWeight: 700 }}>#{r.id}</span>
                 <span className="stack">
-                  <span className="row g2"><b>{r.name}</b><span className="st nuevo">{r.arrangement ? "A medida" : r.quote ? "Cotización" : partyLabel}</span></span>
+                  <span className="row g2"><b>{r.name}</b><span className="st nuevo">{r.appointment ? "Cita" : r.arrangement ? "A medida" : r.quote ? "Cotización" : partyLabel}</span></span>
                   {r.contact ? (
                     <span className="a-cap" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[r.reason, r.idea].filter(Boolean).join(" · ")}</span>
                   ) : (
-                    <span className="a-cap">{r.quote ? [r.quote.product, r.quote.budget, r.idea].filter(Boolean).join(" · ") : r.arrangement ? [r.arrangement.band, r.arrangement.estimate ? `aprox. ${money(r.arrangement.estimate)}` : ""].filter(Boolean).join(" · ") : `${r.qty} · ${r.size}`}</span>
+                    <span className="a-cap">{r.appointment ? [r.appointment.type, r.appointment.agenda, r.appointment.product].filter(Boolean).join(" · ") : r.quote ? [r.quote.product, r.quote.budget, r.idea].filter(Boolean).join(" · ") : r.arrangement ? [r.arrangement.band, r.arrangement.estimate ? `aprox. ${money(r.arrangement.estimate)}` : ""].filter(Boolean).join(" · ") : `${r.qty} · ${r.size}`}</span>
                   )}
-                  <span className="c-m a-cap" style={{ marginTop: 2 }}>#{r.id}{r.contact ? "" : r.quote ? (r.date ? ` · ${r.date}` : "") : ` · ${r.district} · ${r.date}`}</span>
+                  <span className="c-m a-cap" style={{ marginTop: 2 }}>#{r.id}{r.contact ? "" : r.appointment ? ` · ${apptWhen(r.appointment.startsAt)}` : r.quote ? (r.date ? ` · ${r.date}` : "") : ` · ${r.district} · ${r.date}`}</span>
                 </span>
-                <span className="c-d stack">{r.contact || (r.quote && !r.date) ? <span className="a-cap">—</span> : r.quote ? <span className="a-cap">{r.date}</span> : <><span>{r.district}</span><span className="a-cap">{r.date}</span></>}</span>
+                <span className="c-d stack">{r.appointment ? <><span>{MODALITY_LABEL[r.appointment.modality as Modality] ?? ""}</span><span className="a-cap">{apptWhen(r.appointment.startsAt)}</span></> : r.contact || (r.quote && !r.date) ? <span className="a-cap">—</span> : r.quote ? <span className="a-cap">{r.date}</span> : <><span>{r.district}</span><span className="a-cap">{r.date}</span></>}</span>
                 <span className="money" style={{ fontWeight: 700, textAlign: "right" }}>
-                  {total ? money(total) : <span className="a-cap">{r.contact ? "Por responder" : "Por cotizar"}</span>}
+                  {total ? money(total) : <span className="a-cap">{r.appointment ? "Cita" : r.contact ? "Por responder" : "Por cotizar"}</span>}
                   <span className="c-m" style={{ marginTop: 6 }}><span className={`st ${sc}`}>{sl}</span></span>
                 </span>
                 <span className="c-d"><span className="a-cap">Recibido {r.when}</span></span>
@@ -126,3 +128,5 @@ export function OrdersView() {
     </AdminPage>
   );
 }
+
+const apptWhen = (iso: string) => (iso ? `${dayLabel(limaDate(Date.parse(iso)))}, ${fmtTime(limaTime(Date.parse(iso)))}` : "");

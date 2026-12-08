@@ -32,7 +32,7 @@ export const roleLabel = (r: Role) => ROLES.find((x) => x.id === r)?.label ?? r;
 export const isManager = (r: Role) => r === "owner" || r === "admin";
 
 /** Secciones que ve el perfil Ventas. El resto del panel es para Dueño y Administrador. */
-const STAFF_SECTIONS = ["/admin/pedidos", "/admin/fiestas", "/admin/productos", "/admin/inventario", "/admin/instagram", "/admin/ventas", "/admin/reclamaciones", "/admin/resenas", "/admin/perfil"];
+const STAFF_SECTIONS = ["/admin/pedidos", "/admin/citas", "/admin/fiestas", "/admin/productos", "/admin/inventario", "/admin/instagram", "/admin/ventas", "/admin/reclamaciones", "/admin/resenas", "/admin/perfil"];
 
 export function canSee(role: Role, path: string): boolean {
   if (isManager(role)) return true;

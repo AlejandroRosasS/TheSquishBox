@@ -11,13 +11,15 @@ import { ImageSizeHint } from "../ImageSize";
 import { PhotoPicker, Thumb } from "../PhotoPicker";
 import { AIDown, AIPlus, AITrash, AIUp } from "../AdminIcons";
 import { useTenantUsage } from "../SubscriptionPanel";
+import { CITAS_ADMIN_ROUTE } from "@/lib/agendas";
+import { ClosuresEditor, WeekHoursEditor } from "../WeekHoursEditor";
 import { refreshStore } from "@/app/admin/actions";
 import { PLAN_LABEL } from "@/lib/plans";
 import { toPath } from "@/lib/customPages";
 import { businessOf, isPlaceholder } from "@/lib/legal";
 import {
-  DAYS, LOCALES_ROUTE, MODE_LABEL, coordsFromMapsUrl, defaultLocales, fullAddress, localPath, localProblems, localesOf, newLocal,
-  type DayKey, type Local, type LocalMode, type LocalesConfig,
+  LOCALES_ROUTE, MODE_LABEL, coordsFromMapsUrl, defaultLocales, fullAddress, localPath, localProblems, localesOf, newLocal,
+  type Local, type LocalMode, type LocalesConfig,
 } from "@/lib/locales";
 import type { Tenant } from "@/lib/types";
 
@@ -247,11 +249,6 @@ function LocalEditor({ local: l, others, host, count, onChange, onRemove }: { lo
     const c = coordsFromMapsUrl(url);
     onChange({ mapsUrl: url || undefined, ...(c ? { lat: c.lat, lng: c.lng } : {}) });
   };
-  const setDay = (d: DayKey, ranges: Local["hours"][DayKey]) => onChange({ hours: { ...l.hours, [d]: ranges } });
-  const copyMonday = () => {
-    const mon = l.hours.mon;
-    onChange({ hours: { ...l.hours, tue: [...mon], wed: [...mon], thu: [...mon], fri: [...mon], sat: [...mon] } });
-  };
 
   return (
     <div className="stack g4" style={{ paddingTop: 16 }}>
@@ -345,57 +342,23 @@ function LocalEditor({ local: l, others, host, count, onChange, onRemove }: { lo
         <div className="row g2" style={{ flexWrap: "wrap" }}>
           <p className="a-cap" style={{ margin: 0 }}>
             {l.mode === "hours" && "El cliente puede venir en el horario de abajo."}
-            {l.mode === "appointment" && "No hay horario abierto: el horario de abajo es el de las citas. El botón «Reservar cita» abre WhatsApp por ahora; pronto será un calendario."}
-            {l.mode === "both" && "Horario abierto y, además, botón «Reservar cita» (por WhatsApp por ahora)."}
+            {l.mode === "appointment" && "No hay horario abierto: el horario de abajo es el que se muestra para las citas."}
+            {l.mode === "both" && "Horario abierto y, además, botón «Reservar cita»."}
+          </p>
+          <p className="a-cap" style={{ margin: 0 }}>
+            {l.mode !== "hours" && <>Con una agenda de este local en <Link href={`${CITAS_ADMIN_ROUTE}?tab=agendas`}>Citas › Agendas</Link>, «Reservar cita» abre el calendario con las horas libres; sin agenda, abre WhatsApp.</>}
           </p>
           <HelpLink title="Solo con cita">
             <p>Úsalo si no atiendes en un horario fijo, por ejemplo un showroom o un taller donde recibes a cada cliente.</p>
             <p>La página muestra «Atención solo con cita», el horario en que das citas y un botón para reservar. A Google le decimos que es solo con cita, así no aparece como «abierto».</p>
           </HelpLink>
         </div>
-        <div className="loc-a-hours">
-          {DAYS.map((d) => {
-            const ranges = l.hours[d.key];
-            const on = ranges.length > 0;
-            return (
-              <div key={d.key} className="loc-a-day">
-                <label className="row g2" style={{ minHeight: 44, minWidth: 130 }}>
-                  <input type="checkbox" checked={on} onChange={(e) => setDay(d.key, e.target.checked ? [{ from: "10:00", to: "19:00" }] : [])} />
-                  <b>{d.label}</b>
-                </label>
-                {on ? (
-                  <div className="row g2" style={{ flexWrap: "wrap" }}>
-                    {ranges.map((r, i) => (
-                      <span key={i} className="row g1">
-                        <input className="a-input" type="time" step={900} aria-label={`${d.label}, turno ${i + 1}, desde`} value={r.from} onChange={(e) => setDay(d.key, ranges.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))} style={{ width: 120 }} />
-                        <span aria-hidden="true">–</span>
-                        <input className="a-input" type="time" step={900} aria-label={`${d.label}, turno ${i + 1}, hasta`} value={r.to} onChange={(e) => setDay(d.key, ranges.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))} style={{ width: 120 }} />
-                        {i === 1 && <button className="a-btn ghost sm" type="button" aria-label={`Quitar segundo turno del ${d.label.toLowerCase()}`} onClick={() => setDay(d.key, [ranges[0]])}><AITrash size="sm" /></button>}
-                      </span>
-                    ))}
-                    {ranges.length === 1 && <button className="a-btn ghost sm" type="button" onClick={() => setDay(d.key, [...ranges, { from: "16:00", to: "20:00" }])}>+ Segundo turno</button>}
-                  </div>
-                ) : (
-                  <span className="a-cap">Cerrado</span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {l.hours.mon.length > 0 && <button className="a-btn ghost sm" type="button" style={{ alignSelf: "flex-start" }} onClick={copyMonday}>Copiar el lunes de martes a sábado</button>}
-        {DAYS.some((d) => l.hours[d.key].some((r) => r.from >= r.to)) && <p className="a-cap" role="alert" style={{ color: "var(--a-red)" }}>Hay un turno que termina antes de empezar: no se mostrará.</p>}
+        <WeekHoursEditor hours={l.hours} onChange={(hours) => onChange({ hours })} />
       </fieldset>
 
       <fieldset className="stack g3" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="a-field-legend">Feriados y cierres especiales</legend>
-        {l.closures.map((c, i) => (
-          <div key={i} className="row g2" style={{ flexWrap: "wrap" }}>
-            <input className="a-input" type="date" aria-label={`Cierre ${i + 1}, fecha`} value={c.date} onChange={(e) => onChange({ closures: l.closures.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)) })} style={{ width: 170 }} />
-            <input className="a-input" maxLength={40} placeholder="Motivo (opcional): Navidad" aria-label={`Cierre ${i + 1}, motivo`} value={c.note} onChange={(e) => onChange({ closures: l.closures.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)) })} style={{ flex: "1 1 200px", width: "auto" }} />
-            <button className="a-btn ghost sm" type="button" aria-label={`Quitar cierre ${i + 1}`} onClick={() => onChange({ closures: l.closures.filter((_, j) => j !== i) })}><AITrash size="sm" /></button>
-          </div>
-        ))}
-        <button className="a-btn ghost sm" type="button" style={{ alignSelf: "flex-start" }} onClick={() => onChange({ closures: [...l.closures, { date: "", note: "" }] })}>+ Agregar día cerrado</button>
+        <ClosuresEditor closures={l.closures} onChange={(closures) => onChange({ closures })} />
       </fieldset>
 
       <fieldset className="stack g3" style={{ border: 0, padding: 0, margin: 0 }}>
