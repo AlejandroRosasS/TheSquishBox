@@ -26,6 +26,11 @@ async function call<T>(k: PlatformCulqi, method: "GET" | "POST" | "DELETE", path
     cache: "no-store",
   });
   const json = (await res.json().catch(() => ({}))) as T & CulqiError;
+  const j: CulqiError = json;
+  if (!res.ok || j.action_code) {
+    // Sin datos de tarjeta ni llaves: solo lo que Culqi respondió, para poder diagnosticar en los logs de Vercel.
+    console.warn("[culqi-plataforma]", method, path.split("?")[0], res.status, JSON.stringify({ type: j.type, code: j.code, decline_code: j.decline_code, action_code: j.action_code, merchant_message: j.merchant_message, user_message: j.user_message }));
+  }
   return { ok: res.ok, status: res.status, json };
 }
 
