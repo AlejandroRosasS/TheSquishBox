@@ -10,7 +10,8 @@ import { SlotImage } from "./SlotImage";
 import { useAdminMedia } from "./AdminMedia";
 import { OriginTag, Thumb, UploadButton } from "./PhotoPicker";
 import { NewsItemsEditor } from "./NewsItems";
-import type { NewsItem } from "@/lib/types";
+import type { Highlight, NewsItem } from "@/lib/types";
+import { HighlightsEditor } from "./HighlightsEditor";
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
@@ -144,6 +145,15 @@ export function FieldEditor({ k, value, onChange, ctx, depth = 0, path = k, inLi
 
   if (path === "news.items" && Array.isArray(value)) {
     return <NewsItemsEditor items={value as unknown as NewsItem[]} onChange={(v) => onChange(v as unknown as Json)} />;
+  }
+  if (path === "highlights" && Array.isArray(value)) {
+    return (
+      <HighlightsEditor
+        items={value as unknown as Highlight[]}
+        onChange={(v) => onChange(v as unknown as Json)}
+        renderText={(i, sk, v, set) => <div data-path={`highlights.${i}.${sk}`}><TextInput k={sk} path={`highlights.${i}.${sk}`} value={v} onChange={set} /></div>}
+      />
+    );
   }
   if (PRODUCT_LIST_KEYS.has(k) && Array.isArray(value)) {
     return <div data-path={path}><ProductChecks k={k} value={value as string[]} onChange={onChange} ctx={ctx} /></div>;
