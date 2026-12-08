@@ -127,6 +127,10 @@ export function StorePhotos() {
       key: "news", title: `Novedades${sf.news.showOnHome ? "" : " (ocultas en la tienda)"}`, slot: SLOTS.news, href: T("news"), edit: ed,
       shots: news.flatMap((n, i) => (n.image ? [{ src: n.image, format: SLOTS.news.d, label: n.caption || undefined, set: (src: string) => put("news", (c) => ({ ...c, items: c.items.map((x, j) => (j === i ? { ...x, image: src } : x)) })) }] : [])),
     });
+    if (sf.highlights.some((h) => h.image)) home.push({
+      key: "highlights", title: "Círculos destacados", slot: SLOTS.highlight, href: T("highlights"), edit: ed,
+      shots: sf.highlights.flatMap((h, i) => (h.image ? [{ src: h.image, format: SLOTS.highlight.d, label: h.label || undefined, set: (src: string) => put("highlights", (c) => c.map((x, j) => (j === i ? { ...x, image: src } : x))) }] : [])),
+    });
     sf.tiles.forEach((t, i) => {
       if (t.image) home.push({ key: `tile-${i}`, title: `Acceso «${t.title}»`, slot: SLOTS.tiles, href: T("highlights"), edit: ed, shots: pair(SLOTS.tiles, t, (v) => put("tiles", (c) => c.map((x, j) => (j === i ? withImages(x, v) : x)))) });
     });

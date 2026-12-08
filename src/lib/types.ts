@@ -171,8 +171,8 @@ export type Catalog = {
 
 export type Link = { label: string; href: string };
 
-/** Círculo de Inicio (tipo historia de IG). `icon`: clave de la librería de figuras (src/components/Figures.tsx). `bg`/`fg`: colores propios (vacío = los de la marca). */
-export type Highlight = Link & { icon?: string; bg?: string; fg?: string };
+/** Círculo de Inicio (tipo historia de IG). `icon`: clave de la librería de figuras (src/components/Figures.tsx). `bg`/`fg`: colores propios (vacío = los de la marca). `image`: foto propia en vez de figura (se recorta en círculo). */
+export type Highlight = Link & { icon?: string; bg?: string; fg?: string; image?: string };
 
 /** Tipo de caja del pedido para fiestas. price = precio referencial por caja (0 = a cotizar). */
 export type PartyBox = { name: string; sizes: { name: string; price: number }[] };

@@ -273,6 +273,8 @@
 /* Destacados: los 4 colores de los destacados de IG de la marca (--hl-1..4, desde el tenant) */
 .hl:nth-child(4n+1) .c { background: var(--hl-1); color: var(--hl-1-fg); } .hl:nth-child(4n+2) .c { background: var(--hl-2); color: var(--hl-2-fg); } .hl:nth-child(4n+3) .c { background: var(--hl-3); color: var(--hl-3-fg); } .hl:nth-child(4n+4) .c { background: var(--hl-4); color: var(--hl-4-fg); }
 .hl .c { width: 84px; height: 84px; border-radius: 50%; background: color-mix(in oklab, var(--primary) 52%, var(--bg)); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--primary-line); }
+.hl .c.img { overflow: hidden; background: var(--surface); }
+.hl .c.img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hl .c svg { width: 38px; height: 38px; stroke: currentColor; fill: none; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 @container page (max-width: 760px) { .hls { justify-content: space-between; gap: 8px; flex-wrap: nowrap; } .hl .c { width: 68px; height: 68px; } .hl .c svg { width: 30px; height: 30px; } .hl { font-size: 12px; min-width: 0; } }
 

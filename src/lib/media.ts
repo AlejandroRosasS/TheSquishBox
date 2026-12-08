@@ -86,6 +86,11 @@ export const SLOTS = {
     d: "1:1", m: "1:1", label: "Modelo",
     where: "La cuadrícula de fotos chicas del inicio: 6 por fila en escritorio y 3 en celular (unos 185 × 185 px cada una).",
   },
+  highlight: {
+    d: "1:1", m: "1:1", label: "Círculo destacado",
+    where: "Los círculos tipo historias del inicio (84 × 84 px en escritorio y 68 × 68 px en celular). Se recorta en círculo.",
+    tip: "Deja lo importante al centro: las esquinas no se ven.",
+  },
   news: {
     d: "4:5", m: "4:5", label: "Novedad",
     where: "Las tarjetas del carrusel de Novedades del inicio (unos 260 × 325 px en escritorio y 240 × 300 px en celular).",

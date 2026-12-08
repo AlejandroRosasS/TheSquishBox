@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- miniatura del admin, ya resuelta por AdminMedia */
 
 import { useId, useState } from "react";
 import type { Highlight } from "@/lib/types";
@@ -6,6 +7,11 @@ import { contrast } from "@/lib/color";
 import { FIGURES, FIGURE_KEYS, DEFAULT_FIGURE, Figure } from "@/components/Figures";
 import { useAdmin } from "./AdminContext";
 import { ColorField } from "./ColorField";
+import { SlotImage } from "./SlotImage";
+import { PhotoPicker } from "./PhotoPicker";
+import { SlotSizeHelp, SlotSizes } from "./ImageSize";
+import { SLOTS, idealSize } from "@/lib/media";
+import { useAdminMedia } from "./AdminMedia";
 import { AIDown, AIPlus, AITrash, AIUp } from "./AdminIcons";
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -31,12 +37,25 @@ function Row({ item, i, n, onChange, onMove, onRemove, renderText }: {
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const { resolve } = useAdminMedia();
   const def = useDefaults()(i);
   const bg = item.bg && HEX.test(item.bg) ? item.bg : def.bg;
   const fg = item.fg && HEX.test(item.fg) ? item.fg : def.fg;
   const custom = !!(item.bg || item.fg);
   const low = contrast(fg, bg) < 3;
   const icon = item.icon && FIGURES[item.icon] ? item.icon : DEFAULT_FIGURE;
+  // «Foto propia» se elige aunque todavía no haya foto; al volver a «Figura» se quita la foto.
+  const [photoMode, setPhotoMode] = useState(!!item.image);
+  const photo = photoMode || !!item.image;
+  const setPhoto = (on: boolean) => {
+    setPhotoMode(on);
+    if (!on && item.image) {
+      const next = { ...item };
+      delete next.image;
+      onChange(next);
+    }
+  };
   const reset = () => {
     const next = { ...item };
     delete next.bg;
@@ -47,7 +66,7 @@ function Row({ item, i, n, onChange, onMove, onRemove, renderText }: {
     <div className="stack g3" data-path={`highlights.${i}`} style={{ borderTop: i ? "1px solid var(--a-border)" : 0, paddingTop: i ? 12 : 0 }}>
       <div className="row between g2">
         <div className="row g3">
-          <span className="hl-prev" style={{ background: bg, color: fg }} aria-hidden="true"><Figure name={icon} /></span>
+          <span className="hl-prev" style={{ background: bg, color: fg }} aria-hidden="true">{item.image ? <img src={resolve(item.image) ?? item.image} alt="" /> : <Figure name={icon} />}</span>
           <p className="a-label" style={{ margin: 0 }}>Círculo {i + 1}</p>
         </div>
         <div className="mv">
@@ -58,35 +77,55 @@ function Row({ item, i, n, onChange, onMove, onRemove, renderText }: {
       </div>
       {renderText("label", item.label, (v) => onChange({ ...item, label: v }))}
       {renderText("href", item.href, (v) => onChange({ ...item, href: v }))}
-      <div className="a-field">
-        <span style={{ fontSize: 13, fontWeight: 600 }}>Figura</span>
-        <details className="fig-lib" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-          <summary>
-            <span className="fig-cur" aria-hidden="true"><Figure name={icon} /></span>
-            <span className="grow">{FIGURES[icon].name}</span>
-            <span className="a-btn sm">{open ? "Cerrar" : "Cambiar figura"}</span>
-          </summary>
-          <div className="fig-pick" role="group" aria-label={`Figuras para el círculo ${i + 1}`}>
-            {FIGURE_KEYS.map((k) => (
-              <button key={k} type="button" className={k === icon ? "on" : ""} aria-pressed={k === icon} aria-label={FIGURES[k].name} title={FIGURES[k].name} onClick={() => { onChange({ ...item, icon: k }); setOpen(false); }}>
-                <Figure name={k} />
-              </button>
-            ))}
+      <div className="a-seg" role="radiogroup" aria-label={`Qué lleva el círculo ${i + 1}`} style={{ alignSelf: "flex-start" }}>
+        <button type="button" role="radio" aria-checked={!photo} className={!photo ? "on" : ""} onClick={() => setPhoto(false)}>Figura</button>
+        <button type="button" role="radio" aria-checked={photo} className={photo ? "on" : ""} onClick={() => setPhoto(true)}>Foto propia</button>
+      </div>
+      {photo ? (
+        item.image ? (
+          <div style={{ maxWidth: 200 }}>
+            <SlotImage slotKey="highlight" compact value={{ image: item.image }} onChange={(v) => onChange({ ...item, image: v.image })} />
           </div>
-        </details>
-      </div>
-      <div className="g3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-        <ColorField id={`${id}-bg`} label="Color del círculo" value={bg} onChange={(hex) => onChange({ ...item, bg: hex })} bad={low} />
-        <ColorField id={`${id}-fg`} label="Color de la figura" value={fg} onChange={(hex) => onChange({ ...item, fg: hex })} bad={low} />
-      </div>
-      <div className="row g2 wrap-row">
+        ) : (
+          <div className="stack g2">
+            <button className="a-btn sm" type="button" style={{ alignSelf: "flex-start" }} onClick={() => setPicking(true)}>Elegir foto</button>
+            <span className="row g2 wrap-row" style={{ alignItems: "center" }}><SlotSizes slot={SLOTS.highlight} /><SlotSizeHelp slot={SLOTS.highlight} /></span>
+            <PhotoPicker open={picking} title={`Foto del círculo ${i + 1}`} hint={`Cuadrada, se recorta en círculo. Tamaño ideal: ${idealSize("1:1")}.`} onPick={(src) => { onChange({ ...item, image: src }); setPicking(false); }} onClose={() => setPicking(false)} />
+          </div>
+        )
+      ) : (
+        <>
+        <div className="a-field">
+          <span style={{ fontSize: 13, fontWeight: 600 }}>Figura</span>
+          <details className="fig-lib" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+            <summary>
+              <span className="fig-cur" aria-hidden="true"><Figure name={icon} /></span>
+              <span className="grow">{FIGURES[icon].name}</span>
+              <span className="a-btn sm">{open ? "Cerrar" : "Cambiar figura"}</span>
+            </summary>
+            <div className="fig-pick" role="group" aria-label={`Figuras para el círculo ${i + 1}`}>
+              {FIGURE_KEYS.map((k) => (
+                <button key={k} type="button" className={k === icon ? "on" : ""} aria-pressed={k === icon} aria-label={FIGURES[k].name} title={FIGURES[k].name} onClick={() => { onChange({ ...item, icon: k }); setOpen(false); }}>
+                  <Figure name={k} />
+                </button>
+              ))}
+            </div>
+          </details>
+        </div>
+        <div className="g3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+          <ColorField id={`${id}-bg`} label="Color del círculo" value={bg} onChange={(hex) => onChange({ ...item, bg: hex })} bad={low} />
+          <ColorField id={`${id}-fg`} label="Color de la figura" value={fg} onChange={(hex) => onChange({ ...item, fg: hex })} bad={low} />
+        </div>
+        </>
+      )}
+      {!photo && <div className="row g2 wrap-row">
         {low && <span className="a-err">La figura casi no se ve sobre ese color.</span>}
         {custom ? (
           <button className="a-btn ghost sm" type="button" onClick={reset}>Volver a los colores de la marca</button>
         ) : (
           <span className="a-cap">Hoy usa los colores de la marca.</span>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
