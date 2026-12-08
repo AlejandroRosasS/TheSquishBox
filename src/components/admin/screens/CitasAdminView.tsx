@@ -209,6 +209,37 @@ const NOTICE = [[0, "Sin anticipación"], [1, "1 hora"], [2, "2 horas"], [4, "4 
 const AHEAD = [7, 14, 30, 60, 90, 180];
 const DURATIONS = [15, 20, 30, 45, 60, 90, 120, 180, 240];
 
+/** Links para Instagram y Google: van a /reservar (con una agenda, directo a su calendario) y marcan la fuente en Analytics. */
+const LINK_SOURCES = [
+  { key: "instagram", label: "Instagram", utm: "utm_source=instagram&utm_medium=social&utm_campaign=reservas" },
+  { key: "google", label: "Google", utm: "utm_source=google&utm_medium=organic&utm_campaign=perfil_empresa_reservas" },
+] as const;
+
+function BookingLinks({ host, toast }: { host: string; toast: (m: string) => void }) {
+  const base = `https://${host}${BOOK_ROUTE}`;
+  const copy = (text: string, what: string) => { void navigator.clipboard?.writeText(text); toast(`Link ${what} copiado`); };
+  return (
+    <div className="loc-a-item stack g2" style={{ background: "var(--a-sunken)", padding: 14, borderRadius: 10 }}>
+      <div className="row between g3" style={{ flexWrap: "wrap" }}>
+        <b>Tu link de reservas</b>
+        <HelpLink title="¿Dónde pego mi link de reservas?" label="¿Dónde lo pego?">
+          <p><b>Instagram:</b> Editar perfil › Enlaces › Agregar enlace externo. Pega el link «para Instagram» y ponle de título «Reserva tu cita».</p>
+          <p><b>Google (Perfil de Empresa):</b> busca tu negocio en Google › Editar perfil › Reservas (o «Enlaces de citas») › pega el link «para Google». Así sale el botón «Reservar» en Google y en Maps.</p>
+          <p>Cada link lleva una marca para que en Google Analytics veas cuántas reservas llegan de Instagram y cuántas de Google.</p>
+        </HelpLink>
+      </div>
+      <p className="a-cap">Un solo link para todas tus agendas: si tienes una, abre directo su calendario; si tienes varias, el cliente elige.</p>
+      <code className="a-cap" style={{ wordBreak: "break-all" }}>{host}{BOOK_ROUTE}</code>
+      <div className="row g2" style={{ flexWrap: "wrap" }}>
+        <button className="a-btn sm" type="button" onClick={() => copy(base, "")}>Copiar link</button>
+        {LINK_SOURCES.map((s) => (
+          <button key={s.key} className="a-btn ghost sm" type="button" onClick={() => copy(`${base}?${s.utm}`, `para ${s.label}`)}>Copiar para {s.label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AgendasEditor({ citas: c, host, toast }: { citas: ReturnType<typeof useCitas>; host: string; toast: (m: string) => void }) {
   const { bundle } = useAdmin();
   const locales = localesOf(bundle.tenant).items;
@@ -264,6 +295,7 @@ function AgendasEditor({ citas: c, host, toast }: { citas: ReturnType<typeof use
           {atCap && <><Link href="/admin/ajustes#suscripcion">cambia de plan</Link>.</>}
         </p>
       )}
+      {(c.agendas ?? []).some((a) => a.active && !agendaProblems(a).length) && <BookingLinks host={host} toast={toast} />}
       {!count && <p className="a-cap">Una agenda es tu horario de citas, con sus tipos de cita (por ejemplo «Asesoría, 45 min»). Puede ser en un local de Tiendas físicas o virtual.</p>}
       {(c.agendas ?? []).map((a) => {
         const problems = agendaProblems(a);
