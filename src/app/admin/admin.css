@@ -445,6 +445,12 @@ html:has(.adm), body:has(.adm) { background: #F5F5F2; }
 .fig-pick button { height: 44px; border-radius: 8px; border: 2px solid transparent; background: var(--a-sunken); color: var(--a-ink); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
 .fig-pick button.on { border-color: var(--a-ink); background: #fff; }
 .fig-pick svg, .hl-prev svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.fig-lib summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; border: 1px solid var(--a-border); border-radius: 10px; padding: 4px 6px 4px 8px; }
+.fig-lib summary::-webkit-details-marker { display: none; }
+.fig-lib summary .a-btn { pointer-events: none; }
+.fig-lib[open] summary { margin-bottom: 8px; }
+.fig-cur { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.fig-cur svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .hl-prev { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .img-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mod { font-size: 11px; font-weight: 700; color: var(--a-amber); }

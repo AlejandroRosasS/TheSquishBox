@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Highlight } from "@/lib/types";
 import { contrast } from "@/lib/color";
 import { FIGURES, FIGURE_KEYS, DEFAULT_FIGURE, Figure } from "@/components/Figures";
@@ -30,6 +30,7 @@ function Row({ item, i, n, onChange, onMove, onRemove, renderText }: {
   renderText: (k: "label" | "href", value: string, set: (v: string) => void) => React.ReactNode;
 }) {
   const id = useId();
+  const [open, setOpen] = useState(false);
   const def = useDefaults()(i);
   const bg = item.bg && HEX.test(item.bg) ? item.bg : def.bg;
   const fg = item.fg && HEX.test(item.fg) ? item.fg : def.fg;
@@ -57,15 +58,22 @@ function Row({ item, i, n, onChange, onMove, onRemove, renderText }: {
       </div>
       {renderText("label", item.label, (v) => onChange({ ...item, label: v }))}
       {renderText("href", item.href, (v) => onChange({ ...item, href: v }))}
-      <div className="a-field" role="group" aria-labelledby={`${id}-fig`}>
-        <span id={`${id}-fig`} style={{ fontSize: 13, fontWeight: 600 }}>Figura</span>
-        <div className="fig-pick">
-          {FIGURE_KEYS.map((k) => (
-            <button key={k} type="button" className={k === icon ? "on" : ""} aria-pressed={k === icon} aria-label={FIGURES[k].name} title={FIGURES[k].name} onClick={() => onChange({ ...item, icon: k })}>
-              <Figure name={k} />
-            </button>
-          ))}
-        </div>
+      <div className="a-field">
+        <span style={{ fontSize: 13, fontWeight: 600 }}>Figura</span>
+        <details className="fig-lib" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+          <summary>
+            <span className="fig-cur" aria-hidden="true"><Figure name={icon} /></span>
+            <span className="grow">{FIGURES[icon].name}</span>
+            <span className="a-btn sm">{open ? "Cerrar" : "Cambiar figura"}</span>
+          </summary>
+          <div className="fig-pick" role="group" aria-label={`Figuras para el círculo ${i + 1}`}>
+            {FIGURE_KEYS.map((k) => (
+              <button key={k} type="button" className={k === icon ? "on" : ""} aria-pressed={k === icon} aria-label={FIGURES[k].name} title={FIGURES[k].name} onClick={() => { onChange({ ...item, icon: k }); setOpen(false); }}>
+                <Figure name={k} />
+              </button>
+            ))}
+          </div>
+        </details>
       </div>
       <div className="g3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
         <ColorField id={`${id}-bg`} label="Color del círculo" value={bg} onChange={(hex) => onChange({ ...item, bg: hex })} bad={low} />
