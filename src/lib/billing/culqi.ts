@@ -34,7 +34,22 @@ async function call<T>(k: PlatformCulqi, method: "GET" | "POST" | "DELETE", path
   return { ok: res.ok, status: res.status, json };
 }
 
-const errText = (j: CulqiError, fallback: string) => j.user_message || j.merchant_message || fallback;
+/** Para el dueño de la marca: el mensaje al usuario de Culqi y, si viene, el detalle técnico (sin datos de tarjeta). */
+const errText = (j: CulqiError, fallback: string) => {
+  const base = j.user_message || fallback;
+  return j.merchant_message && j.merchant_message !== base ? `${base} (Culqi: ${j.merchant_message})` : base;
+};
+
+/** Culqi solo acepta letras y espacios en nombres (2 a 50): «Prep4sales E.I.R.L.» da 400. */
+function cleanName(v: string, fallback: string) {
+  const t = v.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 50).trim();
+  return t.length >= 2 ? t : fallback;
+}
+
+function cleanAddress(v: string) {
+  const t = v.replace(/[^\p{L}\p{N} .,#°-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100).trim();
+  return t.length >= 5 ? t : "Lima, Perú";
+}
 
 export type Payer = { email: string; firstName: string; lastName: string; phone: string; address: string };
 
@@ -43,14 +58,16 @@ export async function ensureCustomer(k: PlatformCulqi, p: Payer): Promise<{ ok: 
   const found = await call<{ data?: { id: string; email?: string }[] }>(k, "GET", `/customers?email=${encodeURIComponent(p.email)}`);
   const hit = found.ok ? found.json.data?.find((c) => c.email?.toLowerCase() === p.email.toLowerCase()) : undefined;
   if (hit) return { ok: true, id: hit.id };
+  const first = cleanName(p.firstName, "Marca");
+  const phone = p.phone.replace(/\D/g, "").slice(-9);
   const r = await call<{ id?: string; object?: string }>(k, "POST", "/customers", {
-    first_name: p.firstName.slice(0, 50) || "Marca",
-    last_name: p.lastName.slice(0, 50) || p.firstName.slice(0, 50) || "Shopin",
+    first_name: first,
+    last_name: cleanName(p.lastName, first === "Marca" ? "Shopin" : first),
     email: p.email,
-    address: p.address.slice(0, 100) || "Lima",
+    address: cleanAddress(p.address),
     address_city: "Lima",
     country_code: "PE",
-    phone_number: p.phone.replace(/\D/g, "").slice(-9) || "999999999",
+    phone_number: phone.length >= 6 ? phone : "999999999",
   });
   if (r.ok && r.json.id) return { ok: true, id: r.json.id };
   return { ok: false, message: errText(r.json, "No pudimos registrar tus datos de cobro.") };
