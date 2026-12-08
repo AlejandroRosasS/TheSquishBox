@@ -41,6 +41,8 @@ export type TenantBundle = {
   reviews?: Review[];
   /** Agendas de citas activas (solo con Supabase y la migración 0033). */
   agendas?: PublicAgenda[];
+  /** Fecha de publicación (ISO) de cada documento de la tienda (solo con Supabase): storefront = Textos. */
+  docDates?: Partial<Record<string, string>>;
 };
 
 /**

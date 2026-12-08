@@ -24,12 +24,14 @@ export type DbBundle = {
   reviews: Review[];
   /** Agendas de citas activas (sin la migración 0033: ninguna). */
   agendas: PublicAgenda[];
+  /** Fecha de publicación (ISO) de cada documento de la tienda: storefront = Textos. */
+  docDates: Partial<Record<string, string>>;
 };
 
 
 type ProductRow = {
   id: string; slug: string; name: string; line: string | null; badge: string | null;
-  status: Product["status"]; kind: "simple" | "options"; options_label: string | null; description: string; images: string[]; position: number; extra: Record<string, unknown>;
+  status: Product["status"]; kind: "simple" | "options"; options_label: string | null; description: string; images: string[]; position: number; extra: Record<string, unknown>; updated_at: string | null;
   product_variants: { id: string; key: string; label: string; price: number | string; price_is_reference: boolean; stock: number | null; image: string | null; position: number }[];
 };
 
@@ -44,10 +46,10 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
   if (!t) return null;
 
   const [docs, lines, products, media, culqi, camp, revs, vplan, ags] = await Promise.all([
-    db.from("site_docs").select("kind, body").eq("tenant_id", t.id).eq("stage", "published"),
+    db.from("site_docs").select("kind, body, updated_at").eq("tenant_id", t.id).eq("stage", "published"),
     db.from("product_lines").select("id, name, position").eq("tenant_id", t.id).order("position"),
     db.from("products")
-      .select("id, slug, name, line, badge, status, kind, options_label, description, images, position, extra, product_variants(id, key, label, price, price_is_reference, stock, image, position)")
+      .select("id, slug, name, line, badge, status, kind, options_label, description, images, position, extra, updated_at, product_variants(id, key, label, price, price_is_reference, stock, image, position)")
       .eq("tenant_id", t.id)
       .neq("status", "draft")
       .order("position"),
@@ -111,6 +113,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
       ...(Number(p.extra?.minQty) > 1 ? { minQty: Number(p.extra.minQty) } : {}),
       ...(Array.isArray(p.extra?.oldSlugs) && p.extra.oldSlugs.length ? { oldSlugs: (p.extra.oldSlugs as unknown[]).filter((s): s is string => typeof s === "string") } : {}),
       ...saleFieldsFrom(p.extra),
+      ...(p.updated_at ? { updatedAt: p.updated_at } : {}),
       ...(ratings.has(p.slug) ? { rating: { avg: ratings.get(p.slug)!.sum / ratings.get(p.slug)!.count, count: ratings.get(p.slug)!.count } } : {}),
       variants: [...p.product_variants]
         .sort((a, b) => a.position - b.position)
@@ -136,6 +139,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
     nextPriceChange: campData?.next_change ?? null,
     reviews,
     agendas: !ags.error ? readAgendas(ags.data) : [],
+    docDates: Object.fromEntries((docs.data ?? []).filter((d) => d.updated_at).map((d) => [d.kind, d.updated_at as string])),
     culqiKey: !culqi.error && typeof culqi.data === "string" && culqi.data ? culqi.data : null,
     media: Object.fromEntries((media.data ?? []).map((m) => [m.src, { src: m.src, origin: m.origin, width: m.width ?? undefined, height: m.height ?? undefined, alt: m.alt, frames: m.frames ?? {} }])) as MediaMap,
   };

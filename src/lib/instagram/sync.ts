@@ -24,7 +24,7 @@ export type SyncResult =
 /** Video copiado de un post. src vacío = no se pudo (muy pesado): no se vuelve a intentar. */
 type IgVideo = { id: string; src: string; poster: string };
 type PostRow = { id: string; ig_media_id: string; caption: string; ig_children: string[]; images: string[]; videos?: IgVideo[]; state: string; product_id: string | null; deleted_at: string | null };
-type ProductRow = { id: string; ig_post_id: string; images: string[]; ig_images: string[]; photos_synced: boolean; description: string; extra: Record<string, unknown> | null };
+type ProductRow = { id: string; ig_post_id: string; images: string[]; ig_images: string[]; photos_synced: boolean; description: string; extra: Record<string, unknown> | null; updated_at?: string };
 
 const VIDEOS_PER_RUN = 3; // cada video pesa varios MB: el resto se copia en la siguiente pasada
 
@@ -105,6 +105,8 @@ export async function syncTenant(db: SupabaseClient, slug: string, opts: { full?
             patch.extra = { ...extra, igVideos: ready, ...(product.photos_synced ? { videos: ready } : {}) };
           }
         }
+        // Fotos, texto o videos que se ven en la tienda cambiaron: la página cuenta como modificada (lastmod del sitemap).
+        if (patch.images || patch.description !== undefined || (patch.extra && product.photos_synced)) patch.updated_at = new Date().toISOString();
         if (Object.keys(patch).length) await db.from("products").update(patch).eq("id", product.id);
       }
     }

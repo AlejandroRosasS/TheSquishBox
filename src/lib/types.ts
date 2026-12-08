@@ -137,6 +137,11 @@ export type Product = {
   /** Direcciones anteriores (/p/<vieja>): redirigen a la actual. */
   oldSlugs?: string[];
   /**
+   * Último cambio importante de la página del producto (ISO): texto, fotos, precio, disponibilidad o SEO.
+   * Va como `lastmod` en el sitemap. Solo con Supabase; sin fecha confiable, no viene.
+   */
+  updatedAt?: string;
+  /**
    * Cómo se vende (combinables): buy = carrito; quote = «Pedir cotización» (sin precio fijo);
    * book = «Reservar una cita» en la agenda `bookAgenda` (Admin › Citas).
    * Si falta, solo «buy». Ver canBuy/canQuote en catalog.ts.

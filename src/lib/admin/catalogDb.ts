@@ -68,7 +68,7 @@ function storeStatus(p: AdminProduct): AdminProduct["status"] {
   return p.available === false ? "sold_out" : "published";
 }
 
-function productRow(tenantId: string, p: AdminProduct, position: number) {
+function productRow(tenantId: string, p: AdminProduct, position: number, touch = true) {
   const extra: Extra = {
     lowAlert: p.lowAlert !== false,
     igSynced: !!p.igSynced,
@@ -96,7 +96,29 @@ function productRow(tenantId: string, p: AdminProduct, position: number) {
     ig_images: p.igImages ?? [],
     photos_synced: p.photosSynced ?? true,
     extra,
-    updated_at: new Date().toISOString(),
+    // updated_at = último cambio que se ve en la página del producto (va como lastmod en el sitemap).
+    // Si solo cambió el orden, el conteo de stock o la alerta interna, se conserva la fecha anterior.
+    ...(touch ? { updated_at: new Date().toISOString() } : {}),
+  };
+}
+
+/**
+ * Lo que se ve en la página del producto: sin orden, sin conteo exacto de stock (solo si hay o no),
+ * sin datos internos (alerta de stock bajo, lo último que trajo Instagram).
+ */
+function visible(p: AdminProduct) {
+  const tracked = p.stockMode !== "none";
+  return {
+    ...p,
+    lowAlert: undefined,
+    igImages: undefined,
+    igVideos: undefined,
+    igSynced: undefined,
+    photosSynced: undefined,
+    status: storeStatus(p),
+    available: undefined,
+    stockMode: undefined,
+    variants: p.variants.map((v) => ({ ...v, dbId: undefined, stock: tracked ? v.stock > 0 : true })),
   };
 }
 
@@ -227,7 +249,8 @@ export async function saveCatalogDiff(
   for (const [i, p] of next.products.entries()) {
     const old = prev.products[prevIndex.get(p.id) ?? -1];
     if (old && prevIndex.get(p.id) === i && same(plain(old), plain(p))) continue;
-    const { data } = check(await client.from("products").upsert(productRow(tenantId, p, i), { onConflict: "tenant_id,slug" }).select("id").single());
+    const touch = !old || !same(visible(old), visible(p));
+    const { data } = check(await client.from("products").upsert(productRow(tenantId, p, i, touch), { onConflict: "tenant_id,slug" }).select("id").single());
     const pid = (data as { id: string }).id;
     outIds[p.id] = pid;
     if (old && same(plain(old).variants, plain(p).variants) && old.stockMode === p.stockMode) continue;
