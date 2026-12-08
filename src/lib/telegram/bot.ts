@@ -58,9 +58,26 @@ export async function ensureWebhook(origin: string): Promise<void> {
   if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") return;
   if (!origin.startsWith("https://")) return;
   const url = `${origin}/api/telegram/webhook`;
+  await ensureCommands().catch(() => {});
   const { json } = await telegram("getWebhookInfo", {});
   if ((json.result as { url?: string } | undefined)?.url === url) return;
   await telegram("setWebhook", { url, secret_token: webhookSecret(), allowed_updates: ["message", "callback_query"], drop_pending_updates: false });
+}
+
+/** Menú «/» del bot: los comandos que se ven al escribir «/» en Telegram. */
+export const BOT_COMMANDS = [
+  { command: "citas", description: "Citas de hoy (o /citas mañana, /citas viernes, /citas 15/12)" },
+  { command: "vta", description: "Registrar una venta manual" },
+  { command: "prompt", description: "Prompt para cargar varias ventas en CSV" },
+  { command: "ayuda", description: "Qué puedo hacer" },
+];
+
+let commandsSet = false;
+/** Publica el menú de comandos una vez por instancia (es idempotente en Telegram). */
+export async function ensureCommands(): Promise<void> {
+  if (commandsSet) return;
+  commandsSet = true;
+  await telegram("setMyCommands", { commands: BOT_COMMANDS });
 }
 
 /** Descarga un archivo que mandaron al bot. */

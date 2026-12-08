@@ -4,7 +4,7 @@ import { Photo } from "@/components/Photo";
 import { Rich } from "@/components/Rich";
 import { IconClock, IconPin, IconWhatsApp } from "@/components/Icons";
 import { embedUrl, fullAddress, groupedHours, localPath, localesOf, publicLocales, type Local } from "@/lib/locales";
-import { MY_APPOINTMENTS_ROUTE, agendaForLocal } from "@/lib/agendas";
+import { agendaForLocal } from "@/lib/agendas";
 import { ClosuresNote, LocalActions, OpenNow } from "./LocalLive";
 
 /** Llave de la plataforma para el mapa incrustado (Maps Embed API, sin costo). Sin llave: sin mapa, con botones. */
@@ -103,7 +103,6 @@ export function LocalDetail({ bundle, local: l, eyebrow, back }: { bundle: Tenan
             </dl>
             {l.mode === "appointment" && <p className="small muted">{agenda ? "Atendemos solo con cita: elige tu día y hora en «Reservar cita»." : "Atendemos solo con cita: resérvala por WhatsApp y te confirmamos la hora."}</p>}
             {l.mode === "both" && <p className="small muted">{agenda ? "Puedes venir en este horario o reservar una cita." : "Puedes venir en este horario o reservar una cita por WhatsApp."}</p>}
-            {agenda && l.mode !== "hours" && <p className="small"><Link className="link" href={MY_APPOINTMENTS_ROUTE}>¿Ya reservaste? Busca tu cita con tu correo</Link></p>}
           </div>
           <ClosuresNote local={l} />
           {tags.length > 0 && (
