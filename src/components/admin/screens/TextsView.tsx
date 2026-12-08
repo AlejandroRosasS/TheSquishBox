@@ -15,6 +15,8 @@ import type { PreviewFocus } from "../previewFocus";
 import { AIUndo } from "../AdminIcons";
 import { COMPLAINTS_ROUTE, CONTACT_ROUTE, LEGAL_ROUTES } from "@/lib/legal";
 import { customOrderHref, isContactForm } from "@/lib/customOrder";
+import { brandOf, type AppearanceDoc } from "@/lib/brand";
+import { HeaderColorsFields, headerContrast, pickHeader, withHeader, type HeaderColors } from "../HeaderColorsFields";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -58,7 +60,7 @@ export function TextsView({ section }: { section?: string } = {}) {
   const { bundle, demo, toast } = useAdmin();
   const { tenant, catalog } = bundle;
   const doc = useDoc<Storefront>("texts", bundle.storefront);
-  const [appearance] = useStoredDoc<{ tokens: Tokens }>("appearance");
+  const [appearance, saveAppearance] = useStoredDoc<AppearanceDoc>("appearance");
   const form = isContactForm(tenant) ? "contact" : "party";
   const sections = TEXT_SECTIONS.filter((s) => (!s.needsCustomOrder || tenant.customOrder.enabled) && (!s.form || s.form === form));
   const [secId, setSecIdRaw] = useState(sections.find((s) => s.id === section)?.id ?? sections[1]?.id ?? sections[0].id);
@@ -76,7 +78,45 @@ export function TextsView({ section }: { section?: string } = {}) {
   const [mode, setMode] = useState<"m" | "d">("m");
   const sec = sections.find((s) => s.id === secId) ?? sections[0];
   const sf = doc.value;
-  const [stLabel, stCls] = STATUS_LABEL[doc.status];
+
+  // Colores de la franja del logo: viven en el documento de Apariencia (misma fuente), aquí solo se editan.
+  const apBase: AppearanceDoc = useMemo(() => {
+    const p = tenant.palettes[tenant.defaultPalette];
+    return { key: tenant.defaultPalette, tokens: Object.fromEntries(TOKEN_KEYS.map((k) => [k, p[k]])) as Tokens, brand: brandOf(tenant) };
+  }, [tenant]);
+  const apPublished: AppearanceDoc = appearance.published ? { ...appearance.published, brand: appearance.published.brand ?? apBase.brand } : apBase;
+  const hdrPublished = pickHeader(apPublished.brand);
+  const hdrSaved = appearance.draft ? pickHeader(appearance.draft.brand ?? apPublished.brand) : hdrPublished;
+  const [hdrLocal, setHdrLocal] = useState<HeaderColors | null>(null);
+  const hdr = hdrLocal ?? hdrSaved;
+  const hdrDirty = hdrLocal !== null && !same(pickHeader(hdrLocal), hdrSaved);
+  const hdrPending = !same(hdrSaved, hdrPublished);
+  const palette = tenant.palettes[tenant.defaultPalette];
+  const pageBg = (appearance.draft ?? appearance.published)?.tokens?.bg ?? palette.bg;
+  const pageText = (appearance.draft ?? appearance.published)?.tokens?.text ?? palette.text;
+  const hdrCheck = headerContrast(hdr, pageText);
+  const hdrBlocked = hdrCheck.textBad || hdrCheck.iconsBad;
+  const patchHeader = (d: AppearanceDoc): AppearanceDoc => ({ ...d, brand: withHeader(d.brand ?? apBase.brand!, hdr) });
+  /** Guarda los colores de la franja como borrador de Apariencia o los publica (sin tocar el resto de Apariencia). */
+  const saveHeader = async (publish: boolean) => {
+    if (!hdrDirty && !(publish && hdrPending)) return true;
+    try {
+      if (publish) {
+        const pub = patchHeader(apPublished);
+        const draft = appearance.draft ? patchHeader(appearance.draft) : null;
+        await saveAppearance({ ...appearance, published: pub, draft: draft && !same(draft, pub) ? draft : null });
+      } else {
+        await saveAppearance({ ...appearance, draft: patchHeader(appearance.draft ?? apPublished) });
+      }
+      setHdrLocal(null);
+      return true;
+    } catch (e) {
+      toast(`No se pudo guardar: ${e instanceof Error ? e.message : "error de conexión"}`);
+      return false;
+    }
+  };
+  const status = doc.status === "dirty" || hdrDirty ? "dirty" : doc.status === "saved" || hdrPending ? "saved" : "live";
+  const [stLabel, stCls] = STATUS_LABEL[status];
 
   const ctx: FieldCtx = useMemo(
     () => ({
@@ -111,7 +151,11 @@ export function TextsView({ section }: { section?: string } = {}) {
 
   const ap = appearance.draft ?? appearance.published;
   const tokens = ap?.tokens && TOKEN_KEYS.every((k) => ap.tokens[k]) ? ap.tokens : undefined;
-  const previewBundle = useMemo(() => ({ ...bundle, storefront: sf }), [bundle, sf]);
+  const hdrKey = JSON.stringify(hdr);
+  const previewBundle = useMemo(
+    () => ({ ...bundle, storefront: sf, tenant: { ...bundle.tenant, headerBg: undefined, headerText: undefined, headerIcons: undefined, ...(JSON.parse(hdrKey) as HeaderColors) } }),
+    [bundle, sf, hdrKey],
+  );
   const page = previewPage(sec.id, fieldPath, previewBundle);
   const focus: PreviewFocus = (() => {
     const parts = fieldPath?.split(".") ?? [];
@@ -150,7 +194,7 @@ export function TextsView({ section }: { section?: string } = {}) {
           {sections.map((s) => (
             <button key={s.id} type="button" className={s.id === sec.id ? "on" : ""} aria-current={s.id === sec.id ? "true" : undefined} onClick={() => setSecId(s.id)}>
               <span>{s.title}</span>
-              {changedFromPublished(s.keys) && <span className="dot" aria-label="con cambios sin publicar" role="img" />}
+              {(changedFromPublished(s.keys) || (s.id === "top" && (hdrDirty || hdrPending))) && <span className="dot" aria-label="con cambios sin publicar" role="img" />}
             </button>
           ))}
         </nav>
@@ -168,6 +212,12 @@ export function TextsView({ section }: { section?: string } = {}) {
             <p className="a-cap">Se ve en: {sec.where}</p>
             {sec.note && <p className="tx-hint">{sec.note}</p>}
           </div>
+          {sec.id === "top" && (
+            <div className="stack g2" data-path="header-colors">
+              <HeaderColorsFields value={hdr} onChange={setHdrLocal} pageBg={pageBg} pageText={pageText} textBad={hdrCheck.textBad} iconsBad={hdrCheck.iconsBad} idPrefix="tx" />
+              <p className="a-cap">Es lo mismo que Apariencia › Nombre y logo: si lo cambias aquí, también cambia allá.</p>
+            </div>
+          )}
           {sec.keys.map((k) => (
             <FieldEditor key={k} k={k} value={sf[k] as unknown as Json} ctx={ctx} depth={sec.keys.length > 1 ? 1 : 0} onChange={(v) => setKey(k, v)} />
           ))}
@@ -197,10 +247,10 @@ export function TextsView({ section }: { section?: string } = {}) {
       </DemoNote>
 
       <div className="a-sticky">
-        <span className="a-cap">{doc.status === "live" ? "La tienda muestra estos textos." : "Los clientes verán los cambios solo al publicar."}</span>
+        <span className="a-cap">{hdrBlocked ? "Arregla los colores de la franja para poder publicar." : status === "live" ? "La tienda muestra estos textos." : "Los clientes verán los cambios solo al publicar."}</span>
         <div className="row g2">
-          <button className="a-btn" type="button" disabled={!doc.dirty} onClick={async () => { if (await doc.saveDraft()) toast("Borrador guardado"); }}>Guardar borrador</button>
-          <button className="a-btn primary" type="button" disabled={doc.status === "live"} onClick={async () => { if (await doc.publish()) toast("Textos publicados"); }}>Publicar</button>
+          <button className="a-btn" type="button" disabled={!doc.dirty && !hdrDirty} onClick={async () => { if ((!doc.dirty || (await doc.saveDraft())) && (await saveHeader(false))) toast("Borrador guardado"); }}>Guardar borrador</button>
+          <button className="a-btn primary" type="button" disabled={status === "live" || hdrBlocked} onClick={async () => { if ((doc.status === "live" || (await doc.publish())) && (await saveHeader(true))) toast("Textos publicados"); }}>Publicar</button>
         </div>
       </div>
     </AdminPage>

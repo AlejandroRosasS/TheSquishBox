@@ -7,6 +7,7 @@ import { withBrand, type Brand } from "@/lib/brand";
 import { useAdmin } from "../AdminContext";
 import { useAdminMedia } from "../AdminMedia";
 import { ColorField } from "../ColorField";
+import { HeaderColorsFields, pickHeader, withHeader } from "../HeaderColorsFields";
 import { PhotoPicker } from "../PhotoPicker";
 import { ImageSizeHint } from "../ImageSize";
 import { OTHER_IMAGES } from "@/lib/media";
@@ -63,23 +64,7 @@ export function BrandCard({ value, onChange, pageBg, pageText, headerBad, iconsB
             )}
           </fieldset>
 
-          <fieldset className="stack g3" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="a-label" style={{ marginBottom: 8 }}>Franja del logo</legend>
-            <div className="a-seg" role="radiogroup" aria-label="Fondo de la franja del logo" style={{ alignSelf: "flex-start" }}>
-              <button type="button" role="radio" aria-checked={!value.headerBg} className={!value.headerBg ? "on" : ""} onClick={() => { const next = { ...value }; delete next.headerBg; delete next.headerText; delete next.headerIcons; onChange(next); }}>Igual a la paleta</button>
-              <button type="button" role="radio" aria-checked={!!value.headerBg} className={value.headerBg ? "on" : ""} onClick={() => onChange({ ...value, headerBg: value.headerBg || pageBg, headerText: value.headerText || pageText, headerIcons: value.headerIcons || value.headerText || pageText })}>Colores propios</button>
-            </div>
-            {value.headerBg ? (
-              <>
-                <ColorField id="br-header" label="Fondo de la franja" hint="detrás del logo y el menú" value={value.headerBg} onChange={(hex) => onChange({ ...value, headerBg: hex })} bad={headerBad} />
-                <ColorField id="br-header-text" label="Letras del menú" hint="links de la franja" value={value.headerText || pageText} onChange={(hex) => onChange({ ...value, headerText: hex })} bad={headerBad} />
-                <ColorField id="br-header-icons" label="Íconos" hint="menú del celular, buscar y carrito" value={value.headerIcons || value.headerText || pageText} onChange={(hex) => onChange({ ...value, headerIcons: hex })} bad={iconsBad} />
-              </>
-            ) : (
-              <p className="a-cap">Hoy usa los colores «Fondo» y «Texto» de la paleta. Elige «Colores propios» para que combine con tu logo.</p>
-            )}
-            {(headerBad || iconsBad) && <p className="a-err">{headerBad ? "Las letras" : "Los íconos"} no se ven bien sobre este fondo: cambia uno de los colores.</p>}
-          </fieldset>
+          <HeaderColorsFields value={pickHeader(value)} onChange={(h) => onChange(withHeader(value, h))} pageBg={pageBg} pageText={pageText} textBad={headerBad} iconsBad={iconsBad} />
 
           <fieldset className="stack g2" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="a-label" style={{ marginBottom: 8 }}>Ícono de la pestaña (favicon)</legend>
