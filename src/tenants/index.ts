@@ -1,3 +1,4 @@
+import type { PublicAgenda } from "@/lib/agendas";
 import type { Catalog, Seo, Storefront, Tenant } from "@/lib/types";
 import type { Review } from "@/lib/reviews";
 import squishTenant from "./squish/tenant.json";
@@ -38,6 +39,8 @@ export type TenantBundle = {
   culqiKey?: string | null;
   /** Reseñas aprobadas, las más nuevas primero (solo con Supabase). */
   reviews?: Review[];
+  /** Agendas de citas activas (solo con Supabase y la migración 0033). */
+  agendas?: PublicAgenda[];
 };
 
 /**
