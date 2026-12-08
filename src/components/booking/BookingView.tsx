@@ -10,7 +10,8 @@ import { formatPrice, whatsappLink } from "@/lib/format";
 import { LEGAL_ROUTES } from "@/lib/legal";
 import { fullAddress, publicLocales } from "@/lib/locales";
 import {
-  APPOINTMENT_ROUTE, MODALITY_LABEL, addDays, bookableRange, fmtDay, fmtMinutes, fmtTime, fmtWhen, freeSlots, icsFile, limaMs, opensOn,
+  APPOINTMENT_ROUTE,
+  MY_APPOINTMENTS_ROUTE, MODALITY_LABEL, addDays, bookableRange, fmtDay, fmtMinutes, fmtTime, fmtWhen, freeSlots, icsFile, limaMs, opensOn,
   type Busy, type PublicAgenda,
 } from "@/lib/agendas";
 import { bookAppointment, fetchBusy } from "@/lib/db/appointments";
@@ -226,6 +227,7 @@ export function BookingView({ agenda: a }: { agenda: PublicAgenda }) {
             {a.description && <p className="body muted" style={{ whiteSpace: "pre-line" }}>{a.description}</p>}
             <p className="bk-where">{a.modality === "presencial" ? <IconPin size="sm" /> : a.modality === "video" ? <IconVideo size="sm" /> : <IconWhatsApp size="sm" />}<span>{where}</span></p>
             {product && <p className="small">Sobre: <b>{product.name}</b></p>}
+            <p className="small"><Link className="link" href={MY_APPOINTMENTS_ROUTE}>¿Ya reservaste? Busca tu cita con tu correo</Link></p>
           </header>
 
           {a.types.length > 1 && (

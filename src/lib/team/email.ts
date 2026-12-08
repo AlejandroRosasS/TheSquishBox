@@ -10,13 +10,15 @@ export function teamEmailReady(): boolean {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export type TeamMail = { to: string; brand: string; subject: string; lines: string[]; button: string; url: string; foot: string };
+/** `links`: lista opcional de links (por ejemplo, una cita por línea) entre el texto y el botón. */
+export type TeamMail = { to: string; brand: string; subject: string; lines: string[]; links?: { label: string; url: string }[]; button: string; url: string; foot: string };
 
 export async function sendTeamEmail(m: TeamMail, idempotencyKey?: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!teamEmailReady()) return { ok: false, error: "El correo no está configurado en el servidor." };
   const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d1d1f;max-width:520px">
 <p style="font-size:18px;font-weight:700;margin:0 0 12px">${esc(m.subject)}</p>
 ${m.lines.map((l) => `<p style="margin:0 0 8px">${esc(l)}</p>`).join("\n")}
+${(m.links ?? []).map((l) => `<p style="margin:0 0 8px">· <a href="${esc(l.url)}" style="color:#1d1d1f;font-weight:600">${esc(l.label)}</a></p>`).join("\n")}
 <p style="margin:20px 0"><a href="${esc(m.url)}" style="display:inline-block;background:#1d1d1f;color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:600">${esc(m.button)}</a></p>
 <p style="margin:0;color:#6e6e73;font-size:13px">${esc(m.foot)}</p>
 </div>`;
@@ -32,7 +34,7 @@ ${m.lines.map((l) => `<p style="margin:0 0 8px">${esc(l)}</p>`).join("\n")}
         from: `${m.brand} <${env("ALERTS_FROM_EMAIL")}>`,
         to: [m.to],
         subject: m.subject,
-        text: [m.subject, "", ...m.lines, "", `${m.button}: ${m.url}`, "", m.foot].join("\n"),
+        text: [m.subject, "", ...m.lines, ...(m.links ?? []).map((l) => `· ${l.label}: ${l.url}`), "", `${m.button}: ${m.url}`, "", m.foot].join("\n"),
         html,
       }),
       signal: AbortSignal.timeout(10_000),
