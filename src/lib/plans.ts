@@ -10,12 +10,12 @@ export const PLAN_IDS: PlanId[] = ["free", "pro", "deluxe"];
 export const PLAN_LABEL: Record<PlanId, string> = { free: "Free", pro: "Pro", deluxe: "Deluxe" };
 
 /** null = sin límite. */
-export type PlanLimits = { price: number; storageMb: number | null; visits: number | null; orders: number | null; emails: number | null; telegram: number | null; videoMb: number; locales: number | null };
+export type PlanLimits = { price: number; storageMb: number | null; visits: number | null; orders: number | null; emails: number | null; telegram: number | null; videoMb: number; locales: number | null; agendas: number | null; appointments: number | null };
 
 export const DEFAULT_PLANS: Record<PlanId, PlanLimits> = {
-  free: { price: 0, storageMb: 50, visits: 3000, orders: 30, emails: 100, telegram: 300, videoMb: 0, locales: 2 },
-  pro: { price: 19.9, storageMb: 1024, visits: 30000, orders: 300, emails: 1000, telegram: 3000, videoMb: 0, locales: 6 },
-  deluxe: { price: 69.9, storageMb: 5120, visits: 100000, orders: null, emails: null, telegram: null, videoMb: 5120, locales: null },
+  free: { price: 0, storageMb: 50, visits: 3000, orders: 30, emails: 100, telegram: 300, videoMb: 0, locales: 2, agendas: 2, appointments: 10 },
+  pro: { price: 19.9, storageMb: 1024, visits: 30000, orders: 300, emails: 1000, telegram: 3000, videoMb: 0, locales: 6, agendas: 6, appointments: null },
+  deluxe: { price: 69.9, storageMb: 5120, visits: 100000, orders: null, emails: null, telegram: null, videoMb: 5120, locales: null, agendas: null, appointments: null },
 };
 
 /** Reglas del paso de plan (platform_settings 'plan_rules', editables en Shopin › Planes). */
@@ -76,7 +76,7 @@ export function plansFrom(raw: unknown): Record<PlanId, PlanLimits> {
     PLAN_IDS.map((id) => {
       const d = DEFAULT_PLANS[id];
       const o = r[id] ?? {};
-      return [id, { price: num(o.price, d.price), storageMb: limit(o.storageMb, d.storageMb), visits: limit(o.visits, d.visits), orders: limit(o.orders, d.orders), emails: limit(o.emails, d.emails), telegram: limit(o.telegram, d.telegram), videoMb: num(o.videoMb, d.videoMb), locales: limit(o.locales, d.locales) }];
+      return [id, { price: num(o.price, d.price), storageMb: limit(o.storageMb, d.storageMb), visits: limit(o.visits, d.visits), orders: limit(o.orders, d.orders), emails: limit(o.emails, d.emails), telegram: limit(o.telegram, d.telegram), videoMb: num(o.videoMb, d.videoMb), locales: limit(o.locales, d.locales), agendas: limit(o.agendas, d.agendas), appointments: limit(o.appointments, d.appointments) }];
     }),
   ) as Record<PlanId, PlanLimits>;
 }

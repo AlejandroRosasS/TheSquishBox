@@ -1,7 +1,9 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import Link from "next/link";
 import { Fragment } from "react";
+import { CITAS_ADMIN_ROUTE, MODALITY_LABEL, fmtMinutes, fmtWhen, type Modality } from "@/lib/agendas";
 import { asset } from "@/lib/assets";
 import { money, partyStatus } from "@/lib/admin/format";
 import { useAdmin, useParty } from "../AdminContext";
@@ -32,15 +34,16 @@ export function PartyOrderView({ id }: { id: string }) {
   const fee = parseFloat(cur.deliveryFee) || 0;
   const first = cur.name.split(" ")[0] ?? "";
   const [sl, sc] = partyStatus(cur);
-  const title = cur.contact ? `Mensaje ${cur.id}` : cur.arrangement ? `Arreglo a medida ${cur.id}` : cur.quote ? `Cotización ${cur.id}` : `Pedido ${cur.id}`;
-  const tag = cur.quote ? "Cotización" : label;
+  const ap = cur.appointment;
+  const title = ap ? `Cita ${cur.id}` : cur.contact ? `Mensaje ${cur.id}` : cur.arrangement ? `Arreglo a medida ${cur.id}` : cur.quote ? `Cotización ${cur.id}` : `Pedido ${cur.id}`;
+  const tag = ap ? "Cita" : cur.quote ? "Cotización" : label;
 
   return (
     <AdminPage title={title} back={{ href: "/admin/pedidos", label: "Pedidos" }}>
       <div className="a-head">
         <div className="stack g1">
           <h1 className="a-h1">{title} <span className="st nuevo" style={{ verticalAlign: "middle" }}>{tag}</span></h1>
-          <p className="a-sub">Recibido {cur.when}{cur.quote ? ` · pedido de cotización de «${cur.quote.product}»` : ` · ${tenant.customOrder.description}`}</p>
+          <p className="a-sub">Recibido {cur.when}{ap ? ` · reservada en «${ap.agenda}»` : cur.quote ? ` · pedido de cotización de «${cur.quote.product}»` : ` · ${tenant.customOrder.description}`}</p>
         </div>
       </div>
       <div className="stack g5" style={{ maxWidth: 820 }}>
@@ -50,7 +53,15 @@ export function PartyOrderView({ id }: { id: string }) {
             <div className="stack g1"><p className="a-cap">{cur.id} · {cur.when}</p><h2 className="a-h2" style={{ fontSize: 20 }}>{cur.name}</h2><p className="a-cap">{cur.phone} · {cur.mail}</p></div>
             <span className={`st ${sc}`}>{sl}</span>
           </div>
-          {cur.arrangement ? (
+          {ap ? (
+            <dl className="kv">
+              <dt>Cuándo</dt><dd>{ap.startsAt ? fmtWhen(ap.startsAt) : "—"}{ap.minutes ? ` · ${fmtMinutes(ap.minutes)}` : ""}</dd>
+              <dt>Tipo de cita</dt><dd>{ap.type || "—"}</dd>
+              <dt>Agenda</dt><dd>{ap.agenda}{ap.modality ? ` · ${MODALITY_LABEL[ap.modality as Modality] ?? ap.modality}` : ""}</dd>
+              {ap.product && <><dt>Producto</dt><dd>{ap.product}</dd></>}
+              <dt>Datos</dt><dd>Autorizó el uso de sus datos{ap.marketing ? " y quiere recibir novedades" : " (no quiere novedades)"}</dd>
+            </dl>
+          ) : cur.arrangement ? (
             <ArrangementOrderDetail req={cur} dbId={(cur as { dbId?: string }).dbId} />
           ) : cur.quote ? (
             <dl className="kv">
@@ -75,7 +86,7 @@ export function PartyOrderView({ id }: { id: string }) {
             <dt>Entrega</dt><dd>{cur.district}</dd>
           </dl>
           )}
-          {cur.idea && <div style={{ background: "#F5F5F2", borderRadius: 10, padding: "12px 14px" }}><p className="a-label" style={{ marginBottom: 4 }}>{cur.contact || cur.quote ? "Mensaje" : "Comentarios"}</p><p style={{ whiteSpace: "pre-wrap" }}>{cur.idea}</p></div>}
+          {cur.idea && <div style={{ background: "#F5F5F2", borderRadius: 10, padding: "12px 14px" }}><p className="a-label" style={{ marginBottom: 4 }}>{cur.contact || cur.quote || ap ? "Mensaje" : "Comentarios"}</p><p style={{ whiteSpace: "pre-wrap" }}>{cur.idea}</p></div>}
           {cur.refs.length > 0 && (
             <>
               <p className="a-label">Fotos de referencia ({cur.refs.length})</p>
@@ -83,14 +94,15 @@ export function PartyOrderView({ id }: { id: string }) {
             </>
           )}
           <div className="row g2 wrap-row">
-            {waTo(cur.phone) ? <a className="a-btn wa" href={waTo(cur.phone, cur.contact ? `Hola ${first}, te escribimos de ${tenant.name} por tu mensaje.` : cur.quote ? `Hola ${first}, te escribimos de ${tenant.name} por tu pedido de cotización de ${cur.quote.product} (${cur.id}).` : `Hola ${first}, te escribimos de ${tenant.name} por tu pedido ${cur.id}.`) ?? "#"} target="_blank" rel="noreferrer"><AIWhatsApp />Responder por WhatsApp</a> : null}
+            {waTo(cur.phone) ? <a className="a-btn wa" href={waTo(cur.phone, cur.contact ? `Hola ${first}, te escribimos de ${tenant.name} por tu mensaje.` : ap ? `Hola ${first}, te escribimos de ${tenant.name} por tu cita del ${ap.startsAt ? fmtWhen(ap.startsAt) : ""} (${cur.id}).` : cur.quote ? `Hola ${first}, te escribimos de ${tenant.name} por tu pedido de cotización de ${cur.quote.product} (${cur.id}).` : `Hola ${first}, te escribimos de ${tenant.name} por tu pedido ${cur.id}.`) ?? "#"} target="_blank" rel="noreferrer"><AIWhatsApp />Responder por WhatsApp</a> : null}
             {cur.contact && cur.status === "nueva" && <button className="a-btn" type="button" onClick={() => { update(cur.id, { status: "cotizada" }); toast("Marcado como respondido"); }}><AICheck size="sm" />Marcar como respondido</button>}
             {cur.contact && cur.status !== "nueva" && <button className="a-btn" type="button" onClick={() => update(cur.id, { status: "nueva" })}>Volver a «Nuevo»</button>}
-            {cur.status !== "descartada" && <button className="a-btn danger" type="button" onClick={() => { update(cur.id, { status: "descartada" }); toast("Descartado"); }}>Descartar</button>}
+            {ap && <Link className="a-btn primary" href={`${CITAS_ADMIN_ROUTE}?cita=${encodeURIComponent(cur.id)}`}>Abrir en Citas</Link>}
+            {!ap && cur.status !== "descartada" && <button className="a-btn danger" type="button" onClick={() => { update(cur.id, { status: "descartada" }); toast("Descartado"); }}>Descartar</button>}
           </div>
         </div>
 
-        {!cur.contact && (
+        {!cur.contact && !ap && (
         <div className="a-card">
           <h2 className="a-h2">Cotización</h2>
           <div className="a-grid2">

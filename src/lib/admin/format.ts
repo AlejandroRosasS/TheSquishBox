@@ -39,7 +39,17 @@ export const CONTACT_STATUS: Record<string, [string, string]> = {
   descartada: ["Descartado", "cancelado"],
 };
 
-export const partyStatus = (r: { status: string; contact?: boolean }) => (r.contact ? CONTACT_STATUS : PARTY_STATUS)[r.status] ?? PARTY_STATUS.nueva;
+/** Citas (R-0000): el estado sale de la cita, no del pedido. */
+export const APPOINTMENT_STATUS: Record<string, [string, string]> = {
+  pending: ["Por confirmar", "nuevo"],
+  confirmed: ["Confirmada", "prep"],
+  done: ["Asistió", "entregado"],
+  no_show: ["No vino", "cancelado"],
+  cancelled: ["Cancelada", "cancelado"],
+};
+
+export const partyStatus = (r: { status: string; contact?: boolean; appointment?: { status: string } }) =>
+  r.appointment ? APPOINTMENT_STATUS[r.appointment.status] ?? APPOINTMENT_STATUS.pending : (r.contact ? CONTACT_STATUS : PARTY_STATUS)[r.status] ?? PARTY_STATUS.nueva;
 
 export function todayLabel(iso: string) {
   const d = new Date(`${iso}T12:00:00`);

@@ -717,3 +717,16 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .loc-a-day input[type="checkbox"] { width: 20px; height: 20px; }
 /* Pop-up de plan y tarjeta: capa normal (no top layer) para que la ventana de Culqi y la del 3DS queden encima. */
 .plan-pop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 12px; background: rgba(20,22,20,.45); }
+
+/* Admin › Citas */
+.ct-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ct-item { display: flex; gap: 16px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--a-border); flex-wrap: wrap; }
+.ct-item:first-child { border-top: 0; }
+.ct-item.focus { background: var(--a-blue-bg); border-radius: 10px; padding-inline: 10px; }
+.ct-time { display: flex; flex-direction: column; min-width: 76px; }
+.ct-actions { flex-wrap: wrap; justify-content: flex-end; }
+.ct-type { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; border-bottom: 1px dashed var(--a-border); padding-bottom: 12px; }
+.ct-type .a-field { min-width: 140px; }
+@media (max-width: 760px) {
+  .ct-actions { width: 100%; justify-content: flex-start; }
+}

@@ -13,7 +13,7 @@ import { useToday } from "@/lib/useToday";
 import { useRole } from "./useRole";
 import { useDb } from "./DbContext";
 import { canSee, isManager } from "@/lib/team/roles";
-import { AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle } from "./AdminIcons";
+import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle } from "./AdminIcons";
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
 
@@ -69,6 +69,7 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const main: Item[] = [
     { href: "/admin", label: "Inicio", icon: <AIHome />, exact: true },
     { href: "/admin/pedidos", label: "Pedidos", icon: <AIOrders />, count: c.newOrders + (party ? c.newParty : 0) },
+    { href: "/admin/citas", label: "Citas", icon: <AICalendar /> },
     { href: "/admin/productos", label: "Productos", icon: <AIBox /> },
     ...(inventory ? [{ href: "/admin/inventario", label: "Inventario", icon: <AILayers /> }] : []),
     { href: "/admin/instagram", label: "Instagram", icon: <AIInstagram />, count: c.newPosts },

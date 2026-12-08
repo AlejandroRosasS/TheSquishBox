@@ -63,6 +63,8 @@ export type PartyRequest = {
   reason?: string;
   /** Cotización de un producto «a cotizar» (código Q-0000). La fecha va en `date` y el mensaje en `idea`. */
   quote?: { productId: string; product: string; answers: { q: string; a: string }[]; budget: string; marketing: boolean; consentAt: string };
+  /** Cita reservada en una agenda (código R-0000). La nota del cliente va en `idea`. */
+  appointment?: { agendaId: string; agenda: string; modality: string; type: string; minutes: number; startsAt: string; endsAt: string; status: string; product: string; marketing: boolean; consentAt: string };
   /** Arreglo armado en el configurador a medida (código A-0000). */
   arrangement?: {
     band: string;

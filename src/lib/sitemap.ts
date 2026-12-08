@@ -10,7 +10,7 @@ import { LOCALES_ROUTE, localPath, publicLocales } from "./locales";
 import { isPreviewHost, storeLive, validDomain } from "./hosts";
 
 /** Rutas que nunca se indexan: admin, servidor y pasos de compra. */
-export const PRIVATE_PATHS = ["/admin", "/api/", "/carrito", "/checkout", "/pedido/", "/resena/"];
+export const PRIVATE_PATHS = ["/admin", "/api/", "/carrito", "/checkout", "/pedido/", "/resena/", "/cita/"];
 
 export type Exposure =
   /** demo.*, *.vercel.app, localhost o SEO con «indexar» apagado: nada se indexa. */

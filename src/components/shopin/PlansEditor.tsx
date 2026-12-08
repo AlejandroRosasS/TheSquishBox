@@ -15,6 +15,8 @@ const FIELDS: Field[] = [
   { key: "telegram", label: "Avisos por Telegram al mes", unit: "", optional: true },
   { key: "videoMb", label: "Espacio de videos", unit: "MB (0 = sin videos)", optional: false },
   { key: "locales", label: "Tiendas físicas", unit: "", optional: true },
+  { key: "agendas", label: "Agendas de citas", unit: "", optional: true },
+  { key: "appointments", label: "Citas al mes", unit: "", optional: true },
 ];
 
 const str = (v: number | null) => (v == null ? "" : String(v));

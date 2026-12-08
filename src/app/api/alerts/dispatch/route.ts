@@ -3,6 +3,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { dispatchAlerts } from "@/lib/alerts/dispatch";
 import { siteOrigin } from "@/lib/alerts/origin";
 import { sendReviewEmails } from "@/lib/reviewEmails";
+import { sendAppointmentEmails } from "@/lib/appointmentEmails";
 import { sendGaPurchases, sendGaRefunds } from "@/lib/gaPurchase";
 
 export const maxDuration = 60;
@@ -20,7 +21,9 @@ export async function POST(req: NextRequest) {
     const r = await dispatchAlerts(db, siteOrigin(req), 8_000);
     // Compras con pago confirmado → Google Analytics. Un problema aquí no afecta los avisos.
     const ga = await sendGaPurchases(db, 5).catch(() => ({ sent: 0, failed: 0 }));
-    return NextResponse.json({ ok: true, ...r, gaPurchases: ga });
+    // Confirmación de una cita recién reservada (sin esperar al cron).
+    const appts = await sendAppointmentEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
+    return NextResponse.json({ ok: true, ...r, gaPurchases: ga, appointmentEmails: appts });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "" }, { status: 500 });
   }
@@ -36,10 +39,12 @@ export async function GET(req: NextRequest) {
     const r = await dispatchAlerts(db, siteOrigin(req), 40_000);
     // Correos pidiendo reseña (a los 3 días de entregado). Un problema aquí no afecta los avisos de pedidos.
     const reviews = await sendReviewEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
+    // Correos de citas: confirmación, recordatorio del día anterior y cancelación por el equipo.
+    const appts = await sendAppointmentEmails(db, siteOrigin(req)).catch(() => ({ sent: 0, failed: 0 }));
     const ga = await sendGaPurchases(db).catch(() => ({ sent: 0, failed: 0 }));
     // Cancelados o devueltos después de contarse como compra → devolución en Analytics.
     const refunds = await sendGaRefunds(db).catch(() => ({ sent: 0, failed: 0 }));
-    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, gaPurchases: ga, gaRefunds: refunds });
+    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, appointmentEmails: appts, gaPurchases: ga, gaRefunds: refunds });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "" }, { status: 500 });
   }

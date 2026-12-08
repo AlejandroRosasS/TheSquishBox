@@ -5,6 +5,7 @@ import { publicClient } from "./public";
 import { saleFieldsFrom, UNTRACKED_STOCK } from "@/lib/catalog";
 import { storeCampaignsFrom } from "@/lib/campaigns";
 import { PUBLIC_REVIEW_COLUMNS, type PublicReviewRow, type Review } from "@/lib/reviews";
+import { readAgendas, type PublicAgenda } from "@/lib/agendas";
 import { liveVideos, parseVideos, planFromRpc } from "@/lib/video";
 
 export type DbBundle = {
@@ -21,6 +22,8 @@ export type DbBundle = {
   nextPriceChange: string | null;
   /** Reseñas aprobadas, las más nuevas primero. */
   reviews: Review[];
+  /** Agendas de citas activas (sin la migración 0033: ninguna). */
+  agendas: PublicAgenda[];
 };
 
 
@@ -40,7 +43,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
   if (error) throw new Error(`Supabase: ${error.message}`);
   if (!t) return null;
 
-  const [docs, lines, products, media, culqi, camp, revs, vplan] = await Promise.all([
+  const [docs, lines, products, media, culqi, camp, revs, vplan, ags] = await Promise.all([
     db.from("site_docs").select("kind, body").eq("tenant_id", t.id).eq("stage", "published"),
     db.from("product_lines").select("id, name, position").eq("tenant_id", t.id).order("position"),
     db.from("products")
@@ -57,6 +60,8 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
     db.from("reviews").select(PUBLIC_REVIEW_COLUMNS).eq("tenant_id", t.id).eq("status", "approved").order("created_at", { ascending: false }).limit(500),
     // Videos = módulo pagado. Sin la migración 0028 o sin el módulo, la tienda muestra solo fotos.
     db.rpc("video_plan", { tenant_slug: slug }),
+    // Sin la migración 0033 no hay agendas: «Reservar cita» sigue por WhatsApp.
+    db.rpc("public_agendas", { tenant_slug: slug }),
   ]);
   const videosOn = !vplan.error && planFromRpc(vplan.data).enabled;
   const campData = !camp.error && camp.data ? (camp.data as { campaigns?: unknown; next_change?: string | null }) : null;
@@ -130,6 +135,7 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
     campaigns: storeCampaignsFrom(campData),
     nextPriceChange: campData?.next_change ?? null,
     reviews,
+    agendas: !ags.error ? readAgendas(ags.data) : [],
     culqiKey: !culqi.error && typeof culqi.data === "string" && culqi.data ? culqi.data : null,
     media: Object.fromEntries((media.data ?? []).map((m) => [m.src, { src: m.src, origin: m.origin, width: m.width ?? undefined, height: m.height ?? undefined, alt: m.alt, frames: m.frames ?? {} }])) as MediaMap,
   };

@@ -7,7 +7,8 @@ import { blankProduct, ensureLine, freeId } from "@/lib/admin/newProduct";
 import { cleanSlug, nextOldSlugs, renameInSeo, renameInTexts, slugProblem, takenSlugs } from "@/lib/admin/renameProduct";
 import { useStoredDoc } from "@/lib/admin/useStoredDoc";
 import { formatPrice } from "@/lib/format";
-import { canBuy, canQuote, MAX_LINE_QTY, MAX_QUOTE_QUESTIONS, MAX_SECTIONS, minQty, productKind } from "@/lib/catalog";
+import { CITAS_ADMIN_ROUTE } from "@/lib/agendas";
+import { canBuy, canQuote, saleModes, MAX_LINE_QTY, MAX_QUOTE_QUESTIONS, MAX_SECTIONS, minQty, productKind } from "@/lib/catalog";
 import type { AdminProduct } from "@/lib/admin/types";
 import type { ProductSection, SaleMode, Variant } from "@/lib/types";
 import { ProductView } from "@/components/product/ProductView";
@@ -121,7 +122,9 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
       const labels = next.variants.map((v) => v.label.trim().toLowerCase());
       if (new Set(labels).size !== labels.length) return toast("Hay dos opciones con el mismo nombre");
     }
-    const modes: SaleMode[] = [...(canBuy(p) ? ["buy" as const] : []), ...(canQuote(p) ? ["quote" as const] : [])];
+    const wantsBook = saleModes(p).includes("book");
+    if (wantsBook && !p.bookAgenda) return toast("Elige en qué agenda se reserva, o apaga «Reservar una cita»");
+    const modes: SaleMode[] = [...(canBuy(p) ? ["buy" as const] : []), ...(canQuote(p) ? ["quote" as const] : []), ...(wantsBook ? ["book" as const] : [])];
     next.saleModes = modes.length === 1 && modes[0] === "buy" ? undefined : modes;
     next.sections = (p.sections ?? []).map((x) => ({ title: x.title.trim(), body: x.body.trim() })).filter((x) => x.title || x.body);
     if (next.sections.some((x) => !x.title || !x.body)) return toast("Cada sección de la descripción larga necesita título y texto");
@@ -207,9 +210,15 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
   // Cómo se vende: al menos un modo prendido.
   const buy = canBuy(p);
   const quote = canQuote(p);
-  const setModes = (b: boolean, q: boolean) => {
-    if (!b && !q) return toast("Deja al menos una forma de venta: comprar o cotizar");
-    edit({ saleModes: [...(b ? ["buy" as const] : []), ...(q ? ["quote" as const] : [])] });
+  const book = saleModes(p).includes("book");
+  const agendas = bundle.agendas ?? [];
+  const setModes = (b: boolean, q: boolean, r: boolean = book) => {
+    if (!b && !q && !r) return toast("Deja al menos una forma de venta: comprar, cotizar o reservar");
+    edit({
+      saleModes: [...(b ? ["buy" as const] : []), ...(q ? ["quote" as const] : []), ...(r ? ["book" as const] : [])],
+      ...(r && !p.bookAgenda && agendas.length ? { bookAgenda: agendas[0].id } : {}),
+      ...(!r ? { bookAgenda: undefined } : {}),
+    });
   };
   const sections = p.sections ?? [];
   const editSection = (i: number, patch: Partial<ProductSection>) => edit({ sections: sections.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -361,6 +370,7 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
               <h2 className="a-h2" id="ed-sale">Cómo se vende</h2>
               <HelpLink title="Comprar y cotizar">
                 <p><b>Comprar</b>: el cliente lo agrega al carrito y paga con el precio de arriba.</p>
+                <p><b>Reservar una cita</b>: para asesorías, pruebas o visitas. El botón abre el calendario de la agenda que elijas y el cliente toma una hora libre. Llega a Citas y a Pedidos (R-0001).</p>
                 <p><b>Pedir cotización</b>: para lo hecho a medida, servicios o asesorías sin precio fijo. El cliente llena un formulario corto y te llega a Pedidos como «Cotización» (Q-0001), con aviso por tus canales. Respondes por WhatsApp con la propuesta y el precio.</p>
                 <p>Si solo se cotiza, la tienda muestra «A cotizar» o «Desde S/ X», no usa stock y Google lo muestra como servicio (no va a Google Shopping).</p>
               </HelpLink>
@@ -373,10 +383,25 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
               <div><b>Pedir cotización</b><p className="a-cap">Formulario para pedir una propuesta</p></div>
               <Switch on={quote} onChange={(v) => setModes(buy, v)} label="Se puede pedir cotización" />
             </div>
+            <div className="row between">
+              <div><b>Reservar una cita</b><p className="a-cap">Calendario con tus horas libres (Citas)</p></div>
+              <Switch on={book} onChange={(v) => setModes(buy, quote, v)} label="Se puede reservar una cita" />
+            </div>
+            {book && (agendas.length ? (
+              <div className="a-field">
+                <label htmlFor="ed-agenda">Agenda donde se reserva</label>
+                <select id="ed-agenda" className="a-input" value={p.bookAgenda ?? ""} onChange={(e) => edit({ bookAgenda: e.target.value || undefined })}>
+                  {!p.bookAgenda && <option value="">Elige una agenda</option>}
+                  {agendas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </div>
+            ) : (
+              <p className="a-cap">Aún no tienes agendas activas. Créala en <Link href={CITAS_ADMIN_ROUTE + "?tab=agendas"}>Citas › Agendas</Link> y vuelve aquí.</p>
+            ))}
             {!buy && (
               <>
                 <Money id="ed-from" label="Precio «desde» (opcional)" value={p.priceFrom ?? 0} onChange={(n) => edit({ priceFrom: n > 0 ? n : undefined })} />
-                <p className="a-cap">{p.priceFrom ? `La tienda muestra «Desde ${formatPrice(p.priceFrom)}».` : "Vacío: la tienda muestra «A cotizar»."} El precio y el stock de arriba no se usan mientras solo se cotice.</p>
+                <p className="a-cap">{p.priceFrom ? `La tienda muestra «Desde ${formatPrice(p.priceFrom)}».` : "Vacío: la tienda muestra «A cotizar»."} El precio y el stock de arriba no se usan mientras no se pueda comprar.</p>
               </>
             )}
             {quote && (
