@@ -704,3 +704,5 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .plan-edit fieldset { margin: 0; min-width: 0; }
 .plan-edit legend { padding: 0 4px; }
 .plan-next { border: 1px solid #E8C98F; background: #FFF6E5; border-radius: 12px; padding: 12px 16px; }
+/* Pop-up de plan y tarjeta: capa normal (no top layer) para que la ventana de Culqi y la del 3DS queden encima. */
+.plan-pop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 12px; background: rgba(20,22,20,.45); }
