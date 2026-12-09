@@ -6,7 +6,7 @@ import { googleCategoryOf, googleItemId, googlePhotos, googleShippingRate, produ
 import { taxonomyUrl } from "./googleTaxonomy";
 import { businessOf, isPlaceholder, isShown, LEGAL_ROUTES } from "./legal";
 import { absoluteUrl, linePath, lineSeo, productPath, productSeo } from "./seo";
-import { policiesOf } from "./policies";
+import { policiesOf, returnFeesOf, type ReturnFeeKind } from "./policies";
 import { closuresLd, directionsUrl, fullAddress, localPath, openingHoursLd, publicLocales, type Local } from "./locales";
 
 /**
@@ -49,7 +49,30 @@ export function shippingLd(bundle: TenantBundle): Ld | undefined {
   };
 }
 
-/** Política de cambios (Google: hasMerchantReturnPolicy), con el link a la página Cambios y devoluciones. */
+const FEES = {
+  free: "https://schema.org/FreeReturn",
+  customer: "https://schema.org/ReturnFeesCustomerResponsibility",
+  fixed: "https://schema.org/ReturnShippingFees",
+} as const;
+
+/** Costo de un tipo de cambio para Google: el tipo y, solo si la marca cobra una tarifa fija, el monto. */
+function feesLd(bundle: TenantBundle, kind: ReturnFeeKind, amount: number, prefix: "return" | "customerRemorseReturn" | "itemDefectReturn"): Ld {
+  const feesKey = prefix === "return" ? "returnFees" : `${prefix}Fees`;
+  return {
+    [feesKey]: FEES[kind],
+    ...(kind === "fixed" ? { [`${prefix}ShippingFeesAmount`]: { "@type": "MonetaryAmount", value: price(amount), currency: bundle.tenant.currency } } : {}),
+  };
+}
+
+/**
+ * Política de cambios (Google: hasMerchantReturnPolicy), con el link a la página Cambios y devoluciones.
+ * Sale de Admin › Textos › Envíos y cambios. Va igual en la tienda (OnlineStore) y en cada oferta.
+ * - `returnFees` siempre va (Google lo marca como faltante si no está). Es el costo por defecto.
+ * - Cambios por fallas: `itemDefectReturnFees` (puede ser gratis aunque el resto lo pague el cliente).
+ * - Cambios por arrepentimiento: `customerRemorseReturnFees`, solo si la marca los acepta. Schema.org no tiene un valor
+ *   para «no acepta arrepentimiento»: con «Solo por fallas» el costo por defecto = el de fallas, y la página enlazada lo aclara.
+ * - Los montos (`…ShippingFeesAmount`) solo van con una tarifa fija mayor que 0 (Google lo pide así).
+ */
 export function returnPolicyLd(bundle: TenantBundle): Ld {
   const { tenant, storefront } = bundle;
   const p = policiesOf(storefront);
@@ -57,7 +80,7 @@ export function returnPolicyLd(bundle: TenantBundle): Ld {
   const link = abs(bundle, LEGAL_ROUTES.returns);
   if (!p.returnsAccepted || p.returnDays < 1)
     return { "@type": "MerchantReturnPolicy", applicableCountry: country, returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted", merchantReturnLink: link };
-  const fees = p.customerPaysReturnShipping ? "https://schema.org/ReturnFeesCustomerResponsibility" : "https://schema.org/FreeReturn";
+  const fees = returnFeesOf(p);
   return {
     "@type": "MerchantReturnPolicy",
     applicableCountry: country,
@@ -65,10 +88,9 @@ export function returnPolicyLd(bundle: TenantBundle): Ld {
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: p.returnDays,
     returnMethod: "https://schema.org/ReturnByMail",
-    // «Solo por fallas»: solo el costo del cambio por producto fallado. `returnFees` (sin «defect») se lee como
-    // «acepta cualquier devolución», que no es lo que dice la página de Cambios.
-    ...(p.returnsOnlyDefects ? {} : { returnFees: fees }),
-    itemDefectReturnFees: fees,
+    ...feesLd(bundle, p.returnsOnlyDefects ? fees.defect : fees.remorse, p.returnShippingFee, "return"),
+    ...(p.returnsOnlyDefects ? {} : feesLd(bundle, fees.remorse, p.returnShippingFee, "customerRemorseReturn")),
+    ...feesLd(bundle, fees.defect, p.returnShippingFee, "itemDefectReturn"),
     merchantReturnLink: link,
   };
 }

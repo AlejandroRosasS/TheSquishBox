@@ -146,6 +146,8 @@
     "returnsOnlyDefects": true,
     "returnDays": 7,
     "customerPaysReturnShipping": true,
+    "returnShippingFee": 0,
+    "defectReturnsFree": false,
     "googleShippingRate": 0
   },
   "emails": {
