@@ -19,7 +19,12 @@ export type Policies = {
   /** true = solo cambia productos con fallas o equivocados (no por arrepentimiento). Así lo dice la plantilla de Cambios. */
   returnsOnlyDefects: boolean;
   returnDays: number;
+  /** true = el cliente paga el envío del cambio (por defecto y por arrepentimiento). false = el cambio es gratis. */
   customerPaysReturnShipping: boolean;
+  /** Tarifa fija que cobra la marca por el envío del cambio (si el cliente paga). 0 = el cliente lo envía por su cuenta. */
+  returnShippingFee: number;
+  /** true = si el producto llegó con fallas o equivocado, el cambio es gratis aunque en otros casos lo pague el cliente. */
+  defectReturnsFree: boolean;
   /**
    * Costo de envío que se le informa a Google (una sola tarifa para todo el país: Merchant Center no admite zonas en Perú).
    * 0 = automático: la tarifa MÁS ALTA de los distritos activos con precio fijo. Google pide no informar menos de lo que se
@@ -38,6 +43,8 @@ export const DEFAULT_POLICIES: Policies = {
   returnsOnlyDefects: true,
   returnDays: 7,
   customerPaysReturnShipping: true,
+  returnShippingFee: 0,
+  defectReturnsFree: false,
   googleShippingRate: 0,
 };
 
@@ -66,8 +73,21 @@ export function policiesOf(sf: Pick<Storefront, "policies">): Policies {
     returnsOnlyDefects: r.returnsOnlyDefects !== false,
     returnDays: days(r.returnDays, DEFAULT_POLICIES.returnDays),
     customerPaysReturnShipping: r.customerPaysReturnShipping !== false,
+    returnShippingFee: money(r.returnShippingFee),
+    defectReturnsFree: r.defectReturnsFree === true,
     googleShippingRate: money(r.googleShippingRate),
   };
+}
+
+/**
+ * Quién paga un cambio, en los tres valores que acepta Google:
+ * free = sin costo; customer = el cliente lo gestiona y paga; fixed = la marca cobra una tarifa fija (returnShippingFee).
+ */
+export type ReturnFeeKind = "free" | "customer" | "fixed";
+
+export function returnFeesOf(p: Policies): { remorse: ReturnFeeKind; defect: ReturnFeeKind } {
+  const remorse: ReturnFeeKind = !p.customerPaysReturnShipping ? "free" : p.returnShippingFee > 0 ? "fixed" : "customer";
+  return { remorse, defect: p.defectReturnsFree ? "free" : remorse };
 }
 
 /** Variables para los textos legales: {deliveryDaysMin}, {deliveryDaysMax}, {returnDays}. */
