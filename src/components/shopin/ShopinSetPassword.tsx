@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { browserClient } from "@/lib/db/browser";
+import { ShopinLogo } from "./ShopinLogo";
 import { passwordProblem, PasswordFields } from "@/components/admin/screens/PasswordFields";
 
 type Step = "checking" | "form" | "expired";
@@ -66,7 +67,7 @@ export function ShopinSetPassword() {
     <main className="shp-login" id="contenido">
       <div className="a-card">
         <div className="stack g2" style={{ alignItems: "center", textAlign: "center" }}>
-          <p className="shp-logo" aria-hidden="true">SHOPIN</p>
+          <p className="shp-logo"><ShopinLogo height={40} /></p>
           <h1 className="a-h1" style={{ fontSize: 22 }}>Crea tu contraseña</h1>
         </div>
         {step === "checking" && <p className="a-sub" aria-busy="true">Revisando el enlace…</p>}

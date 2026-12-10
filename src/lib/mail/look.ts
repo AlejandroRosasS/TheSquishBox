@@ -1,3 +1,4 @@
+import { SHOPIN_ORIGIN } from "@/lib/shopin/brand";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { templateBundle, tenants } from "@/tenants";
 import { getTenantBundle } from "@/lib/tenant";
@@ -28,7 +29,7 @@ export async function tenantMailLook(db: SupabaseClient, tenantId: string, name:
     const appearance = (doc.appearance as AppearanceDoc | undefined) ?? null;
     const tenant = withBrand(withDefaults(files.tenant, (doc.tenant as Tenant | undefined) ?? files.tenant), appearance?.brand);
     const sf = withDefaults(files.storefront, (doc.storefront as Storefront | undefined) ?? files.storefront);
-    return lookFrom(tenant, sf, appearance?.tokens, siteUrl(tenant.domain)?.origin ?? "https://shopin.prep4sales.com");
+    return lookFrom(tenant, sf, appearance?.tokens, siteUrl(tenant.domain)?.origin ?? SHOPIN_ORIGIN);
   } catch {
     return plainLook(name);
   }

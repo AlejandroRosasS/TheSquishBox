@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignOutButton } from "./ShopinLogin";
+import { ShopinLogo } from "./ShopinLogo";
 
 const NAV = [
   { href: "/shopin", label: "Marcas", key: "marcas" },
@@ -21,7 +22,7 @@ export function ShopinShell({ current, email, role, children }: { current: (type
   return (
     <>
       <header className="shp-top">
-        <Link className="shp-logo" href={role === "accountant" ? "/shopin/comprobantes" : "/shopin"}>SHOPIN</Link>
+        <Link className="shp-logo" href={role === "accountant" ? "/shopin/comprobantes" : "/shopin"}><ShopinLogo height={30} /></Link>
         <nav className="shp-nav" aria-label="Secciones">
           {nav.map((n) => (
             <Link key={n.key} href={n.href} aria-current={n.key === current ? "page" : undefined}>

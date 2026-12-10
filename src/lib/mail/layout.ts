@@ -6,11 +6,14 @@
 import type { Storefront, Tenant } from "@/lib/types";
 import type { Tokens } from "@/lib/publishedTheme";
 import { asset } from "@/lib/assets";
+import { SHOPIN_LOGOS, SHOPIN_ORIGIN, shopinAssetUrl } from "@/lib/shopin/brand";
+import { SHOPIN_NAME } from "@/lib/shopin/mode";
 
 /** Página de Shopin para crear una tienda nueva (la línea «¿Quieres tu web gratis?» del pie). */
-export const SHOPIN_SIGNUP_URL = "https://shopin.prep4sales.com";
+export const SHOPIN_SIGNUP_URL = SHOPIN_ORIGIN;
 
-export type MailLogo = { kind: "image"; src: string } | { kind: "css"; bg: string; lines: { text: string; color: string }[] } | null;
+/** `withName`: el logo ya trae el nombre escrito (no se repite al lado). */
+export type MailLogo = { kind: "image"; src: string; height?: number; withName?: boolean } | { kind: "css"; bg: string; lines: { text: string; color: string }[] } | null;
 
 export type MailLook = {
   name: string;
@@ -33,7 +36,12 @@ const hex = (v: string | undefined, fallback: string) => (v && HEX.test(v.trim()
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fill = (s: string, name: string) => s.replace(/\{marca\}/g, name).trim();
 
-/** Diseño neutro (correos de Shopin o cuando no se pudo leer la marca). */
+/** Correos de Shopin: franja oscura con el logo oficial en letras blancas (src/lib/shopin/brand.ts). */
+export function shopinLook(): MailLook {
+  return { ...plainLook(SHOPIN_NAME), siteUrl: SHOPIN_ORIGIN, logo: { kind: "image", src: shopinAssetUrl(SHOPIN_LOGOS.logoOnDark), height: 36, withName: true } };
+}
+
+/** Diseño neutro (cuando no se pudo leer la marca). */
 export function plainLook(name: string): MailLook {
   return { name, logo: null, headerBg: "#1D1D1F", headerText: "#FFFFFF", buttonBg: "#1D1D1F", buttonText: "#FFFFFF", signature: "", note: "" };
 }
@@ -70,7 +78,10 @@ export function lookFrom(tenant: Tenant, sf: Pick<Storefront, "emails">, tokens:
 
 function logoHtml(look: MailLook): string {
   const l = look.logo;
-  if (l?.kind === "image") return `<img src="${esc(l.src)}" alt="${esc(look.name)}" height="56" style="display:block;height:56px;width:auto;max-width:200px;border:0;border-radius:8px">`;
+  if (l?.kind === "image") {
+    const h = l.height ?? 56;
+    return `<img src="${esc(l.src)}" alt="${esc(look.name)}" height="${h}" style="display:block;height:${h}px;width:auto;max-width:200px;border:0;border-radius:8px">`;
+  }
   if (l?.kind === "css") {
     const sizes = [10, 15, 16];
     const spans = l.lines
@@ -86,8 +97,8 @@ function logoHtml(look: MailLook): string {
 export function renderMailHtml(look: MailLook, m: MailBody, opts: { shopin?: boolean } = {}): string {
   const font = "font-family:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   const logo = logoHtml(look);
-  const brand = `<span style="${font};font-size:17px;font-weight:700;color:${look.headerText}">${esc(look.name)}</span>`;
-  const head = `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${logo ? `<td valign="middle" style="padding-right:12px">${logo}</td>` : ""}<td valign="middle">${brand}</td></tr></table>`;
+  const brand = look.logo?.kind === "image" && look.logo.withName ? "" : `<span style="${font};font-size:17px;font-weight:700;color:${look.headerText}">${esc(look.name)}</span>`;
+  const head = `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${logo ? `<td valign="middle" style="padding-right:12px">${logo}</td>` : ""}${brand ? `<td valign="middle">${brand}</td>` : ""}</tr></table>`;
   const linked = look.siteUrl ? `<a href="${esc(look.siteUrl)}" style="text-decoration:none">${head}</a>` : head;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.subject)}</title></head>
 <body style="margin:0;padding:0;background:#F4F4F5">
@@ -106,9 +117,15 @@ ${look.signature ? `<p style="margin:0 0 8px;white-space:pre-line">${esc(look.si
 ${look.note ? `<p style="margin:6px 0 0;white-space:pre-line">${esc(look.note)}</p>` : ""}
 </td></tr>
 </table>
-${opts.shopin ? `<p style="margin:26px 0 0;${font};font-size:13px;color:#6E6E73">¿Quieres tu web gratis? <a href="${SHOPIN_SIGNUP_URL}" style="color:#1D1D1F;font-weight:600">Entra a Shopin</a></p>` : ""}
+${opts.shopin ? shopinFoot(font) : ""}
 </td></tr></table>
 </body></html>`;
+}
+
+/** «¿Quieres tu web gratis? Entra a [logo de Shopin]» (fondo gris claro = letras negras). Sin imágenes se lee «Shopin». */
+function shopinFoot(font: string): string {
+  const logo = `<img src="${shopinAssetUrl(SHOPIN_LOGOS.logoOnLight)}" alt="${SHOPIN_NAME}" height="18" style="display:inline-block;height:18px;width:auto;border:0;vertical-align:middle;margin-left:4px">`;
+  return `<p style="margin:26px 0 0;${font};font-size:13px;line-height:18px;color:#6E6E73">¿Quieres tu web gratis? <a href="${SHOPIN_SIGNUP_URL}" style="color:#1D1D1F;font-weight:600;text-decoration:none;white-space:nowrap"><span style="vertical-align:middle">Entra a</span>${logo}</a></p>`;
 }
 
 /** Versión en texto plano (para los lectores que no muestran HTML). */

@@ -3,10 +3,11 @@ import "./store.css";
 import { getFileBundle, getTenantBundle } from "@/lib/tenant";
 import { siteMetadata } from "@/lib/seo";
 import { SHOPIN_NAME, shopinMode } from "@/lib/shopin/mode";
+import { SHOPIN_LOGOS } from "@/lib/shopin/brand";
 
 export async function generateMetadata(): Promise<Metadata> {
   // El despliegue de Shopin no es de ninguna marca: no lleva sus textos, íconos ni SEO.
-  if (shopinMode()) return { title: SHOPIN_NAME, robots: { index: false, follow: false } };
+  if (shopinMode()) return { title: SHOPIN_NAME, robots: { index: false, follow: false }, icons: { icon: SHOPIN_LOGOS.favicon, apple: SHOPIN_LOGOS.favicon } };
   return siteMetadata(await getTenantBundle());
 }
 
