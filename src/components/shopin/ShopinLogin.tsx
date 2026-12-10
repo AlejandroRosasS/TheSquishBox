@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { browserClient } from "@/lib/db/browser";
+import { ShopinLogo } from "./ShopinLogo";
 import { recordLogin, requestShopinReset } from "@/app/shopin/actions";
 import type { ShopinAccess } from "@/lib/shopin/access";
 
@@ -16,7 +17,7 @@ export function ShopinLogin({ access }: { access: Gate }) {
     <main className="shp-login" id="contenido">
       <div className="a-card">
         <div className="stack g2" style={{ alignItems: "center", textAlign: "center" }}>
-          <p className="shp-logo" aria-hidden="true">SHOPIN</p>
+          <p className="shp-logo"><ShopinLogo height={40} /></p>
           <h1 className="a-h1" style={{ fontSize: 22 }}>{TITLES[access.state]}</h1>
         </div>
         {access.state === "no-db" && <p className="a-sub">Falta configurar {access.missing} en las variables del proyecto de Vercel.</p>}

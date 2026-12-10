@@ -2,7 +2,8 @@
  * Correos del equipo (invitación, cambio de contraseña). Van por Resend, la misma cuenta
  * de las alertas de pedidos (RESEND_API_KEY + ALERTS_FROM_EMAIL). Solo en el servidor.
  */
-import { plainLook, renderMailHtml, renderMailText, type MailBody, type MailLook } from "@/lib/mail/layout";
+import { plainLook, shopinLook, renderMailHtml, renderMailText, type MailBody, type MailLook } from "@/lib/mail/layout";
+import { SHOPIN_NAME } from "@/lib/shopin/mode";
 
 const env = (k: string) => process.env[k]?.trim() ?? "";
 
@@ -19,7 +20,7 @@ export type TeamMail = MailBody & { to: string; brand: string; look?: MailLook; 
 
 export async function sendTeamEmail(m: TeamMail, idempotencyKey?: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!teamEmailReady()) return { ok: false, error: "El correo no está configurado en el servidor." };
-  const look = m.look ?? plainLook(m.brand);
+  const look = m.look ?? (m.brand === SHOPIN_NAME ? shopinLook() : plainLook(m.brand));
   const opts = { shopin: m.shopin !== false };
   const html = renderMailHtml(look, m, opts);
   try {

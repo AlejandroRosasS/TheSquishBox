@@ -1,7 +1,8 @@
 /* Shopin: panel de la plataforma. Usa la paleta neutra del admin (--a-*) y sus componentes. */
 .shp { min-height: 100vh; min-height: 100dvh; }
 .shp-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 24px; background: var(--a-surface); border-bottom: 1px solid var(--a-border); position: sticky; top: 0; z-index: 5; }
-.shp-logo { font-family: var(--serif); font-weight: 600; font-size: 22px; letter-spacing: .04em; color: var(--a-ink); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.shp-logo { display: inline-flex; align-items: center; min-height: 44px; margin: 0; text-decoration: none; border-radius: 8px; }
+.shp-logo-img { display: block; height: auto; max-width: 100%; }
 .shp-nav { display: flex; gap: 4px; flex: 1 1 auto; }
 .shp-nav a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; text-decoration: none; color: var(--a-text-2); font-weight: 600; }
 .shp-nav a:hover { background: var(--a-sunken); color: var(--a-text); }
