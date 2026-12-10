@@ -11,6 +11,9 @@ q -f scripts/sql/invoicing-stub.sql >/dev/null
 q -f supabase/migrations/0032_billing.sql >/dev/null 2>&1 || q -f supabase/migrations/0032_billing.sql
 q -f supabase/migrations/0035_invoices.sql >/dev/null 2>&1 || q -f supabase/migrations/0035_invoices.sql
 q -f supabase/migrations/0035_invoices.sql >/dev/null   # se puede correr dos veces
+# 0037 (hub de cobros): todo lo de abajo para Shopin debe seguir igual con el hub encima.
+q -f supabase/migrations/0037_billing_hub.sql >/dev/null 2>&1 || q -f supabase/migrations/0037_billing_hub.sql
+q -f supabase/migrations/0037_billing_hub.sql >/dev/null   # se puede correr dos veces
 
 fail=0
 ok()   { echo "  ✓ $1"; }
@@ -98,6 +101,35 @@ eq "liberar con motivo vuelve a pendiente" "$(q -c "select public.billing_invoic
 echo "8. Permisos"
 eq "anon no puede crear comprobantes" "$(q -c "set role anon; select public.billing_charge_paid(1, 'chr_test_x', 1)" 2>&1 | grep -c 'permission denied')" 1
 eq "authenticated no puede reservar" "$(q -c "set role authenticated; select public.billing_invoice_claim(1, null, 'sol')" 2>&1 | grep -c 'permission denied')" 1
+
+echo "9. Hub de cobros: otro producto (Qoti) en la misma cola y la misma numeración"
+q <<'SQL' >/dev/null
+insert into public.billing_accounts (product, external_id, name, email, receipt_type, receipt_doc_type, receipt_doc, receipt_name, receipt_address)
+  values ('qoti', 'emp-1', 'Empresa Uno', 'pagos@emp.pe', 'factura', '6', '20100070970', 'EMPRESA UNO SAC', 'Av. Arequipa 1');
+insert into public.billing_accounts (product, external_id, name, email) values ('qoti', 'emp-2', 'Empresa Dos', 'dos@emp.pe');
+SQL
+AC1=$(q -c "select id from public.billing_accounts where external_id = 'emp-1'")
+AC2=$(q -c "select id from public.billing_accounts where external_id = 'emp-2'")
+qattempt() { q -c "insert into public.billing_charges (product, account_id, kind, plan, period_start, period_end, amount, status, live) values ('qoti', $1, '$2', 'full', '$3', '$4', 118.00, 'processing', false) returning id"; }
+H1=$(qattempt $AC1 start 2026-12-10 2027-01-10)
+q -c "select public.billing_charge_paid($H1, 'chr_test_qoti1', 118.00)" >/dev/null
+eq "el cobro de Qoti crea su comprobante" "$(q -c "select count(*) from public.billing_invoices where product = 'qoti' and account_id = $AC1 and tenant_id is null")" 1
+eq "descripción con el producto" "$(q -c "select description from public.billing_invoices where charge_id = 'chr_test_qoti1'")" "Suscripción Qoti · Plan Full · del 10/12/2026 al 10/01/2027"
+eq "receptor desde la cuenta de Qoti" "$(q -c "select doc_type || ' ' || (customer->>'doc') || ' ' || (customer->>'name') from public.billing_invoices where charge_id = 'chr_test_qoti1'")" "factura 20100070970 EMPRESA UNO SAC"
+eq "IGV separado" "$(q -c "select base || ' ' || igv from public.billing_invoices where charge_id = 'chr_test_qoti1'")" "100.00 18.00"
+H2=$(qattempt $AC2 start 2026-12-10 2027-01-10)
+q -c "select public.billing_charge_paid($H2, 'chr_test_qoti2', 118.00)" >/dev/null
+eq "sin RUC, boleta sin documento" "$(q -c "select doc_type || ' ' || (customer->>'docType') || ' ' || (customer->>'name') from public.billing_invoices where charge_id = 'chr_test_qoti2'")" "boleta 0 Empresa Dos"
+eq "repetir el aviso no duplica" "$(q -c "select public.billing_charge_paid($H1, 'chr_test_qoti1', 118.00)->>'invoice_new'")" "false"
+eq "un solo intento abierto por cuenta" "$(qattempt $AC1 renewal 2027-01-10 2027-02-10 >/dev/null; qattempt $AC1 renewal 2027-01-10 2027-02-10 2>&1 | grep -c one_open_account)" 1
+eq "un cobro no puede ser de marca y de cuenta a la vez" "$(q -c "insert into public.billing_charges (product, tenant_id, account_id, kind, plan, period_start, period_end, amount, status) values ('qoti', '$T2', $AC2, 'start', 'full', '2026-12-01', '2027-01-01', 10, 'failed')" 2>&1 | grep -c owner_check)" 1
+eq "Shopin sigue exigiendo pro o deluxe" "$(q -c "insert into public.billing_charges (tenant_id, kind, plan, period_start, period_end, amount, status) values ('$T2', 'start', 'full', '2026-12-01', '2027-01-01', 10, 'failed')" 2>&1 | grep -c plan_check)" 1
+eq "producto desconocido no entra" "$(q -c "insert into public.billing_accounts (product, external_id) values ('nadie', 'x')" 2>&1 | grep -c 'foreign key')" 1
+QI=$(q -c "select id from public.billing_invoices where charge_id = 'chr_test_qoti1'")
+q -c "select public.billing_invoice_claim($QI, null, 'sol')" >/dev/null
+eq "el número de Shopin no se repite en Qoti (mismo RUC y serie)" "$(q -c "select public.billing_invoice_issue($QI, null, '20999999999', 'factura', 'E001', 7, '2026-12-10')")" "duplicate_number"
+eq "otro número sí entra" "$(q -c "select public.billing_invoice_issue($QI, null, '20999999999', 'factura', 'E001', 9, '2026-12-10')")" "ok"
+eq "anon no ve cuentas de otros productos" "$(q -c "set role anon; select count(*) from public.billing_accounts" 2>&1 | grep -c 'permission denied')" 1
 
 psql -q -d postgres -c "drop database $DB" >/dev/null
 if [ $fail = 0 ]; then echo "Todo OK"; else echo "HAY FALLAS"; exit 1; fi
