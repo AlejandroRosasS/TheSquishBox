@@ -38,9 +38,13 @@ export type Paid = {
   transitioned: boolean;
   invoice_id: number;
   invoice_new: boolean;
-  tenant_id: string;
+  /** null en cobros de otros productos del hub (Qoti, …): ahí manda account_id. */
+  tenant_id: string | null;
+  product?: string;
+  account_id?: number | null;
   kind: "start" | "upgrade" | "renewal";
-  plan: "pro" | "deluxe";
+  /** pro | deluxe en Shopin; en otros productos, el id de plan que mande el producto. */
+  plan: string;
   period_start: string;
   period_end: string;
   amount: number;
@@ -64,7 +68,8 @@ export async function confirmPaid(db: SupabaseClient, attempt: number, chargeId:
 
 type InvoiceRow = {
   id: number;
-  tenant_id: string;
+  tenant_id: string | null;
+  product: string;
   live: boolean;
   doc_type: ReceiptType;
   customer: { docType?: string; doc?: string; name?: string; address?: string; email?: string };
@@ -101,16 +106,19 @@ export async function sendInvoiceNotice(db: SupabaseClient, invoiceId: number, f
     await db.from("billing_invoices").update({ notice_status: "failed", notice_error: message.slice(0, 300) }).eq("id", invoiceId);
     return { ok: false as const, message };
   };
-  const { data: inv } = await db.from("billing_invoices").select("id, tenant_id, live, doc_type, customer, description, amount, base, igv, paid_at, charge_id").eq("id", invoiceId).maybeSingle();
+  const { data: inv } = await db.from("billing_invoices").select("id, tenant_id, product, live, doc_type, customer, description, amount, base, igv, paid_at, charge_id").eq("id", invoiceId).maybeSingle();
   if (!inv) return fail("No existe el comprobante.");
   const r = inv as InvoiceRow;
   const to = await recipients(db, r.live);
   if (!to.length) return fail(r.live ? "Falta el correo del contador en Shopin › Comprobantes." : "No hay dueños de Shopin con correo.");
-  const { data: t } = await db.from("tenants").select("name").eq("id", r.tenant_id).maybeSingle();
+  // Marca de Shopin por su tenant; cliente de otro producto por la foto del receptor.
+  const { data: t } = r.tenant_id
+    ? await db.from("tenants").select("name").eq("id", r.tenant_id).maybeSingle()
+    : { data: { name: [r.customer?.name || "cliente", r.product === "shopin" ? "" : `(${r.product})`].filter(Boolean).join(" ") } };
   const test = r.live ? "" : "PRUEBA (no emitir) · ";
   const subject = `${test}Comprobante por emitir: ${r.doc_type === "factura" ? "Factura" : "Boleta"} ${soles(Number(r.amount))} · ${t?.name ?? "marca"}`;
   const lines = [
-    r.live ? "Shopin confirmó un cobro de suscripción y falta emitir su comprobante en SUNAT SOL." : "Es un cobro en MODO PRUEBA de Culqi: NO lo emitas en SOL.",
+    r.live ? `${r.product === "shopin" ? "Shopin" : `El hub de cobros (${r.product})`} confirmó un cobro de suscripción y falta emitir su comprobante en SUNAT SOL.` : "Es un cobro en MODO PRUEBA de Culqi: NO lo emitas en SOL.",
     `${r.doc_type === "factura" ? "Factura" : "Boleta"} por ${soles(Number(r.amount))} (IGV incluido) · ${t?.name ?? "marca"}. Los datos del cliente están en Shopin.`,
     "Antes de entrar a SOL, abre el caso y toca «Tomar para emitir en SOL». Si Shopin no te da la reserva, no lo emitas: alguien más ya lo está emitiendo.",
   ];

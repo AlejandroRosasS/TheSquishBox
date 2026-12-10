@@ -144,34 +144,44 @@ async function chargeAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptR
  * Idempotente: si la cuenta ya cubre ese periodo no cambia nada.
  */
 async function applyPaid(db: SupabaseClient, p: Paid, charge?: CulqiCharge) {
+  const tenantId = p.tenant_id;
+  const plan = p.plan as PlanId;
+  if (!tenantId || !PLAN_IDS.includes(plan)) return; // no es una marca de Shopin
   const { plans } = await settings(db);
-  const { acct } = await loadAccount(db, p.tenant_id);
+  const { acct } = await loadAccount(db, tenantId);
   if (!acct || (acct.paid_until && acct.paid_until >= p.period_end)) return;
-  await applyPlan(p.tenant_id, p.plan, plans, false);
-  await db.from("tenant_accounts").update({ paid_until: p.period_end, billing_state: "active", grace_until: null, ...(p.kind === "renewal" ? { monthly_fee: p.amount } : {}) }).eq("tenant_id", p.tenant_id);
+  await applyPlan(tenantId, plan, plans, false);
+  await db.from("tenant_accounts").update({ paid_until: p.period_end, billing_state: "active", grace_until: null, ...(p.kind === "renewal" ? { monthly_fee: p.amount } : {}) }).eq("tenant_id", tenantId);
   const label = charge ? cardLabel(charge) : "";
-  await notifyBilling(db, p.tenant_id, "pay_ok", charge?.id ?? `attempt-${p.invoice_id}`, `Recibo: plan ${PLAN_LABEL[p.plan]} · ${soles(Number(p.amount))}`, [
-    `Cobramos ${soles(Number(p.amount))} (IGV incluido)${label ? ` a tu tarjeta ${label}` : ""} por el plan ${PLAN_LABEL[p.plan]}.`,
+  await notifyBilling(db, tenantId, "pay_ok", charge?.id ?? `attempt-${p.invoice_id}`, `Recibo: plan ${PLAN_LABEL[plan]} · ${soles(Number(p.amount))}`, [
+    `Cobramos ${soles(Number(p.amount))} (IGV incluido)${label ? ` a tu tarjeta ${label}` : ""} por el plan ${PLAN_LABEL[plan]}.`,
     `Cubre del ${fmtDate(p.period_start)} al ${fmtDate(p.period_end)}.`,
   ]);
 }
 
 /**
  * Un cargo de la cuenta de la plataforma que confirma Culqi (webhook) o que alguien revisó en Shopin.
- * Solo acepta cargos de planes (metadata canal = shopin-plan) con su intento, aprobados y en soles.
+ * Solo acepta cargos de planes (metadata canal = <producto>-plan: shopin-plan, qoti-plan, …) con su intento, aprobados y en soles.
  */
 export async function settleCharge(db: SupabaseClient, chargeId: string, actor: string | null = null, note: string | null = null): Promise<{ ok: true; paid: Paid } | { ok: false; message: string }> {
   const k = await platformCulqi(db);
   if (!k) return { ok: false, message: "Faltan las llaves de Culqi de la empresa." };
   const charge = await getPlatformCharge(k, chargeId.trim());
   if (!charge) return { ok: false, message: "Culqi no encuentra ese cobro en la cuenta de la empresa." };
-  if (charge.metadata?.canal !== "shopin-plan" || !/^\d+$/.test(charge.metadata?.attempt ?? "")) return { ok: false, message: "Ese cobro no es de un plan de Shopin." };
+  // canal = <producto>-plan: shopin-plan (marcas de Shopin) o el de otro producto del hub (qoti-plan, …).
+  const canal = /^([a-z][a-z0-9-]{1,30})-plan$/.exec(charge.metadata?.canal ?? "");
+  if (!canal || !/^\d+$/.test(charge.metadata?.attempt ?? "")) return { ok: false, message: "Ese cobro no es de un plan de Prep4Sales." };
+  const product = canal[1];
+  const attempt = Number(charge.metadata?.attempt);
   if (!chargeSucceeded(charge)) return { ok: false, message: "Culqi dice que ese cobro no se aprobó." };
   if ((charge.currency_code ?? charge.currency ?? "PEN") !== "PEN") return { ok: false, message: "El cobro no está en soles." };
   if ((charge.amount_refunded ?? 0) > 0) return { ok: false, message: "Ese cobro tiene una devolución: revísalo a mano." };
+  const { data: row } = await db.from("billing_charges").select("product").eq("id", attempt).maybeSingle();
+  if (!row || (row.product ?? "shopin") !== product) return { ok: false, message: "El intento del cobro no corresponde a ese producto." };
   try {
-    const paid = await confirmPaid(db, Number(charge.metadata.attempt), charge.id, charge.amount / 100, actor, note);
-    await applyPaid(db, paid, charge);
+    const paid = await confirmPaid(db, attempt, charge.id, charge.amount / 100, actor, note);
+    // Solo Shopin aplica el plan aquí; los otros productos leen el estado del cobro en el hub.
+    if (product === "shopin") await applyPaid(db, paid, charge);
     return { ok: true, paid };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "No se pudo registrar." };
