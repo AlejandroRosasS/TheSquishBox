@@ -51,3 +51,30 @@ Solo cuando el contador confirme que el RUC puede enviar directo a SUNAT (sin OS
 (CDT gratuito de SUNAT) y un usuario SOL secundario. Plan: XML UBL 2.1 firmado en Node (Next.js en Vercel, sin PHP),
 series propias (p. ej. F001/B001) con correlativo asignado en la base antes del primer envío, XML y CDR guardados,
 estados aceptado/rechazado/incierto, probado contra el entorno beta de SUNAT. La reserva `auto` ya existe en la base.
+
+## Hub de cobros: Qoti y otros productos de Prep4Sales (migración 0037)
+
+Decisión (Alejandro, 2026-12-10): el mismo cobro con la cuenta Culqi de la empresa y la misma cola de comprobantes
+sirven a cualquier producto de Prep4Sales. **Solo las suscripciones que cobra Prep4Sales** (un único RUC emisor);
+no es facturación de los clientes de cada producto. Shopin no cambia: sus filas quedan con `product = 'shopin'`.
+
+- **Datos.** `billing_clients` (productos habilitados, hoy `qoti`), `billing_accounts` (quien paga en otro producto,
+  por `(product, external_id)`), y `product` + `account_id` en `billing_charges` y `billing_invoices`. Una fila es de
+  una marca de Shopin (`tenant_id`) o de una cuenta de otro producto (`account_id`), nunca de las dos.
+- **Numeración.** Sigue única por RUC, tipo, serie y correlativo, sin importar el producto. El contador trabaja una
+  sola cola en Shopin › Comprobantes; los casos de otros productos muestran el producto junto al nombre.
+- **API** (solo con `SHOPIN=1`), firmada por producto (`src/lib/billing/signature.ts`, que el producto puede copiar):
+  - `GET  /shopin/api/billing/config`: llave **pública** de Culqi para abrir Culqi Checkout.
+  - `GET|PUT /shopin/api/billing/accounts/<id>`: estado (cobros y comprobantes) / alta o cambio de la cuenta.
+  - `POST /shopin/api/billing/accounts/<id>/card`: guarda la tarjeta con el token de Culqi Checkout.
+  - `POST /shopin/api/billing/accounts/<id>/charges`: cobra. `paid`, `declined`, `unknown` (por confirmar: no
+    reintentar) u `open` (ya hay uno por confirmar).
+- **Firma.** Cabeceras `X-Billing-Product`, `X-Billing-Timestamp`, `X-Billing-Nonce` y `X-Billing-Signature`
+  (HMAC-SHA256 de `timestamp \n nonce \n MÉTODO \n ruta?query \n cuerpo`). Vence a los 5 minutos y cada nonce se
+  acepta una sola vez (`billing_api_nonces`). Cada producto ve solo sus cuentas.
+- **Webhook.** El mismo `/shopin/culqi/webhook` reparte por `metadata.canal = <producto>-plan`. Solo Shopin aplica
+  planes ahí; los demás productos leen el estado del cobro en el hub.
+- **Configuración.** Variable `BILLING_CLIENT_KEYS` en el proyecto Vercel `shopin`, p. ej. `{"qoti":"<llave de 32+
+  caracteres>"}`, y la misma llave en el servidor de Qoti. Nunca en una base ni en el navegador.
+- **Pendiente:** pasar las llaves de Culqi de `platform_secrets` a Supabase Vault; endpoints de la cola de
+  comprobantes y de ajustes para las pantallas gemelas en Qoti; aviso al producto cuando el webhook confirma un cobro.
