@@ -180,6 +180,18 @@ export async function launchState(b: Brand): Promise<Launch> {
           who: "alejandro",
         },
         { id: "telegram", label: "Bot de Telegram propio y grupo vinculado", state: st((notif.channels?.telegram?.recipients?.length ?? 0) > 0), detail: "Admin › Notificaciones › Telegram", who: "alejandro" },
+        {
+          id: "meta-app",
+          label: "Dominio y regreso de Instagram en la app de Meta",
+          ...(b.ig?.status === "ok" ? { state: "done" as const, detail: "Instagram ya conectó: la app de Meta está bien" } : manual("meta-app")),
+          who: "alejandro",
+          how: [
+            "developers.facebook.com/apps › Tienda Web sincronizada › Configuración de la app › Básica › Dominios de la app: agrega " + B + " y guarda.",
+            `Casos de uso › Personalizar › Facebook Login for Business › Configuración › URI de redireccionamiento de OAuth válidos: agrega https://demo.${B}/api/instagram/callback y https://${W}/api/instagram/callback.`,
+            "Meta no deja hacer esto por API: sin esto, «Conectar Instagram» de la marca falla.",
+          ],
+          link: { href: "https://developers.facebook.com/apps", label: "Abrir Meta for Developers" },
+        },
         { id: "instagram", label: "Instagram conectado", state: st(b.ig?.status === "ok"), detail: b.ig ? `@${b.ig.username}` : "Admin › Instagram", who: "alejandro" },
         { id: "yape", label: "Yape y QR cargados", state: st(isSet(tenant.payments?.yape?.phone) && !!tenant.payments?.yape?.qr), detail: "Admin › Ajustes", who: "marca" },
         { id: "legal", label: "Razón social y RUC", state: st(isSet(storefront.business?.ruc) && isSet(storefront.business?.legalName)), detail: "Admin › Textos › Contacto y empresa", who: "marca" },
