@@ -15,6 +15,8 @@ import { Channels, Funnel, Opportunities } from "@/components/shopin/Insights";
 import { conversion, perDay } from "@/components/shopin/format";
 import { launchState } from "@/lib/shopin/launch";
 import { LaunchCard } from "@/components/shopin/Launch";
+import { VercelCard } from "@/components/shopin/VercelCard";
+import { vercelState } from "@/lib/shopin/vercelBrand";
 import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 import { PlanMeters, planName } from "@/components/PlanMeters";
 import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
@@ -46,15 +48,23 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
     );
   }
   const { brand: b } = d;
-  const [dom, ins, costs, usage, launch, sp] = await Promise.all([
+  const [dom, ins, costs, usage, launch, sp, vercel] = await Promise.all([
     b.domain ? checkDomain(b.domain) : null,
     b.ga ? gaInsights(b.ga.propertyId) : null,
     loadCosts(),
     usage30(),
     launchState(b),
     searchParams,
+    vercelState(b.slug),
   ]);
-  const launchCard = <LaunchCard b={b} l={launch} canEdit={access.role === "owner"} />;
+  const canEdit = access.role === "owner";
+  const vercelLinked = vercel.configured && !!vercel.link;
+  const launchCard = (
+    <>
+      <VercelCard b={b} v={vercel} canEdit={canEdit} />
+      <LaunchCard b={b} l={launch} canEdit={canEdit} vercelLinked={vercelLinked} />
+    </>
+  );
   const cost = costs.ready ? costByBrand(d.all, costs, usage).get(b.id) : undefined;
   const opps = opportunities(b, ins);
   const now = serverNow();

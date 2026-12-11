@@ -59,7 +59,11 @@ export function CronButton({ slug, host, hasSecret, label }: { slug: string; hos
         onClick={() =>
           start(async () => {
             const r = await setAlertCron(slug, host, !hasSecret);
-            setMsg(r.ok ? { ok: true, text: hasSecret ? "Listo." : "Listo. Pega el CRON_SECRET nuevo en Vercel y haz Redeploy." } : { ok: false, text: r.message });
+            setMsg(
+              r.ok
+                ? { ok: true, text: hasSecret ? "Listo." : r.pushed ? "Listo. El secreto nuevo ya está en Vercel y se está volviendo a desplegar." : "Listo. Pega el CRON_SECRET nuevo en Vercel y haz Redeploy." }
+                : { ok: false, text: r.message },
+            );
             if (r.ok) router.refresh();
           })
         }
@@ -143,7 +147,15 @@ export function ConfirmAction({ slug, kind, label, warning }: { slug: string; ki
         start(async () => {
           const r = kind === "reset" ? await resetTestOrders(slug, confirm) : await goLive(slug, confirm);
           if (!r.ok) return setMsg({ ok: false, text: r.message });
-          setMsg({ ok: true, text: "deleted" in r ? `Listo: ${r.deleted} pedidos borrados.` : `Listo: la marca usa ${r.host}. Ahora cambia las variables en Vercel y haz Redeploy.` });
+          setMsg({
+            ok: true,
+            text:
+              "deleted" in r
+                ? `Listo: ${r.deleted} pedidos borrados.`
+                : r.vercel
+                  ? `Listo: la marca usa ${r.host}. Vercel ya tiene STORE_LIVE=1 y se está volviendo a desplegar (2 a 4 minutos).`
+                  : `Listo: la marca usa ${r.host}. ${r.vercelError ? `${r.vercelError}. ` : ""}Ahora cambia las variables en Vercel y haz Redeploy.`,
+          });
           setOpen(false);
           setConfirm("");
           router.refresh();
