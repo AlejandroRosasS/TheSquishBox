@@ -49,10 +49,15 @@ const SHOPIN_SERVER = /^\/shopin\/(cron|culqi|telegram|api)(\/|$)/;
 /** Landing pública de Shopin: vive en la web corporativa (repo prep4sales-web). */
 const SHOPIN_LANDING = "https://www.prep4sales.com/shopin";
 
+/** Puertas del panel que se abren sin sesión: la entrada (no se enlaza en ningún lado) y el enlace de clave nueva. */
+const SHOPIN_LOGIN_PATH = "/app/ingresar";
+const OPEN_WITHOUT_SESSION = new Set([SHOPIN_LOGIN_PATH, "/app/clave"]);
+
 /**
  * Despliegue de Shopin (SHOPIN=1):
  * - /app es el panel del equipo: no se enlaza desde ninguna web, nunca se indexa y la sesión de
- *   Supabase se refresca aquí (los Server Components no pueden escribir cookies).
+ *   Supabase se refresca aquí (los Server Components no pueden escribir cookies). Sin sesión, todo
+ *   /app va a la landing, salvo la entrada (/app/ingresar) y el enlace de clave nueva (/app/clave).
  * - /shopin/cron, /shopin/culqi, /shopin/telegram y /shopin/api siguen donde estaban (crons y webhooks).
  * - Los enlaces viejos del panel (/shopin y /shopin/…) redirigen a /app/… con su query.
  * - Todo lo demás (la raíz incluida) va a la landing en www.prep4sales.com/shopin.
@@ -77,7 +82,8 @@ async function shopin(request: NextRequest) {
         },
       },
     });
-    await db.auth.getClaims();
+    const { data } = await db.auth.getClaims();
+    if (!data?.claims?.sub && !OPEN_WITHOUT_SESSION.has(pathname)) return NextResponse.redirect(SHOPIN_LANDING, 307);
   }
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;

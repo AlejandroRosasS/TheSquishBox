@@ -74,7 +74,7 @@ export function ShopinSetPassword() {
         {step === "expired" && (
           <div className="stack g4">
             <p className="a-sub">El enlace venció o ya se usó. Pide otro desde «¿Olvidaste tu contraseña?».</p>
-            <Link className="a-btn primary" href="/app">Volver a ingresar</Link>
+            <Link className="a-btn primary" href="/app/ingresar">Volver a ingresar</Link>
           </div>
         )}
         {step === "form" && (
