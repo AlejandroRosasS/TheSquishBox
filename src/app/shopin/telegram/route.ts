@@ -61,7 +61,7 @@ async function onMessage(m: Message, origin: string) {
     await send(m.chat.id, "Revisando…");
     // Si el chat es de varios usuarios, se muestra todo lo abierto.
     const t = await pendingText(people.length === 1 ? people[0] : null, { daily: false });
-    await send(m.chat.id, [t.title, "", ...t.lines].join("\n").slice(0, 4000), { reply_markup: { inline_keyboard: [[{ text: "Abrir Shopin", url: `${origin}/shopin/avisos` }]] } });
+    await send(m.chat.id, [t.title, "", ...t.lines].join("\n").slice(0, 4000), { reply_markup: { inline_keyboard: [[{ text: "Abrir Shopin", url: `${origin}/app/avisos` }]] } });
     return;
   }
 

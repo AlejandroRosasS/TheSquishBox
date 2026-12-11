@@ -64,7 +64,7 @@ async function brandOf(db: SupabaseClient, tenantId: string) {
     db.from("site_docs").select("domain:body->>domain").eq("tenant_id", tenantId).eq("kind", "tenant").eq("stage", "published").maybeSingle(),
   ]);
   const domain = typeof doc?.domain === "string" && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(doc.domain) ? doc.domain : null;
-  return { slug: (data?.slug as string) ?? "", name: (data?.name as string) ?? "", url: domain ? `https://${domain}/admin/ajustes#suscripcion` : "https://shopin.prep4sales.com/shopin" };
+  return { slug: (data?.slug as string) ?? "", name: (data?.name as string) ?? "", url: domain ? `https://${domain}/admin/ajustes#suscripcion` : "https://shopin.prep4sales.com/app" };
 }
 
 async function claim(db: SupabaseClient, tenantId: string, kind: string, period: string): Promise<number | null> {

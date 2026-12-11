@@ -11,7 +11,7 @@ export default async function NotFound() {
     return (
       <main id="contenido" style={{ padding: "72px 16px", textAlign: "center", fontFamily: "system-ui, sans-serif" }}>
         <h1>Esta página no existe</h1>
-        <p><Link href="/shopin">Volver a Shopin</Link></p>
+        <p><Link href="/app">Volver a Shopin</Link></p>
       </main>
     );
   }

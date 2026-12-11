@@ -69,7 +69,7 @@ async function Comprobante({ params }: { params: Promise<{ id: string }> }) {
     return (
       <ShopinShell current="comprobantes" email={access.email} role={access.role}>
         <h1 className="a-h1">No existe ese comprobante</h1>
-        <Link className="a-btn" href="/shopin/comprobantes">Volver a Comprobantes</Link>
+        <Link className="a-btn" href="/app/comprobantes">Volver a Comprobantes</Link>
       </ShopinShell>
     );
   }
@@ -93,7 +93,7 @@ async function Comprobante({ params }: { params: Promise<{ id: string }> }) {
     <ShopinShell current="comprobantes" email={access.email} role={access.role}>
       <div className="shp-h">
         <div className="stack g1">
-          <Link className="a-cap" href="/shopin/comprobantes">← Comprobantes</Link>
+          <Link className="a-cap" href="/app/comprobantes">← Comprobantes</Link>
           <h1 className="a-h1">{inv.status === "issued" ? docLabel(inv.issued_type ?? inv.doc_type, inv.series, inv.number) : `${inv.doc_type === "factura" ? "Factura" : "Boleta"} por emitir`} · {soles(Number(inv.amount))}</h1>
           <p className="a-sub">{t?.name ?? `${inv.customer?.name || "Cliente"}${inv.product && inv.product !== "shopin" ? ` (${inv.product})` : ""}`} · cobrado el {date(inv.paid_at, true)}</p>
         </div>

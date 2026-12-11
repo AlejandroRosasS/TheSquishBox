@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { runPlanReview, savePlans } from "@/app/shopin/actions";
+import { runPlanReview, savePlans } from "@/app/app/actions";
 import { PLAN_IDS, PLAN_LABEL, type PlanId, type PlanLimits, type PlanRules } from "@/lib/plans";
 
 type Field = { key: keyof PlanLimits; label: string; unit: string; optional: boolean };

@@ -20,7 +20,7 @@ export type ShopinAccess =
 
 /**
  * Quién está mirando Shopin. Para ver datos hace falta: sesión, segundo factor (aal2)
- * y una fila en platform_admins. Fuera del despliegue de Shopin, /shopin no existe.
+ * y una fila en platform_admins. Fuera del despliegue de Shopin, /app no existe.
  */
 export async function shopinAccess(opts: { accountant?: boolean } = {}): Promise<ShopinAccess> {
   if (!shopinMode()) notFound();
@@ -40,7 +40,7 @@ export async function shopinAccess(opts: { accountant?: boolean } = {}): Promise
   if (claims.aal !== "aal2") return { state: "needs-mfa", email };
   const role: PlatformRole = admin.role === "support" ? "support" : admin.role === "accountant" ? "accountant" : "owner";
   // El contador solo ve Comprobantes: cualquier otra pantalla lo lleva ahí.
-  if (role === "accountant" && !opts.accountant) redirect("/shopin/comprobantes");
+  if (role === "accountant" && !opts.accountant) redirect("/app/comprobantes");
   return { state: "ok", userId: claims.sub, email, role };
 }
 

@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { changeShopinRole, inviteShopinUser, removeShopinUser, resendShopinLink, type ShopinUser, type UserResult } from "@/app/shopin/usuarios/actions";
+import { changeShopinRole, inviteShopinUser, removeShopinUser, resendShopinLink, type ShopinUser, type UserResult } from "@/app/app/usuarios/actions";
 import { PLATFORM_ROLES } from "@/lib/shopin/roles";
 import { CopyValue } from "./InvoiceActions";
 

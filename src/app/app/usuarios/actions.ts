@@ -48,7 +48,7 @@ async function origin(): Promise<string> {
 
 const displayName = (u: User) => String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? "").trim();
 const linkFor = (base: string, hash: string, type: "invite" | "magiclink" | "recovery") =>
-  `${base}/shopin/clave?token_hash=${encodeURIComponent(hash)}&type=${type}`;
+  `${base}/app/clave?token_hash=${encodeURIComponent(hash)}&type=${type}`;
 
 async function owners(db: SupabaseClient): Promise<string[]> {
   const { data } = await db.from("platform_admins").select("user_id").eq("role", "owner");
@@ -102,7 +102,7 @@ export async function inviteShopinUser(input: { email: string; name: string; rol
   const label = platformRoleLabel(role);
 
   // 1) Cuenta nueva: se crea con un enlace de invitación.
-  const created = await db.auth.admin.generateLink({ type: "invite", email, options: { data: name ? { full_name: name } : undefined, redirectTo: `${base}/shopin/clave` } });
+  const created = await db.auth.admin.generateLink({ type: "invite", email, options: { data: name ? { full_name: name } : undefined, redirectTo: `${base}/app/clave` } });
   let user: User | null = created.data.user ?? null;
   const isNew = !created.error && !!user;
   if (created.error && created.error.code !== "email_exists" && !/already been registered/i.test(created.error.message)) {
@@ -157,7 +157,7 @@ export async function inviteShopinUser(input: { email: string; name: string; rol
         subject: `Ya tienes acceso a ${where}`,
         lines: [`${m.email} te dio acceso a ${where} con el perfil ${label}.`, "Entra con tu correo y la contraseña que ya usas en el panel de tu tienda.", mfa],
         button: "Entrar a Shopin",
-        url: `${base}/shopin`,
+        url: `${base}/app`,
         foot: "Si olvidaste tu contraseña, en la pantalla de ingreso toca «¿Olvidaste tu contraseña?».",
       })
     : { ok: false as const, error: "sin correo" };

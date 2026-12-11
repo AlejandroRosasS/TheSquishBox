@@ -83,7 +83,7 @@ type Check = { kind: AvisoKind; run: () => Promise<Finding[]> };
 function situationChecks(db: SupabaseClient, brands: BrandLite[]): Check[] {
   const live = brands.filter((b) => b.status !== "closed");
   const name = new Map(brands.map((b) => [b.id, b]));
-  const ficha = (id: string | null) => (id && name.get(id) ? `/shopin/m/${name.get(id)!.slug}` : "/shopin");
+  const ficha = (id: string | null) => (id && name.get(id) ? `/app/m/${name.get(id)!.slug}` : "/app");
   return [
     {
       kind: "store_down",
@@ -94,7 +94,7 @@ function situationChecks(db: SupabaseClient, brands: BrandLite[]): Check[] {
           if (r.ok) return [];
           const b = doms[i];
           return [{
-            key: `down:${b.id}`, kind: "store_down" as const, tenantId: b.id, strikes: 2, path: "/shopin/salud",
+            key: `down:${b.id}`, kind: "store_down" as const, tenantId: b.id, strikes: 2, path: "/app/salud",
             title: `${b.name}: la tienda no responde`,
             lines: [`${r.domain} ${r.status ? `responde con error ${r.status}` : "no contesta"}.`, "Revisa el último deploy en Vercel y el dominio."],
             fixed: `${b.name}: la tienda volvió a responder (${r.domain}).`,
@@ -202,7 +202,7 @@ function situationChecks(db: SupabaseClient, brands: BrandLite[]): Check[] {
           for (const m of meters(u)) {
             if ((m.key !== "storage" && m.key !== "video") || m.level === "ok") continue;
             out.push({
-              key: `usage:${b.id}:${m.key}`, kind: "usage_near", tenantId: b.id, path: `/shopin/m/${b.slug}`,
+              key: `usage:${b.id}:${m.key}`, kind: "usage_near", tenantId: b.id, path: `/app/m/${b.slug}`,
               title: `${b.name}: ${m.label.toLowerCase()} al ${m.pct} %`,
               lines: [`${m.text} (plan ${u.plan}${u.comped ? ", gratis" : ""}).`, ...(m.left ? [m.left] : [])],
               fixed: `${b.name}: ${m.label.toLowerCase()} volvió a tener espacio.`,
@@ -224,7 +224,7 @@ function situationChecks(db: SupabaseClient, brands: BrandLite[]): Check[] {
           const at = last.get(b.id);
           if (at && Date.parse(at) > limit) return [];
           return [{
-            key: `quiet:${b.id}`, kind: "no_orders" as const, tenantId: b.id, path: `/shopin/m/${b.slug}`,
+            key: `quiet:${b.id}`, kind: "no_orders" as const, tenantId: b.id, path: `/app/m/${b.slug}`,
             title: `${b.name}: ${at ? `sin pedidos web hace ${ago(at)}` : "todavía sin pedidos web"}`,
             lines: ["Mira Oportunidades: puede que le falte tráfico, fotos o algo en el checkout."],
           }];
@@ -292,7 +292,7 @@ async function events(db: SupabaseClient, brands: BrandLite[]): Promise<{ list: 
 
   for (const b of brands) {
     if (b.createdAt < since) continue;
-    list.push({ key: `brand_new:${b.id}`, kind: "brand_new", tenantId: b.id, path: `/shopin/m/${b.slug}`, title: `Marca nueva: ${b.name}`, lines: [`Slug «${b.slug}». Su lista de lanzamiento está en la Ficha.`] });
+    list.push({ key: `brand_new:${b.id}`, kind: "brand_new", tenantId: b.id, path: `/app/m/${b.slug}`, title: `Marca nueva: ${b.name}`, lines: [`Slug «${b.slug}». Su lista de lanzamiento está en la Ficha.`] });
   }
 
   // Primer pedido web después del lanzamiento.
@@ -305,7 +305,7 @@ async function events(db: SupabaseClient, brands: BrandLite[]): Promise<{ list: 
     firsts.forEach((r, i) => {
       if (!r.data) return;
       const b = launched[i];
-      list.push({ key: `first_order:${b.id}`, kind: "first_order", tenantId: b.id, path: `/shopin/m/${b.slug}`, title: `${b.name} recibió su primer pedido web`, lines: ["Buen momento para escribirle y ver cómo le va."] });
+      list.push({ key: `first_order:${b.id}`, kind: "first_order", tenantId: b.id, path: `/app/m/${b.slug}`, title: `${b.name} recibió su primer pedido web`, lines: ["Buen momento para escribirle y ver cómo le va."] });
     });
   }
 
@@ -320,7 +320,7 @@ async function events(db: SupabaseClient, brands: BrandLite[]): Promise<{ list: 
       const what = ACTION[a.action] ?? (a.action.startsWith("plan") || a.action.includes(".plan") ? "cambió el plan" : `hizo «${a.action}»`);
       const brand = a.tenant_id ? name.get(a.tenant_id)?.name : null;
       list.push({
-        key: `audit:${a.id}`, kind: "security", tenantId: a.tenant_id, actor: a.actor, path: a.tenant_id ? `/shopin/m/${name.get(a.tenant_id)?.slug ?? ""}` : "/shopin",
+        key: `audit:${a.id}`, kind: "security", tenantId: a.tenant_id, actor: a.actor, path: a.tenant_id ? `/app/m/${name.get(a.tenant_id)?.slug ?? ""}` : "/app",
         title: `${who} ${what}${brand ? ` · ${brand}` : ""}`,
         lines: [`${new Date(a.at).toLocaleString("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" })}.`, "Si no fuiste tú ni alguien de tu equipo, revisa los accesos de Shopin."],
       });
@@ -335,7 +335,7 @@ async function events(db: SupabaseClient, brands: BrandLite[]): Promise<{ list: 
       const b = name.get(n.tenant_id);
       const what = PLAN_NOTICE[n.kind] ?? `recibió el aviso «${n.kind}»`;
       list.push({
-        key: `plan:${n.id}`, kind: "plan_notice", tenantId: n.tenant_id, path: b ? `/shopin/m/${b.slug}` : "/shopin",
+        key: `plan:${n.id}`, kind: "plan_notice", tenantId: n.tenant_id, path: b ? `/app/m/${b.slug}` : "/app",
         title: n.ok ? `${b?.name ?? "Una marca"} ${what}` : `${b?.name ?? "Una marca"}: no llegó el correo de plan`,
         lines: n.ok
           ? [`Se le avisó por correo${(n.sent_to ?? []).length ? ` a ${(n.sent_to as string[]).join(", ")}` : ""}.`]
@@ -380,7 +380,7 @@ async function deliver(db: SupabaseClient, people: Person[], kind: AvisoKind, m:
 export async function sendTest(person: Person, ch: AvisoChannel, origin: string): Promise<{ ok: boolean; message: string }> {
   if (!channelReady(ch)) return { ok: false, message: ch === "telegram" ? "Falta TELEGRAM_BOT_TOKEN en el proyecto de Shopin." : "Faltan RESEND_API_KEY o ALERTS_FROM_EMAIL en el proyecto de Shopin." };
   const db = serviceClient();
-  const m = toMessage({ title: "Aviso de prueba de Shopin", lines: ["Si lees esto, aquí te llegarán los avisos que elegiste en Shopin › Avisos."], path: "/shopin/avisos" }, origin);
+  const m = toMessage({ title: "Aviso de prueba de Shopin", lines: ["Si lees esto, aquí te llegarán los avisos que elegiste en Shopin › Avisos."], path: "/app/avisos" }, origin);
   const errors: string[] = [];
   for (const r of person.prefs.channels[ch].recipients) {
     const res = await sendAlert(ch, r.to, m, SHOPIN_NAME);
@@ -492,7 +492,7 @@ export async function runAvisos(origin: string, now = Date.now()): Promise<RunRe
     await db.from("platform_alert_state").update({ open: false, closed_at: nowIso }).eq("key", s.key);
     result.closed.push(s.key);
     if (s.notified_at && s.detail?.fixed) {
-      await deliver(db, people, s.kind, toMessage({ title: `Resuelto: ${s.detail.fixed}`, lines: [`Estuvo abierto ${ago(s.first_at, now)}.`], path: s.detail.path ?? "/shopin" }, origin), { key: `${s.key}-fixed-${nowIso}` }, tally);
+      await deliver(db, people, s.kind, toMessage({ title: `Resuelto: ${s.detail.fixed}`, lines: [`Estuvo abierto ${ago(s.first_at, now)}.`], path: s.detail.path ?? "/app" }, origin), { key: `${s.key}-fixed-${nowIso}` }, tally);
     }
   }
 
@@ -518,7 +518,7 @@ export async function runAvisos(origin: string, now = Date.now()): Promise<RunRe
     for (const p of people) {
       if (!(["telegram", "email"] as AvisoChannel[]).some((ch) => wants(p.prefs, ch, "digest"))) continue;
       const t = await pendingText(p, { daily: true });
-      await deliver(db, [p], "digest", toMessage({ ...t, path: "/shopin/avisos" }, origin), { key: `digest-${today}` }, tally);
+      await deliver(db, [p], "digest", toMessage({ ...t, path: "/app/avisos" }, origin), { key: `digest-${today}` }, tally);
     }
     result.digest = true;
   } else if (bootstrap) {
