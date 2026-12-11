@@ -266,7 +266,7 @@ export async function goLive(slug: string, confirm: string): Promise<{ ok: true;
   return { ok: true, host: data as string, vercel: p.ok ? p.pushed : false, vercelError: p.ok ? undefined : p.message };
 }
 
-const MANUAL_STEPS = new Set(["gsc-sitemap", "ga-gsc", "ads"]);
+const MANUAL_STEPS = new Set(["gsc-sitemap", "ga-gsc", "ads", "meta-app"]);
 
 /** «Ya lo hice» / «Desmarcar» en los pasos de la lista de lanzamiento que Shopin no puede detectar solo. */
 export async function markLaunchStep(slug: string, step: string, done: boolean): Promise<Result> {
