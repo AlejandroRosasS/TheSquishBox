@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** Shopin solo existe en su propio despliegue (SHOPIN=1). En las tiendas, /shopin es un 404. */
+/** Shopin solo existe en su propio despliegue (SHOPIN=1). En las tiendas, /app es un 404. */
 export default function ShopinLayout({ children }: { children: React.ReactNode }) {
   if (!shopinMode()) notFound();
   return (

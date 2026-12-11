@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { browserClient } from "@/lib/db/browser";
 import { ShopinLogo } from "./ShopinLogo";
-import { recordLogin, requestShopinReset } from "@/app/shopin/actions";
+import { recordLogin, requestShopinReset } from "@/app/app/actions";
 import type { ShopinAccess } from "@/lib/shopin/access";
 
 type Gate = Exclude<ShopinAccess, { state: "ok" }>;
@@ -53,7 +53,7 @@ function PasswordStep() {
     const r = await requestShopinReset(email);
     if (r.ok && r.fallback) {
       // Este proyecto no tiene correo propio (Resend): lo manda Supabase.
-      const { error } = await browserClient().auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/shopin/clave` });
+      const { error } = await browserClient().auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/app/clave` });
       if (error) {
         setBusy(false);
         return setError(error.message);

@@ -73,7 +73,7 @@ async function Salud() {
                 </li>
               ))}
             </ul>
-            <Link className="a-btn" href={`/shopin/m/${b.slug}`}>Ver ficha</Link>
+            <Link className="a-btn" href={`/app/m/${b.slug}`}>Ver ficha</Link>
           </section>
         ))}
       </div>

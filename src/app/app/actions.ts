@@ -43,7 +43,7 @@ export async function requestShopinReset(rawEmail: string): Promise<{ ok: true; 
   const { data: admin } = await db.from("platform_admins").select("user_id").eq("user_id", u.id).maybeSingle();
   if (!admin) return { ok: true };
   const base = await origin();
-  const url = `${base}/shopin/clave?token_hash=${encodeURIComponent(link.data.properties.hashed_token)}&type=recovery`;
+  const url = `${base}/app/clave?token_hash=${encodeURIComponent(link.data.properties.hashed_token)}&type=recovery`;
   await sendTeamEmail({
     to: email,
     brand: SHOPIN_NAME,

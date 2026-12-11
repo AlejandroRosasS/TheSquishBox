@@ -89,7 +89,7 @@ async function Cobros() {
             return (
               <li key={x.id}>
                 <span className="stack">
-                  <Link href={`/shopin/m/${x.slug}`}><strong>{x.name}</strong></Link>
+                  <Link href={`/app/m/${x.slug}`}><strong>{x.name}</strong></Link>
                   <span className="a-cap">
                     {PLAN_LABEL[(a?.plan ?? "free") as PlanId] ?? a?.plan}
                     {a?.billing_state === "active" && a.paid_until ? ` · pagado hasta ${date(a.paid_until)}` : ""}

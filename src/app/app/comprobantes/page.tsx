@@ -109,7 +109,7 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
     const u = new URLSearchParams();
     const all = { ver: tab.key, ...f, por: por === SIZES[0] ? "" : String(por), p: "", ...patch };
     for (const [k, v] of Object.entries(all)) if (v !== "" && v != null) u.set(k, String(v));
-    return `/shopin/comprobantes?${u.toString()}`;
+    return `/app/comprobantes?${u.toString()}`;
   };
 
   return (
@@ -125,10 +125,10 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
       <nav className="row g2 wrap-row" aria-label="Secciones de comprobantes">
         {TABS.map((t) => {
           const on = !showSettings && t.key === tab.key;
-          return <Link key={t.key} className={`a-btn sm${on ? " primary" : ""}`} href={`/shopin/comprobantes?ver=${t.key}`} aria-current={on ? "page" : undefined}>{t.label}</Link>;
+          return <Link key={t.key} className={`a-btn sm${on ? " primary" : ""}`} href={`/app/comprobantes?ver=${t.key}`} aria-current={on ? "page" : undefined}>{t.label}</Link>;
         })}
         {canSettings && (
-          <Link className={`a-btn sm${showSettings ? " primary" : ""}`} href="/shopin/comprobantes?ver=ajustes" aria-current={showSettings ? "page" : undefined} aria-label="Ajustes de comprobantes" title="Ajustes">
+          <Link className={`a-btn sm${showSettings ? " primary" : ""}`} href="/app/comprobantes?ver=ajustes" aria-current={showSettings ? "page" : undefined} aria-label="Ajustes de comprobantes" title="Ajustes">
             <span aria-hidden="true" style={{ fontSize: 16 }}>⚙</span>
           </Link>
         )}
@@ -141,7 +141,7 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
         </>
       ) : (
         <>
-          <form className="a-card shp-filters" method="get" action="/shopin/comprobantes" aria-label="Filtros">
+          <form className="a-card shp-filters" method="get" action="/app/comprobantes" aria-label="Filtros">
             <input type="hidden" name="ver" value={tab.key} />
             <div className="a-field">
               <label htmlFor="cf-q">Buscar</label>
@@ -187,7 +187,7 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
             </div>
             <div className="row g2 shp-filters-go">
               <button type="submit" className="a-btn primary">Filtrar</button>
-              {filtered && <Link className="a-btn" href={`/shopin/comprobantes?ver=${tab.key}${por === SIZES[0] ? "" : `&por=${por}`}`}>Limpiar</Link>}
+              {filtered && <Link className="a-btn" href={`/app/comprobantes?ver=${tab.key}${por === SIZES[0] ? "" : `&por=${por}`}`}>Limpiar</Link>}
             </div>
           </form>
 
@@ -202,7 +202,7 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
                   return (
                     <li key={r.id}>
                       <span className="stack">
-                        <Link href={`/shopin/comprobantes/${r.id}`}>
+                        <Link href={`/app/comprobantes/${r.id}`}>
                           <strong>{r.status === "issued" ? docLabel(r.issued_type ?? r.doc_type, r.series, r.number) : r.doc_type === "factura" ? "Factura" : "Boleta"} · {soles(Number(r.amount))} · {name.get(r.tenant_id) ?? "Marca"}</strong>
                         </Link>
                         <span className="a-cap">

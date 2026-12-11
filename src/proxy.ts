@@ -43,16 +43,28 @@ export async function proxy(request: NextRequest) {
   return res;
 }
 
+/** Rutas del servidor de Shopin que siguen bajo /shopin: crons de vercel.json, webhooks de Culqi y Telegram, API. */
+const SHOPIN_SERVER = /^\/shopin\/(cron|culqi|telegram|api)(\/|$)/;
+
+/** Landing pública de Shopin: vive en la web corporativa (repo prep4sales-web). */
+const SHOPIN_LANDING = "https://www.prep4sales.com/shopin";
+
 /**
- * Despliegue de Shopin (SHOPIN=1): todo lo que no sea /shopin va a /shopin, nunca se indexa,
- * y la sesión de Supabase se refresca aquí (los Server Components no pueden escribir cookies).
- * Los cron de vercel.json también rebotan: Shopin no sincroniza Instagram ni manda alertas de ninguna marca.
+ * Despliegue de Shopin (SHOPIN=1):
+ * - /app es el panel del equipo: no se enlaza desde ninguna web, nunca se indexa y la sesión de
+ *   Supabase se refresca aquí (los Server Components no pueden escribir cookies).
+ * - /shopin/cron, /shopin/culqi, /shopin/telegram y /shopin/api siguen donde estaban (crons y webhooks).
+ * - Los enlaces viejos del panel (/shopin y /shopin/…) redirigen a /app/… con su query.
+ * - Todo lo demás (la raíz incluida) va a la landing en www.prep4sales.com/shopin.
  */
 async function shopin(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  if (pathname !== "/shopin" && !pathname.startsWith("/shopin/")) {
-    return NextResponse.redirect(new URL("/shopin", request.url));
+  const { pathname, search } = request.nextUrl;
+  if (SHOPIN_SERVER.test(pathname)) return NextResponse.next();
+  if (pathname === "/shopin" || pathname.startsWith("/shopin/")) {
+    return NextResponse.redirect(new URL(`/app${pathname.slice(7)}${search}`, request.url), 308);
   }
+  if (pathname !== "/app" && !pathname.startsWith("/app/")) return NextResponse.redirect(SHOPIN_LANDING, 307);
+
   let res = NextResponse.next({ request });
   if (dbConfigured()) {
     const db = createServerClient(SUPABASE_URL, SUPABASE_KEY, {

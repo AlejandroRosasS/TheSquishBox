@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveBilling, saveCulqiKeys } from "@/app/shopin/actions";
+import { saveBilling, saveCulqiKeys } from "@/app/app/actions";
 
 /** Shopin › Cobros: llaves de Culqi de la empresa + interruptor general, gracia y reintentos. */
 export function BillingEditor({ enabled, graceDays, retryDays, keyMode, canEdit }: { enabled: boolean; graceDays: number; retryDays: number[]; keyMode: "test" | "live" | null; canEdit: boolean }) {
