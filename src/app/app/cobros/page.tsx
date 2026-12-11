@@ -37,7 +37,7 @@ async function Cobros() {
     db.from("platform_secrets").select("value").eq("key", "culqi").maybeSingle(),
     db.from("tenant_accounts").select("tenant_id, plan, comped, paid_until, billing_state, grace_until, monthly_fee"),
     db.from("billing_profiles").select("tenant_id, card_brand, card_last4, live"),
-    db.from("billing_charges").select("id, tenant_id, kind, plan, amount, status, error, live, created_at").order("created_at", { ascending: false }).limit(40),
+    db.from("billing_charges").select("id, tenant_id, product, kind, plan, amount, status, error, live, created_at").order("created_at", { ascending: false }).limit(40),
   ]);
   const ready = !accounts.error && !profiles.error && !charges.error && !secret.error;
   const b = billingFrom(setting.data?.value);
@@ -68,7 +68,7 @@ async function Cobros() {
             {(charges.data ?? []).filter((c) => c.status === "processing").map((c) => (
               <li key={c.id}>
                 <span className="stack">
-                  <strong>Intento {c.id} · {name.get(c.tenant_id)?.name ?? "Marca"} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan} · {soles(Number(c.amount))}{c.live ? "" : " (prueba)"}</strong>
+                  <strong>Intento {c.id} · {(c.tenant_id && name.get(c.tenant_id)?.name) || (c.product && c.product !== "shopin" ? `Cliente de ${c.product}` : "Marca")} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan} · {soles(Number(c.amount))}{c.live ? "" : " (prueba)"}</strong>
                   <span className="a-cap">{date(c.created_at, true)}{c.error ? ` · ${c.error}` : ""}</span>
                 </span>
                 {access.role === "owner" && <OpenAttempt attempt={c.id} />}
@@ -113,7 +113,7 @@ async function Cobros() {
             {(charges.data ?? []).map((c) => (
               <li key={c.id}>
                 <span className="stack">
-                  <strong>{name.get(c.tenant_id)?.name ?? "Marca"} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan} · {soles(Number(c.amount))}{c.live ? "" : " (prueba)"}</strong>
+                  <strong>{(c.tenant_id && name.get(c.tenant_id)?.name) || (c.product && c.product !== "shopin" ? `Cliente de ${c.product}` : "Marca")} · {PLAN_LABEL[c.plan as PlanId] ?? c.plan} · {soles(Number(c.amount))}{c.live ? "" : " (prueba)"}</strong>
                   <span className={c.status === "paid" ? "a-cap" : "a-cap warn"}>{c.status === "paid" ? "Pagado" : c.status === "processing" ? "Por confirmar" : c.status === "void" ? `No se cobró (revisado)` : `Rechazado: ${c.error ?? ""}`}</span>
                 </span>
                 <span className="a-cap">{date(c.created_at, true)}</span>
