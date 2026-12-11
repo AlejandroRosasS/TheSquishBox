@@ -276,7 +276,11 @@ export async function launchState(b: Brand): Promise<Launch> {
           id: "gsc",
           label: "Search Console verificado",
           state: dns.gscTxt || isSet(seo.googleVerification) ? "done" : dnsSt(dns.gscTxt),
-          detail: dns.gscTxt ? "Verificado por DNS (TXT)" : isSet(seo.googleVerification) ? "Verificado con la etiqueta de Admin › SEO" : "Ver el paso del TXT en «DNS y correo»",
+          detail: dns.gscTxt
+            ? "Verificado por DNS (TXT)"
+            : isSet(seo.googleVerification)
+              ? "Verificado con la etiqueta de Admin › SEO"
+              : "Botón «Verificar Search Console automáticamente» abajo (sin DNS), o el TXT de «DNS y correo»",
           who: "alejandro",
         },
         {
@@ -284,7 +288,10 @@ export async function launchState(b: Brand): Promise<Launch> {
           label: "Sitemap enviado en Search Console",
           ...manual("gsc-sitemap"),
           who: "alejandro",
-          how: [`Search Console › Sitemaps › escribe «sitemap.xml» › Enviar. Recién cuando ${W} ya sea la tienda (después de pasar a producción).`],
+          how: [
+            "Con la marca en producción, el botón «Enviar sitemap a Search Console» lo hace solo.",
+            `A mano: Search Console › Sitemaps › escribe «sitemap.xml» › Enviar. Recién cuando ${W} ya sea la tienda (después de pasar a producción).`,
+          ],
           link: { href: "https://search.google.com/search-console/sitemaps", label: "Abrir Sitemaps" },
         },
         {
@@ -293,7 +300,8 @@ export async function launchState(b: Brand): Promise<Launch> {
           state: st(isSet(seo.analyticsId)),
           who: "alejandro",
           how: [
-            "Analytics › Administrar › Crear › Propiedad: nombre de la marca, zona horaria Perú, moneda Sol peruano.",
+            "Lo más rápido: botón «Crear Analytics automáticamente» abajo (propiedad, flujo, G-, secreto de compras y eventos clave).",
+            "A mano: Analytics › Administrar › Crear › Propiedad: nombre de la marca, zona horaria Perú, moneda Sol peruano.",
             `Flujo de datos › Web › https://${W}. Copia el ID «G-…».`,
             "Pégalo en el admin de la marca › SEO › Avanzado › Google Analytics.",
           ],
@@ -310,7 +318,8 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "gtm",
           label: "Google Tag Manager (GTM-…)",
-          state: st(isSet(seo.tagManagerId)),
+          state: isSet(seo.tagManagerId) ? "done" : "optional",
+          detail: isSet(seo.tagManagerId) ? undefined : "Opcional: con Analytics directo basta (las compras van desde el servidor). Úsalo solo si la marca pondrá píxeles o anuncios.",
           who: "alejandro",
           how: [
             `Tag Manager › Crear cuenta › contenedor Web con ${W}. Copia el «GTM-…» en Admin › SEO.`,

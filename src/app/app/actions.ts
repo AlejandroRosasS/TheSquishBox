@@ -10,6 +10,9 @@ import { GA_PROPERTY_RE, forgetGa } from "@/lib/shopin/ga";
 import { randomBytes } from "node:crypto";
 import { newBrandDocs, normalizeDomain, validateNewBrand, type NewBrandInput } from "@/lib/shopin/newBrand";
 import { launchMarksKey } from "@/lib/shopin/launch";
+import { addDomain, createProject, getProject, linkShared, projectEnvValue, redeploy, vercelConfigured } from "@/lib/shopin/vercel";
+import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
+import { prepareSearchConsole, refreshStoreAt, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -167,17 +170,23 @@ export async function createBrand(raw: NewBrandInput): Promise<{ ok: true; slug:
   return cron.ok ? { ok: true, slug: input.slug, cron: true } : { ok: true, slug: input.slug, cron: false, cronError: cron.message };
 }
 
-async function scheduleCron(actor: string, tenantId: string, slug: string, host: string, newSecret: boolean): Promise<Result> {
+async function scheduleCron(actor: string, tenantId: string, slug: string, host: string, newSecret: boolean): Promise<Result & { pushed?: boolean }> {
   const secret = newSecret ? randomBytes(32).toString("hex") : null;
   const url = `https://${host}/api/alerts/dispatch`;
   const { error } = await serviceClient().rpc("shopin_set_alert_cron", { p_slug: slug, p_url: url, p_secret: secret });
   if (error) return { ok: false, message: needs0025(error.message) };
   await audit(actor, "cron.scheduled", tenantId, { url, new_secret: newSecret });
+  // Con el proyecto de Vercel vinculado, el secreto nuevo se pone solo (y se vuelve a desplegar).
+  if (secret) {
+    const p = await pushBrandEnv(slug, [{ key: "CRON_SECRET", value: secret, secret: true }]);
+    if (!p.ok) return { ok: false, message: `Cron creado, pero ${p.message}` };
+    return { ok: true, pushed: p.pushed };
+  }
   return { ok: true };
 }
 
 /** Crea (o mueve) el cron de avisos de una marca. Con `newSecret`, genera un CRON_SECRET nuevo (hay que pegarlo en Vercel). */
-export async function setAlertCron(slug: string, host: string, newSecret: boolean): Promise<Result> {
+export async function setAlertCron(slug: string, host: string, newSecret: boolean): Promise<Result & { pushed?: boolean }> {
   const o = await ownerOnly();
   if (!o.ok) return o;
   if (!/^[a-z0-9.-]+$/.test(host)) return { ok: false, message: "Dominio inválido." };
@@ -241,7 +250,7 @@ export async function resetTestOrders(slug: string, confirm: string): Promise<{ 
 }
 
 /** Pasa la marca a producción: dominio www en sus documentos, estado «activa» y cron de avisos a www. Pide escribir el identificador. */
-export async function goLive(slug: string, confirm: string): Promise<{ ok: true; host: string } | { ok: false; message: string }> {
+export async function goLive(slug: string, confirm: string): Promise<{ ok: true; host: string; vercel: boolean; vercelError?: string } | { ok: false; message: string }> {
   const o = await ownerOnly();
   if (!o.ok) return o;
   if (confirm.trim() !== slug) return { ok: false, message: `Escribe «${slug}» para confirmar.` };
@@ -251,7 +260,10 @@ export async function goLive(slug: string, confirm: string): Promise<{ ok: true;
   const { data, error } = await db.rpc("shopin_go_live", { p_slug: slug });
   if (error) return { ok: false, message: needs0025(error.message) };
   await audit(o.userId, "tenant.go_live", t.id, { host: data });
-  return { ok: true, host: data as string };
+  // Con el proyecto de Vercel vinculado: STORE_LIVE=1, SITE_URL con www y redeploy, sin entrar a Vercel.
+  const p = await pushBrandEnv(slug, brandEnv(slug, data as string, { live: true }));
+  if (p.ok && p.pushed) await audit(o.userId, "vercel.go_live", t.id, { host: data });
+  return { ok: true, host: data as string, vercel: p.ok ? p.pushed : false, vercelError: p.ok ? undefined : p.message };
 }
 
 const MANUAL_STEPS = new Set(["gsc-sitemap", "ga-gsc", "ads"]);
@@ -421,4 +433,234 @@ export async function saveCulqiKeys(publicKey: string, secretKey: string): Promi
   if (error) return { ok: false, message: /platform_secrets/.test(error.message) ? "Falta correr la migración 0032 en Supabase." : error.message };
   await audit(o.userId, "billing.keys", null, { mode: pk.startsWith("pk_live_") ? "live" : "test" });
   return { ok: true };
+}
+
+/* ── Vercel: el proyecto de cada marca ── */
+
+type BrandCtx = { id: string; slug: string; name: string; base: string | null; live: boolean; host: string | null; www: string | null };
+
+/** Marca, dominio base y el host que usa hoy (demo.<dominio> en piloto, www.<dominio> en producción). */
+async function brandCtx(slug: string): Promise<BrandCtx | null> {
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id, slug, name").eq("slug", slug).maybeSingle();
+  if (!t) return null;
+  const { data: acct } = await db.from("tenant_accounts").select("status, base_domain").eq("tenant_id", t.id).maybeSingle();
+  const base = (acct?.base_domain as string | null) ?? null;
+  const live = acct?.status === "active";
+  const www = base ? `www.${base}` : null;
+  return { id: t.id, slug: t.slug, name: t.name, base, live, www, host: base ? (live ? www : `demo.${base}`) : null };
+}
+
+async function cronSecretOf(slug: string): Promise<string | null> {
+  const { data } = await serviceClient().rpc("shopin_cron_secret", { p_slug: slug });
+  return (data as string | null) ?? null;
+}
+
+const needsVercel = (): Result | null => (vercelConfigured() ? null : { ok: false, message: "Falta VERCEL_TOKEN (y VERCEL_TEAM_ID) en el proyecto de Shopin en Vercel." });
+
+/** Dominios de la marca en su proyecto: demo y www (en piloto) y el dominio pelado redirigiendo a www. */
+async function addBrandDomains(projectId: string, c: BrandCtx): Promise<string[]> {
+  if (!c.base) return ["Falta el dominio de la marca: agrega los dominios después."];
+  const warnings: string[] = [];
+  const list: [string, string | undefined][] = [
+    ...(c.live ? [] : ([[`demo.${c.base}`, undefined]] as [string, undefined][])),
+    [c.www!, undefined],
+    [c.base, c.www!],
+  ];
+  for (const [name, redirect] of list) {
+    const r = await addDomain(projectId, name, redirect);
+    if (!r.ok) warnings.push(`${name}: ${r.error}`);
+  }
+  return warnings;
+}
+
+/**
+ * Crea el proyecto de Vercel de la marca: conectado al repo, con TENANT y sus variables propias,
+ * las variables compartidas del team enlazadas, sus dominios y el primer despliegue.
+ */
+export async function vercelCreateProject(slug: string): Promise<{ ok: true; warnings: string[] } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (await brandVercelLink(slug)) return { ok: false, message: "Esta marca ya tiene un proyecto de Vercel vinculado." };
+
+  const env = brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live });
+  const p = await createProject(slug, env);
+  if (!p.ok) return { ok: false, message: p.error };
+  await saveVercelLink(slug, { projectId: p.data.id, name: p.data.name, at: new Date().toISOString() });
+  await audit(o.userId, "vercel.project_created", c.id, { project: p.data.name, project_id: p.data.id });
+
+  const warnings: string[] = [];
+  const sh = await linkShared(p.data.id);
+  if (!sh.ok) warnings.push(`Variables compartidas: ${sh.error}`);
+  else if (sh.data.missing.length) warnings.push(`Faltan en el team estas variables compartidas: ${sh.data.missing.join(", ")}. Créalas y toca «Enlazar compartidas».`);
+  warnings.push(...(await addBrandDomains(p.data.id, c)));
+  const d = await redeploy(p.data.id);
+  if (!d.ok) warnings.push(`Primer despliegue: ${d.error}`);
+  return { ok: true, warnings };
+}
+
+/** Vincula un proyecto que ya existe (las marcas creadas antes de este botón). Revisa que su TENANT sea esta marca. */
+export async function vercelLinkProject(slug: string, rawName: string): Promise<{ ok: true; warnings: string[] } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  const name = rawName.trim();
+  if (!name) return { ok: false, message: "Escribe el nombre del proyecto tal como sale en Vercel." };
+  const p = await getProject(name);
+  if (!p.ok) return { ok: false, message: p.code === 404 ? `No hay un proyecto «${name}» en el team.` : p.error };
+  const tenant = await projectEnvValue(p.data.id, "TENANT");
+  // Squish es la marca por defecto del código: su proyecto puede no tener TENANT.
+  if (tenant !== null && tenant !== slug) return { ok: false, message: `Ese proyecto tiene TENANT=${tenant}, no ${slug}.` };
+  await saveVercelLink(slug, { projectId: p.data.id, name: p.data.name, at: new Date().toISOString() });
+  await audit(o.userId, "vercel.project_linked", c.id, { project: p.data.name, project_id: p.data.id });
+  const warnings: string[] = [];
+  if (tenant === null) warnings.push("No se pudo leer TENANT del proyecto (¿es sensible o no existe?): revisa que sea el proyecto correcto.");
+  const sh = await linkShared(p.data.id);
+  if (!sh.ok) warnings.push(`Variables compartidas: ${sh.error}`);
+  return { ok: true, warnings };
+}
+
+/** Quita el vínculo (no borra nada en Vercel). */
+export async function vercelUnlinkProject(slug: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  await saveVercelLink(slug, null);
+  await audit(o.userId, "vercel.project_unlinked", c.id, {});
+  return { ok: true };
+}
+
+/** Botones sueltos del proyecto vinculado: enlazar compartidas, agregar dominios, poner variables propias o redeploy. */
+export async function vercelAction(slug: string, kind: "shared" | "domains" | "env" | "redeploy"): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  const link = await brandVercelLink(slug);
+  if (!link) return { ok: false, message: "Primero crea o vincula el proyecto de Vercel." };
+  if (kind === "shared") {
+    const r = await linkShared(link.projectId);
+    if (!r.ok) return { ok: false, message: r.error };
+    await audit(o.userId, "vercel.shared_linked", c.id, { linked: r.data.linked });
+    const miss = r.data.missing.length ? ` Faltan en el team: ${r.data.missing.join(", ")}.` : "";
+    return { ok: true, text: `${r.data.linked.length ? `Enlazadas: ${r.data.linked.join(", ")}.` : "Ya estaban todas enlazadas."}${miss} Haz Redeploy para que tomen efecto.` };
+  }
+  if (kind === "domains") {
+    const w = await addBrandDomains(link.projectId, c);
+    await audit(o.userId, "vercel.domains_added", c.id, { warnings: w });
+    return w.length ? { ok: false, message: w.join(" · ") } : { ok: true, text: "Dominios agregados. Falta que el DNS apunte a Vercel (abajo están los valores)." };
+  }
+  if (kind === "env") {
+    const p = await pushBrandEnv(slug, brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live }));
+    if (!p.ok) return { ok: false, message: p.message };
+    await audit(o.userId, "vercel.env_synced", c.id, { host: c.host, live: c.live });
+    return { ok: true, text: "Variables puestas y redeploy en curso (tarda 2 a 4 minutos)." };
+  }
+  const d = await redeploy(link.projectId);
+  if (!d.ok) return { ok: false, message: d.error };
+  await audit(o.userId, "vercel.redeploy", c.id, {});
+  return { ok: true, text: "Redeploy en curso (tarda 2 a 4 minutos)." };
+}
+
+/** Token del bot de Telegram de la marca: se revisa con Telegram y se pone en su proyecto de Vercel. */
+export async function setBrandTelegramToken(slug: string, raw: string): Promise<{ ok: true; bot: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  const value = raw.trim();
+  if (!/^\d{5,15}:[A-Za-z0-9_-]{30,}$/.test(value)) return { ok: false, message: "El token se ve como 123456789:AAE… (lo da @BotFather)." };
+  let bot = "";
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${value}/getMe`, { signal: AbortSignal.timeout(8000), cache: "no-store" });
+    const j = (await res.json()) as { ok?: boolean; result?: { username?: string } };
+    if (!j.ok || !j.result?.username) return { ok: false, message: "Telegram no reconoce ese token." };
+    bot = j.result.username;
+  } catch {
+    return { ok: false, message: "No se pudo consultar a Telegram. Prueba otra vez." };
+  }
+  if (!(await brandVercelLink(slug))) return { ok: false, message: "Primero crea o vincula el proyecto de Vercel." };
+  const p = await pushBrandEnv(slug, [{ key: "TELEGRAM_BOT_TOKEN", value, secret: true }]);
+  if (!p.ok) return { ok: false, message: p.message };
+  await audit(o.userId, "vercel.telegram_token", c.id, { bot });
+  return { ok: true, bot };
+}
+
+/* ── Google: Analytics y Search Console automáticos ── */
+
+/** Crea (o completa) la propiedad de Analytics de la marca y deja el G-, el secreto y los eventos clave puestos. */
+export async function googleAnalyticsSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const r = await setupAnalytics(c, c.www);
+  if (!r.ok) return { ok: false, message: r.message };
+  forgetGa(r.propertyId);
+  await audit(o.userId, "google.analytics_setup", c.id, { property: r.propertyId, measurement_id: r.measurementId, created: r.created, warnings: r.warnings });
+  const refreshed = c.host ? await refreshStoreAt(c.host, await cronSecretOf(slug)) : false;
+  const parts = [`Listo: ${r.measurementId} (propiedad ${r.propertyId}).`];
+  if (r.created.length) parts.push(`Creado: ${r.created.join(", ")}.`);
+  if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
+  if (!refreshed) parts.push("La tienda lo toma en la próxima hora, o al instante con Redeploy.");
+  return { ok: true, text: parts.join(" ") };
+}
+
+/**
+ * Search Console: pone la etiqueta de verificación en la tienda, la refresca y verifica https://www.<dominio>/.
+ * Quien toca el botón queda como propietario. Si www todavía no responde, la etiqueta queda puesta y se reintenta después.
+ */
+export async function searchConsoleSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const a = await shopinAccess();
+  const email = a.state === "ok" ? a.email : "";
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const prep = await prepareSearchConsole(c.id, c.www);
+  if (!prep.ok) return { ok: false, message: prep.message };
+  const secret = await cronSecretOf(slug);
+  // La etiqueta sale en todas las páginas (también en «en construcción»): se refresca la tienda en www y en demo.
+  const refreshed = (await refreshStoreAt(c.www, secret)) || (c.base ? await refreshStoreAt(`demo.${c.base}`, secret) : false);
+  if (!refreshed) {
+    const link = await brandVercelLink(slug);
+    if (link) await redeploy(link.projectId);
+    await audit(o.userId, "google.search_console_tag", c.id, { host: c.www });
+    return { ok: true, text: "Etiqueta puesta. La tienda se está volviendo a desplegar: en 3 a 5 minutos toca otra vez este botón para verificar." };
+  }
+  const v = await verifySearchConsole(c.www, [email]);
+  await audit(o.userId, v.ok ? "google.search_console_verified" : "google.search_console_tag", c.id, { host: c.www, error: v.ok ? null : v.message });
+  if (!v.ok) return { ok: false, message: v.message };
+  return { ok: true, text: `Search Console verificado para https://${c.www}/${email ? ` y ${email} quedó como propietario` : ""}.` };
+}
+
+/** Envía el sitemap a Search Console y marca el paso como hecho. Solo con la tienda en producción. */
+export async function searchConsoleSitemap(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.live || !c.www) return { ok: false, message: "Primero pasa la marca a producción: el sitemap se envía cuando www ya es la tienda." };
+  const r = await submitSitemap(c.www);
+  if (!r.ok) return { ok: false, message: r.message };
+  const db = serviceClient();
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), "gsc-sitemap": new Date().toISOString() }, updated_at: new Date().toISOString() });
+  await audit(o.userId, "google.sitemap_submitted", c.id, { host: c.www });
+  return { ok: true, text: "Sitemap enviado." };
 }
