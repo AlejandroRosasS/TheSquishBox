@@ -40,7 +40,7 @@ async function Oportunidades() {
         <section key={b.id} className="a-card">
           <div className="shp-h">
             <h2 className="a-h2">
-              <Link href={`/shopin/m/${b.slug}`}>{b.name}</Link>
+              <Link href={`/app/m/${b.slug}`}>{b.name}</Link>
             </h2>
             <span className={`st ${STATUS_CLASS[b.status]}`}>{STATUS_LABEL[b.status]}</span>
           </div>

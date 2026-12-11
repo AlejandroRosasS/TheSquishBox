@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addCost, deleteCost, setUsdRate } from "@/app/shopin/actions";
+import { addCost, deleteCost, setUsdRate } from "@/app/app/actions";
 import type { Cost, CostSplit } from "@/lib/shopin/costs";
 
 const SPLITS: { value: CostSplit; label: string }[] = [

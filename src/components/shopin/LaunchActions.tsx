@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { goLive, markLaunchStep, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain } from "@/app/shopin/actions";
+import { goLive, markLaunchStep, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain } from "@/app/app/actions";
 
 type Msg = { ok: boolean; text: string } | null;
 

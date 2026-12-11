@@ -1,6 +1,6 @@
 /**
  * Shopin = el panel de la plataforma (SuperAdmin), en su propio proyecto de Vercel con SHOPIN=1.
- * En ese despliegue solo existe /shopin; en los despliegues de las marcas /shopin no existe (404).
+ * En ese despliegue la raíz es la landing pública y /app el panel; en los despliegues de las marcas ninguno existe (404).
  */
 export const shopinMode = () => process.env.SHOPIN === "1";
 

@@ -22,7 +22,7 @@ async function NuevaMarca() {
     <ShopinShell current="marcas" email={access.email}>
       <div className="shp-h">
         <div className="stack g2">
-          <Link href="/shopin" className="a-cap" style={{ display: "inline-flex", alignItems: "center", gap: 4, minHeight: 44 }}>
+          <Link href="/app" className="a-cap" style={{ display: "inline-flex", alignItems: "center", gap: 4, minHeight: 44 }}>
             <AIBack size="sm" /> Marcas
           </Link>
           <h1 className="a-h1">Nueva marca</h1>

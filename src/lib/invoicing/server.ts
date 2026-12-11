@@ -118,7 +118,7 @@ export async function sendInvoiceNotice(db: SupabaseClient, invoiceId: number, f
   let lastErr = "";
   for (const email of to) {
     const m = await sendTeamEmail(
-      { to: email, brand: SHOPIN_NAME, subject, lines, button: "Abrir el comprobante en Shopin", url: `${shopinBase()}/shopin/comprobantes/${r.id}`, foot: "Los datos completos están en Shopin (pide entrar con tu cuenta y tu código de verificación)." },
+      { to: email, brand: SHOPIN_NAME, subject, lines, button: "Abrir el comprobante en Shopin", url: `${shopinBase()}/app/comprobantes/${r.id}`, foot: "Los datos completos están en Shopin (pide entrar con tu cuenta y tu código de verificación)." },
       // Una llave por intento: si Resend recibió el correo pero no alcanzamos a leer la respuesta, no lo duplica.
       `invoice-${r.id}-${attempt}-${email}`,
     );

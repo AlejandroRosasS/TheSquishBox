@@ -41,7 +41,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
     return (
       <ShopinShell current="marcas" email={access.email}>
         <h1 className="a-h1">No existe la marca «{slug}»</h1>
-        <Link className="a-btn" href="/shopin">Volver a Marcas</Link>
+        <Link className="a-btn" href="/app">Volver a Marcas</Link>
       </ShopinShell>
     );
   }
@@ -63,7 +63,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
     <ShopinShell current="marcas" email={access.email}>
       <div className="shp-h">
         <div className="stack g2">
-          <Link href="/shopin" className="a-cap" style={{ display: "inline-flex", alignItems: "center", gap: 4, minHeight: 44 }}>
+          <Link href="/app" className="a-cap" style={{ display: "inline-flex", alignItems: "center", gap: 4, minHeight: 44 }}>
             <AIBack size="sm" /> Marcas
           </Link>
           <h1 className="a-h1">{b.name}</h1>
@@ -122,7 +122,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
                   {cost.missingRate && <span className="warn"> · falta el tipo de cambio</span>}
                 </>
               ) : (
-                <Link href="/shopin/costos">Cargar costos</Link>
+                <Link href="/app/costos">Cargar costos</Link>
               )}
             </dd>
             {cost && cost.lines.length > 0 && (
@@ -174,7 +174,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         <h2 className="a-label">Oportunidades</h2>
         <Opportunities list={opps} />
         <p className="a-cap">
-          Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/shopin/oportunidades">Ver todas las marcas</Link>
+          Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/app/oportunidades">Ver todas las marcas</Link>
         </p>
       </section>
 

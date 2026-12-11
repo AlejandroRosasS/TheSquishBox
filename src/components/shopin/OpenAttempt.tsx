@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { settleAttempt, voidChargeAttempt } from "@/app/shopin/comprobantes/actions";
+import { settleAttempt, voidChargeAttempt } from "@/app/app/comprobantes/actions";
 
 /** Shopin › Cobros: resolver un intento de cobro que Culqi no confirmó. */
 export function OpenAttempt({ attempt }: { attempt: number }) {

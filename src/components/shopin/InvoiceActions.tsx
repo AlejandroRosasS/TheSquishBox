@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { claimInvoice, issueInvoice, releaseInvoice, resendNotice, saveInvoicing, skipInvoice } from "@/app/shopin/comprobantes/actions";
+import { claimInvoice, issueInvoice, releaseInvoice, resendNotice, saveInvoicing, skipInvoice } from "@/app/app/comprobantes/actions";
 import type { InvoiceStatus } from "@/lib/invoicing/rules";
 
 type R = { ok: true } | { ok: false; message: string };

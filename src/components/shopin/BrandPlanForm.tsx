@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { cancelPlanChange, setBrandPlan } from "@/app/shopin/actions";
+import { cancelPlanChange, setBrandPlan } from "@/app/app/actions";
 import { PLAN_IDS, PLAN_LABEL, soles, type PlanId, type PlanLimits } from "@/lib/plans";
 
 /**

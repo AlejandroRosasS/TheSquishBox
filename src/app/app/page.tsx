@@ -35,7 +35,7 @@ async function Marcas() {
           </p>
         </div>
         {access.role === "owner" && (
-          <Link className="a-btn primary" href="/shopin/nueva">
+          <Link className="a-btn primary" href="/app/nueva">
             Nueva marca
           </Link>
         )}
@@ -53,7 +53,7 @@ async function Marcas() {
             <span role="columnheader">Avisos fallidos</span>
           </div>
           {brands.map((b) => (
-            <Link key={b.id} href={`/shopin/m/${b.slug}`} className="a-tr brands" role="row">
+            <Link key={b.id} href={`/app/m/${b.slug}`} className="a-tr brands" role="row">
               <span role="cell" className="stack">
                 <strong>{b.name}</strong>
                 <span className="a-cap">{b.domain ?? "sin dominio"}</span>

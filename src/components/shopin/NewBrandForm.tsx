@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createBrand } from "@/app/shopin/actions";
+import { createBrand } from "@/app/app/actions";
 
 const slugify = (s: string) =>
   s
@@ -36,7 +36,7 @@ export function NewBrandForm() {
           const r = await createBrand(f);
           if (!r.ok) return setError(r.message);
           const q = r.cron ? "?creada=1" : r.cronError ? `?creada=1&cron=${encodeURIComponent(r.cronError)}` : "?creada=1";
-          router.push(`/shopin/m/${r.slug}${q}`);
+          router.push(`/app/m/${r.slug}${q}`);
         });
       }}
     >

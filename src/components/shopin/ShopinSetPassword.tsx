@@ -10,7 +10,7 @@ import { passwordProblem, PasswordFields } from "@/components/admin/screens/Pass
 type Step = "checking" | "form" | "expired";
 
 /**
- * /shopin/clave: a donde llega el enlace de «¿Olvidaste tu contraseña?».
+ * /app/clave: a donde llega el enlace de «¿Olvidaste tu contraseña?».
  * Valida el enlace (token_hash del correo de Shopin, o el ?code del correo de Supabase)
  * y deja crear la contraseña nueva. Después pide el código de la app de autenticación como siempre.
  */
@@ -59,7 +59,7 @@ export function ShopinSetPassword() {
       if (/different from the old/i.test(error.message)) return setError("La contraseña nueva tiene que ser distinta de la anterior.");
       return setError(error.message);
     }
-    router.push("/shopin");
+    router.push("/app");
     router.refresh();
   };
 
@@ -74,7 +74,7 @@ export function ShopinSetPassword() {
         {step === "expired" && (
           <div className="stack g4">
             <p className="a-sub">El enlace venció o ya se usó. Pide otro desde «¿Olvidaste tu contraseña?».</p>
-            <Link className="a-btn primary" href="/shopin">Volver a ingresar</Link>
+            <Link className="a-btn primary" href="/app/ingresar">Volver a ingresar</Link>
           </div>
         )}
         {step === "form" && (

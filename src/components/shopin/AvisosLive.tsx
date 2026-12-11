@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { checkTelegramLink, reviewNow, saveAvisoPrefs, sendAvisoTest, startTelegramLink } from "@/app/shopin/avisos/actions";
+import { checkTelegramLink, reviewNow, saveAvisoPrefs, sendAvisoTest, startTelegramLink } from "@/app/app/avisos/actions";
 import { AVISO_GROUPS, AVISO_KINDS, AVISO_LABEL, CHANNEL_LABEL, type AvisoChannel, type AvisoKind, type AvisoPrefs } from "@/lib/shopin/avisos/config";
 
 export type OpenItem = { key: string; kind: AvisoKind; title: string; first_at: string; notified_at: string | null };

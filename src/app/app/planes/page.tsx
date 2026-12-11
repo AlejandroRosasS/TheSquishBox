@@ -71,7 +71,7 @@ async function Planes() {
             return (
               <li key={b.id}>
                 <span className="stack">
-                  <Link href={`/shopin/m/${b.slug}`}><strong>{b.name}</strong></Link>
+                  <Link href={`/app/m/${b.slug}`}><strong>{b.name}</strong></Link>
                   {a?.plan_next && <span className="a-cap">Pasa a {PLAN_LABEL[a.plan_next as "free"] ?? a.plan_next} el {date(a.plan_next_at)}</span>}
                 </span>
                 <span className={`st ${a?.comped ? "publicado" : "borrador"}`}>{plan}{a?.comped ? " gratis" : ""}</span>

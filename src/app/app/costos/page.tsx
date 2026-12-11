@@ -63,7 +63,7 @@ async function Costos() {
             const c = per.get(b.id)!;
             const margin = (b.monthlyFee ?? 0) - c.total;
             return (
-              <Link key={b.id} href={`/shopin/m/${b.slug}`} className="a-tr shp-cost" role="row">
+              <Link key={b.id} href={`/app/m/${b.slug}`} className="a-tr shp-cost" role="row">
                 <span role="cell" className="stack">
                   <strong>{b.name}</strong>
                   <span className="c-m a-cap">

@@ -112,7 +112,7 @@ async function notify(b: Brand, u: Usage, kind: string, key: string, to: PlanId 
   const copy = u.rules.copyEmail && /@/.test(u.rules.copyEmail) ? [u.rules.copyEmail] : [];
   const recipients = [...new Set([...owners, ...copy])];
   const m = mailFor(kind, b, u, to, at);
-  const url = b.domain ? `https://${b.domain}/admin/ajustes#suscripcion` : "https://shopin.prep4sales.com/shopin";
+  const url = b.domain ? `https://${b.domain}/admin/ajustes#suscripcion` : "https://shopin.prep4sales.com/app";
   const errors: string[] = [];
   const look = recipients.length ? await tenantMailLook(db, b.id, b.name) : undefined;
   for (const email of recipients) {

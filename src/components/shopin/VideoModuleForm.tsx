@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { setVideoModule } from "@/app/shopin/actions";
+import { setVideoModule } from "@/app/app/actions";
 
 /**
  * Módulo de videos en la Ficha de una marca: es un adicional pagado, así que solo Shopin lo prende.

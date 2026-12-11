@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { setGaProperty } from "@/app/shopin/actions";
+import { setGaProperty } from "@/app/app/actions";
 
 /** Campo del ID de propiedad de GA4 en la Ficha de una marca. */
 export function GaPropertyForm({ slug, current, canEdit }: { slug: string; current: string | null; canEdit: boolean }) {
