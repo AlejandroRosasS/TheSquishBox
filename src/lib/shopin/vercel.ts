@@ -105,10 +105,16 @@ type EnvRow = { id: string; key: string; value?: string; type?: string; target?:
 
 /** Valor de una variable del proyecto (solo las no sensibles se pueden leer). */
 export async function projectEnvValue(projectId: string, key: string): Promise<string | null> {
-  const r = await api<{ envs?: EnvRow[] }>("GET", `/v10/projects/${encodeURIComponent(projectId)}/env?decrypt=true`);
+  const pid = encodeURIComponent(projectId);
+  const r = await api<{ envs?: EnvRow[] }>("GET", `/v10/projects/${pid}/env`);
   if (!r.ok) return null;
   const row = (r.data.envs ?? []).find((e) => e.key === key && (Array.isArray(e.target) ? e.target.includes("production") : e.target === "production"));
-  return row?.value ?? null;
+  if (!row || row.type === "sensitive" || row.type === "secret") return null;
+  if (row.type === "plain" && row.value) return row.value;
+  // La lista ya no trae el valor descifrado: se pide la variable sola.
+  const one = await api<EnvRow & { decrypted?: boolean }>("GET", `/v1/projects/${pid}/env/${encodeURIComponent(row.id)}`);
+  if (!one.ok || !one.data.value || one.data.decrypted === false) return null;
+  return one.data.value;
 }
 
 /** Nombres de las variables propias del proyecto (sin valores). */
