@@ -151,8 +151,17 @@ export async function setupMerchant(b: Brand, developerEmail: string): Promise<M
       policy: p.returnsAccepted ? { type: "NUMBER_OF_DAYS_AFTER_DELIVERY", days: String(p.returnDays) } : { type: "NO_RETURNS" },
       returnPolicyUri: `${site}/cambios-y-devoluciones`,
       itemConditions: ["NEW"],
-      // returnMethods es obligatorio cuando se aceptan cambios: el cliente lo envía (courier/delivery) = BY_MAIL.
-      ...(p.returnsAccepted ? { returnMethods: ["BY_MAIL"], returnShippingFee: fee, acceptDefectiveOnly: p.returnsOnlyDefects } : {}),
+      // Con cambios aceptados Google exige: returnMethods (el cliente lo envía por courier = BY_MAIL), y con BY_MAIL
+      // returnLabelSource (la etiqueta la pone el cliente) y processRefundDays (días para procesar; usamos los de cambio).
+      ...(p.returnsAccepted
+        ? {
+            returnMethods: ["BY_MAIL"],
+            returnLabelSource: "CUSTOMER_RESPONSIBILITY",
+            processRefundDays: Math.max(1, Number(p.returnDays) || 7),
+            returnShippingFee: fee,
+            acceptDefectiveOnly: p.returnsOnlyDefects,
+          }
+        : {}),
     });
     if (!r.ok) warnings.push(`Devoluciones: ${r.error}`);
     else created.push("devoluciones");
