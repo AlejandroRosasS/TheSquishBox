@@ -442,10 +442,17 @@ type BrandCtx = { id: string; slug: string; name: string; base: string | null; l
 /** Marca, dominio base y el host que usa hoy (demo.<dominio> en piloto, www.<dominio> en producción). */
 async function brandCtx(slug: string): Promise<BrandCtx | null> {
   const db = serviceClient();
-  const { data: t } = await db.from("tenants").select("id, slug, name").eq("slug", slug).maybeSingle();
+  const { data: t } = await db.from("tenants").select("id, slug, name, domains").eq("slug", slug).maybeSingle();
   if (!t) return null;
-  const { data: acct } = await db.from("tenant_accounts").select("status, base_domain").eq("tenant_id", t.id).maybeSingle();
-  const base = (acct?.base_domain as string | null) ?? null;
+  const [{ data: acct }, { data: doc }] = await Promise.all([
+    db.from("tenant_accounts").select("status, base_domain").eq("tenant_id", t.id).maybeSingle(),
+    db.from("site_docs").select("domain:body->>domain").eq("tenant_id", t.id).eq("kind", "tenant").eq("stage", "published").maybeSingle(),
+  ]);
+  // Marcas creadas antes de Shopin (Squish, Bloom) no tienen base_domain: sale del dominio que usa la tienda, como en la lista de lanzamiento.
+  const fallback = [(doc as { domain?: string | null } | null)?.domain, ...((t.domains as string[] | null) ?? [])]
+    .map((d) => (d ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^(www|demo)\./, ""))
+    .find((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d));
+  const base = (acct?.base_domain as string | null) ?? fallback ?? null;
   const live = acct?.status === "active";
   const www = base ? `www.${base}` : null;
   return { id: t.id, slug: t.slug, name: t.name, base, live, www, host: base ? (live ? www : `demo.${base}`) : null };
