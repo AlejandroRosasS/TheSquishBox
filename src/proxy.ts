@@ -56,8 +56,9 @@ const OPEN_WITHOUT_SESSION = new Set([SHOPIN_LOGIN_PATH, "/app/clave"]);
 /**
  * Verificación de sitio de Google (Merchant Center, Search Console) para el dominio de Shopin.
  * SHOPIN_SITE_VERIFICATION = el valor de content de <meta name="google-site-verification">
- * (varios separados por coma). Con eso la raíz responde una página mínima con las etiquetas
- * que lleva a la landing; sin la variable, la raíz redirige como siempre.
+ * (varios separados por coma). Con eso la raíz responde una página mínima con las etiquetas y un
+ * enlace a la landing, sin salto automático (el verificador de Google lo sigue y pierde la etiqueta);
+ * sin la variable, la raíz redirige como siempre.
  */
 function verificationPage(): NextResponse | null {
   const codes = (process.env.SHOPIN_SITE_VERIFICATION ?? "")
@@ -66,7 +67,7 @@ function verificationPage(): NextResponse | null {
     .filter((c) => /^[\w-]+$/.test(c));
   if (!codes.length) return null;
   const metas = codes.map((c) => `<meta name="google-site-verification" content="${c}">`).join("");
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Shopin</title>${metas}<meta http-equiv="refresh" content="0;url=${SHOPIN_LANDING}"><link rel="canonical" href="${SHOPIN_LANDING}"></head><body><a href="${SHOPIN_LANDING}">Shopin</a></body></html>`;
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Shopin</title>${metas}<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="canonical" href="${SHOPIN_LANDING}"></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0"><p><a href="${SHOPIN_LANDING}" style="font-size:1.25rem">Conoce Shopin</a></p></body></html>`;
   return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
