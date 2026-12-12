@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useDb } from "./DbContext";
+import { AILogout } from "./AdminIcons";
 
 /** Con Supabase, el panel solo se muestra a alguien del equipo de la marca. En modo demo no hace nada. */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -44,10 +45,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-export function SignOutButton() {
+/** `mini`: menú lateral contraído, muestra solo el ícono. */
+export function SignOutButton({ mini = false }: { mini?: boolean } = {}) {
   const db = useDb();
   const router = useRouter();
-  if (!db) return <Link className="a-btn sm ghost" href="/admin/login">Salir</Link>;
+  const inner = mini ? <><AILogout size="sm" /><span className="a-lbl">Salir</span></> : "Salir";
+  if (!db) return <Link className="a-btn sm ghost" href="/admin/login" title={mini ? "Salir" : undefined}>{inner}</Link>;
   return (
     <button
       className="a-btn sm ghost"
@@ -56,8 +59,9 @@ export function SignOutButton() {
         await db.signOut();
         router.replace("/admin/login");
       }}
+      title={mini ? "Salir" : undefined}
     >
-      Salir
+      {inner}
     </button>
   );
 }
