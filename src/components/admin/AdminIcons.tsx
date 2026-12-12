@@ -31,6 +31,10 @@ export const AICalendar = (p: P) => <Svg {...p}><rect x="3.5" y="5" width="17" h
 export const AIStore = (p: P) => <Svg {...p}><path d="M4 9l1.5-5h13L20 9" /><path d="M4 9h16v1.5a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0 2.7 2.7 0 0 1-5.3 0z" /><path d="M5 12.5V20h14v-7.5M10 20v-4h4v4" /></Svg>;
 export const AIGlobe = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></Svg>;
 export const AIMore = (p: P) => <Svg {...p}><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></Svg>;
+/* Panel lateral (contraer/expandir el menú). */
+export const AISidebar = (p: P) => <Svg {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9.5 4.5v15" /></Svg>;
+export const AILogout = (p: P) => <Svg {...p}><path d="M14 4h5v16h-5" /><path d="M10 8l-4 4 4 4M6 12h10" /></Svg>;
+export const AIExternal = (p: P) => <Svg {...p}><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v6H4V6h6" /></Svg>;
 export const AIBack = (p: P) => <Svg {...p}><path d="m15 6-6 6 6 6" /></Svg>;
 export const AIChevron = (p: P) => <Svg {...p}><path d="m9 6 6 6-6 6" /></Svg>;
 export const AIUp = (p: P) => <Svg {...p}><path d="m6 15 6-6 6 6" /></Svg>;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useSyncExternalStore, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { useAdmin, useAdminCatalog, useOrders, useParty } from "./AdminContext";
 import { AuthGate, SignOutButton } from "./AuthGate";
@@ -13,7 +13,7 @@ import { useToday } from "@/lib/useToday";
 import { useRole } from "./useRole";
 import { useDb } from "./DbContext";
 import { canSee, isManager } from "@/lib/team/roles";
-import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle } from "./AdminIcons";
+import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle, AISidebar, AIExternal } from "./AdminIcons";
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
 
@@ -33,6 +33,26 @@ export function useAdminCounts() {
   const newPosts = demo.igPosts.filter((p) => p.kind === "new").length;
   const lowStock = catalog.products.filter((p) => p.status !== "draft" && (isSoldOut(p) || totalStock(p) <= LOW_STOCK || p.variants.some((v) => v.stock > 0 && v.stock <= 5))).length;
   return { newOrders, newParty, newPosts, lowStock };
+}
+
+/* Menú lateral contraído (solo íconos): preferencia del navegador, igual en todas las marcas. */
+const SIDE_KEY = "admin:side";
+const sideListeners = new Set<() => void>();
+function subscribeSide(cb: () => void) {
+  sideListeners.add(cb);
+  const onStorage = (e: StorageEvent) => { if (e.key === SIDE_KEY) cb(); };
+  window.addEventListener("storage", onStorage);
+  return () => { sideListeners.delete(cb); window.removeEventListener("storage", onStorage); };
+}
+function readSide(): boolean {
+  try { return localStorage.getItem(SIDE_KEY) === "mini"; } catch { return false; }
+}
+function setSide(mini: boolean) {
+  try { if (mini) localStorage.setItem(SIDE_KEY, "mini"); else localStorage.removeItem(SIDE_KEY); } catch { /* modo privado */ }
+  sideListeners.forEach((cb) => cb());
+}
+export function useSideCollapsed(): [boolean, (mini: boolean) => void] {
+  return [useSyncExternalStore(subscribeSide, readSide, () => false), setSide];
 }
 
 /** El menú marca la sección activa con usePathname, que en rutas dinámicas debe ir dentro de Suspense. */
@@ -64,6 +84,7 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const role = useRole();
   const db = useDb();
   const meUser = db?.state.phase === "ready" ? db.state.user : null;
+  const [mini, setMini] = useSideCollapsed();
   const meName = String(meUser?.user_metadata?.full_name ?? "").trim() || meUser?.email || "Tu cuenta";
 
   const main: Item[] = [
@@ -102,15 +123,15 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const customItems = custom.filter(allowed);
 
   const link = (i: Item) => (
-    <Link key={i.href} href={i.href} className={isOn(path, i) ? "on" : ""} aria-current={isOn(path, i) ? "page" : undefined}>
+    <Link key={i.href} href={i.href} className={isOn(path, i) ? "on" : ""} aria-current={isOn(path, i) ? "page" : undefined} title={mini ? i.label : undefined}>
       {i.icon}
-      {i.label}
+      <span className="a-lbl">{i.label}</span>
       {!!i.count && <span className="cnt">{i.count}</span>}
     </Link>
   );
 
   return (
-    <div className="a-shell">
+    <div className={`a-shell${mini ? " mini" : ""}`}>
       <a className="a-skip" href="#contenido">Saltar al contenido</a>
       <aside className="a-side" aria-label="Menú del panel">
         <div className="a-brand">
@@ -119,26 +140,39 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
             <b>{tenant.name}</b>
             <p className="a-cap">{tenant.panelSubtitle ?? PANEL_SUBTITLE}</p>
           </div>
+          <button
+            type="button"
+            className="a-side-toggle"
+            onClick={() => setMini(!mini)}
+            aria-expanded={!mini}
+            aria-label={mini ? "Expandir menú" : "Contraer menú"}
+            title={mini ? "Expandir menú" : "Contraer menú"}
+          >
+            <AISidebar />
+          </button>
         </div>
         <nav className="a-nav stack g1" aria-label="Secciones">
           {main.filter(allowed).map(link)}
-          {storeItems.length > 0 && <p className="a-navlabel">Tu tienda</p>}
+          {storeItems.length > 0 && <p className="a-navlabel"><span className="a-lbl">Tu tienda</span></p>}
           {storeItems.map(link)}
-          {customItems.length > 0 && <p className="a-navlabel">A medida</p>}
+          {customItems.length > 0 && <p className="a-navlabel"><span className="a-lbl">A medida</span></p>}
           {customItems.map(link)}
-          {configItems.length > 0 && <p className="a-navlabel">Configuración</p>}
+          {configItems.length > 0 && <p className="a-navlabel"><span className="a-lbl">Configuración</span></p>}
           {configItems.map(link)}
         </nav>
-        <div className="stack g2" style={{ marginTop: "auto", paddingTop: 20 }}>
-          <Link className={`a-me ${isOn(path, { href: "/admin/perfil" }) ? "on" : ""}`} href="/admin/perfil" aria-current={isOn(path, { href: "/admin/perfil" }) ? "page" : undefined}>
+        <div className="a-side-foot stack g2">
+          <Link className={`a-me ${isOn(path, { href: "/admin/perfil" }) ? "on" : ""}`} href="/admin/perfil" aria-current={isOn(path, { href: "/admin/perfil" }) ? "page" : undefined} title={mini ? `${meName} · Mi perfil` : undefined}>
             <span className="a-me-av" aria-hidden="true">{initials(meName)}</span>
             <span className="a-me-txt">
               <b>{meName}</b>
               <span className="a-cap">Mi perfil</span>
             </span>
           </Link>
-          <a className="a-btn sm" href="/" target="_blank" rel="noreferrer">Ver tienda</a>
-          <SignOutButton />
+          <a className="a-btn sm" href="/" target="_blank" rel="noreferrer" title={mini ? "Ver tienda" : undefined}>
+            <AIExternal size="sm" />
+            <span className="a-lbl">Ver tienda</span>
+          </a>
+          <SignOutButton mini={mini} />
         </div>
       </aside>
       {canSee(role, path || "/admin") ? children : <NoPermission />}
