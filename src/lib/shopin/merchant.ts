@@ -151,7 +151,8 @@ export async function setupMerchant(b: Brand, developerEmail: string): Promise<M
       policy: p.returnsAccepted ? { type: "NUMBER_OF_DAYS_AFTER_DELIVERY", days: String(p.returnDays) } : { type: "NO_RETURNS" },
       returnPolicyUri: `${site}/cambios-y-devoluciones`,
       itemConditions: ["NEW"],
-      ...(p.returnsAccepted ? { returnShippingFee: fee, acceptDefectiveOnly: p.returnsOnlyDefects } : {}),
+      // returnMethods es obligatorio cuando se aceptan cambios: el cliente lo envía (courier/delivery) = BY_MAIL.
+      ...(p.returnsAccepted ? { returnMethods: ["BY_MAIL"], returnShippingFee: fee, acceptDefectiveOnly: p.returnsOnlyDefects } : {}),
     });
     if (!r.ok) warnings.push(`Devoluciones: ${r.error}`);
     else created.push("devoluciones");
