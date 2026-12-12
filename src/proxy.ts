@@ -54,19 +54,41 @@ const SHOPIN_LOGIN_PATH = "/app/ingresar";
 const OPEN_WITHOUT_SESSION = new Set([SHOPIN_LOGIN_PATH, "/app/clave"]);
 
 /**
+ * Verificación de sitio de Google (Merchant Center, Search Console) para el dominio de Shopin.
+ * SHOPIN_SITE_VERIFICATION = el valor de content de <meta name="google-site-verification">
+ * (varios separados por coma). Con eso la raíz responde una página mínima con las etiquetas
+ * que lleva a la landing; sin la variable, la raíz redirige como siempre.
+ */
+function verificationPage(): NextResponse | null {
+  const codes = (process.env.SHOPIN_SITE_VERIFICATION ?? "")
+    .split(",")
+    .map((c) => c.trim())
+    .filter((c) => /^[\w-]+$/.test(c));
+  if (!codes.length) return null;
+  const metas = codes.map((c) => `<meta name="google-site-verification" content="${c}">`).join("");
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Shopin</title>${metas}<meta http-equiv="refresh" content="0;url=${SHOPIN_LANDING}"><link rel="canonical" href="${SHOPIN_LANDING}"></head><body><a href="${SHOPIN_LANDING}">Shopin</a></body></html>`;
+  return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
+/**
  * Despliegue de Shopin (SHOPIN=1):
  * - /app es el panel del equipo: no se enlaza desde ninguna web, nunca se indexa y la sesión de
  *   Supabase se refresca aquí (los Server Components no pueden escribir cookies). Sin sesión, todo
  *   /app va a la landing, salvo la entrada (/app/ingresar) y el enlace de clave nueva (/app/clave).
  * - /shopin/cron, /shopin/culqi, /shopin/telegram y /shopin/api siguen donde estaban (crons y webhooks).
  * - Los enlaces viejos del panel (/shopin y /shopin/…) redirigen a /app/… con su query.
- * - Todo lo demás (la raíz incluida) va a la landing en www.prep4sales.com/shopin.
+ * - Todo lo demás (la raíz incluida) va a la landing en www.prep4sales.com/shopin; la raíz muestra
+ *   antes las etiquetas de verificación de Google si SHOPIN_SITE_VERIFICATION está puesta.
  */
 async function shopin(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (SHOPIN_SERVER.test(pathname)) return NextResponse.next();
   if (pathname === "/shopin" || pathname.startsWith("/shopin/")) {
     return NextResponse.redirect(new URL(`/app${pathname.slice(7)}${search}`, request.url), 308);
+  }
+  if (pathname === "/") {
+    const page = verificationPage();
+    if (page) return page;
   }
   if (pathname !== "/app" && !pathname.startsWith("/app/")) return NextResponse.redirect(SHOPIN_LANDING, 307);
 
