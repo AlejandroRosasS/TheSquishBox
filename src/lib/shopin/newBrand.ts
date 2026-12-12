@@ -130,5 +130,6 @@ export function vercelEnv(opts: { slug: string; host: string | null; supabaseUrl
     "TELEGRAM_BOT_TOKEN=<token del bot nuevo de esta marca (@BotFather)>",
     "RESEND_API_KEY=<compartida del team, o igual que en thesquishbox>",
     "ALERTS_FROM_EMAIL=<compartida del team, o igual que en thesquishbox>",
+    "NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY=<compartida del team>",
   ].join("\n");
 }

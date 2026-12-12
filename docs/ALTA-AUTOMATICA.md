@@ -6,7 +6,7 @@ Shopin › Ficha de cada marca crea y maneja el proyecto de Vercel y la medició
 
 **Vercel (team):** Settings › Environment Variables › variables compartidas, enlazadas a cada proyecto de tienda y a shopin:
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `META_APP_ID`, `META_APP_SECRET`,
-`META_CONFIG_ID`, `RESEND_API_KEY`, `ALERTS_FROM_EMAIL`. Si un proyecto tiene su propia copia con el mismo nombre, gana la del proyecto:
+`META_CONFIG_ID`, `RESEND_API_KEY`, `ALERTS_FROM_EMAIL`, `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY` (mapa de /locales; en Google Cloud la clave debe permitir el dominio de cada marca). Si un proyecto tiene su propia copia con el mismo nombre, gana la del proyecto:
 bórrala para que mande la compartida.
 
 **Proyecto shopin:** `VERCEL_TOKEN` (token con alcance al team) y `VERCEL_TEAM_ID`. Opcional: `GA_ACCOUNT_ID` si la cuenta de servicio ve

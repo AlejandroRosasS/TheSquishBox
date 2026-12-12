@@ -31,6 +31,7 @@ export function VercelConnect({ slug }: { slug: string }) {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+  const [creating, setCreating] = useState(false);
   const router = useRouter();
   return (
     <div className="stack g3">
@@ -41,13 +42,15 @@ export function VercelConnect({ slug }: { slug: string }) {
           disabled={pending}
           onClick={() =>
             start(async () => {
+              setCreating(true);
               const r = await vercelCreateProject(slug);
+              setCreating(false);
               setMsg(r.ok ? { ok: true, text: `Proyecto «${slug}» creado y desplegando.${warn(r.warnings)}` } : { ok: false, text: r.message });
               if (r.ok) router.refresh();
             })
           }
         >
-          {pending ? "Creando…" : `Crear proyecto «${slug}» en Vercel`}
+          {pending && creating ? "Creando…" : `Crear proyecto «${slug}» en Vercel`}
         </button>
       </div>
       <form
