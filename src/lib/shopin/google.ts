@@ -30,6 +30,8 @@ export const SCOPES = {
   analyticsEdit: "https://www.googleapis.com/auth/analytics.edit",
   siteVerification: "https://www.googleapis.com/auth/siteverification",
   webmasters: "https://www.googleapis.com/auth/webmasters",
+  /** Merchant API (Merchant Center). */
+  content: "https://www.googleapis.com/auth/content",
 } as const;
 
 export async function googleToken(sa: ServiceAccount, scopes: string[]): Promise<string> {
@@ -90,7 +92,9 @@ export function explainGoogle(msg: string, status?: string): string {
         ? "Google Search Console API"
         : /analyticsdata/i.test(msg)
           ? "Google Analytics Data API"
-          : null;
+          : /merchantapi/i.test(msg)
+            ? "Merchant API"
+            : null;
   if (/has not been used|is disabled|SERVICE_DISABLED/i.test(msg)) return `Falta activar «${api ?? "la API"}» en Google Cloud (proyecto de la cuenta de servicio). (Google: ${msg})`;
   if (status === "PERMISSION_DENIED") return `La cuenta de servicio no tiene permiso suficiente (en Analytics debe ser Editor de la cuenta). (Google: ${msg})`;
   if (status === "NOT_FOUND" || status === "INVALID_ARGUMENT") return `Revisa el ID o el dato enviado. (Google: ${msg})`;

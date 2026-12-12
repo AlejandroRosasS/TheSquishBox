@@ -17,6 +17,7 @@ import { launchState } from "@/lib/shopin/launch";
 import { LaunchCard } from "@/components/shopin/Launch";
 import { VercelCard } from "@/components/shopin/VercelCard";
 import { vercelState } from "@/lib/shopin/vercelBrand";
+import { merchantConfigured } from "@/lib/shopin/merchant";
 import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 import { PlanMeters, planName } from "@/components/PlanMeters";
 import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
@@ -62,7 +63,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
   const launchCard = (
     <>
       <VercelCard b={b} v={vercel} canEdit={canEdit} />
-      <LaunchCard b={b} l={launch} canEdit={canEdit} vercelLinked={vercelLinked} />
+      <LaunchCard b={b} l={launch} canEdit={canEdit} vercelLinked={vercelLinked} merchantReady={merchantConfigured()} />
     </>
   );
   const cost = costs.ready ? costByBrand(d.all, costs, usage).get(b.id) : undefined;
