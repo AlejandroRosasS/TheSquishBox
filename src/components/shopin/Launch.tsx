@@ -9,7 +9,7 @@ const ICON: Record<Step["state"], string> = { done: "✓", todo: "○", unknown:
 const SR: Record<Step["state"], string> = { done: "Hecho", todo: "Falta", unknown: "No se pudo comprobar", optional: "Opcional" };
 
 /** Lista de lanzamiento: los pasos del plan con su estado detectado y los botones que reemplazan a los SQL. */
-export function LaunchCard({ b, l, canEdit, vercelLinked = false }: { b: Brand; l: Launch; canEdit: boolean; vercelLinked?: boolean }) {
+export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady = false }: { b: Brand; l: Launch; canEdit: boolean; vercelLinked?: boolean; merchantReady?: boolean }) {
   if (!l.ready) {
     return (
       <section className="a-card">
@@ -90,6 +90,7 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false }: { b: Brand; 
           {l.baseDomain && state("ga4") !== "done" && <GoogleButton slug={b.slug} kind="ga" />}
           {l.baseDomain && state("gsc") !== "done" && <GoogleButton slug={b.slug} kind="gsc" />}
           {l.baseDomain && b.status === "active" && state("gsc-sitemap") !== "done" && state("gsc") === "done" && <GoogleButton slug={b.slug} kind="sitemap" />}
+          {l.baseDomain && merchantReady && state("merchant") !== "done" && <GoogleButton slug={b.slug} kind="merchant" />}
           {l.demoHost && !l.cron && pilot && <CronButton slug={b.slug} host={l.demoHost} hasSecret={l.hasCronSecret} label="Crear cron de avisos" />}
           {l.cron && l.hasCronSecret && l.wwwHost && b.status === "active" && cronHost !== l.wwwHost && (
             <CronButton slug={b.slug} host={l.wwwHost} hasSecret label="Mover el cron de avisos a www" />

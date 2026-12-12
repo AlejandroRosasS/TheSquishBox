@@ -13,6 +13,7 @@ import { launchMarksKey } from "@/lib/shopin/launch";
 import { addDomain, createProject, getProject, linkShared, projectEnvValue, redeploy, vercelConfigured } from "@/lib/shopin/vercel";
 import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
 import { prepareSearchConsole, refreshStoreAt, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
+import { setupMerchant } from "@/lib/shopin/merchant";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -670,4 +671,26 @@ export async function searchConsoleSitemap(slug: string): Promise<{ ok: true; te
   await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), "gsc-sitemap": new Date().toISOString() }, updated_at: new Date().toISOString() });
   await audit(o.userId, "google.sitemap_submitted", c.id, { host: c.www });
   return { ok: true, text: "Sitemap enviado." };
+}
+
+/** Crea (o completa) la subcuenta de Merchant Center de la marca en la cuenta avanzada de Shopin. */
+export async function merchantSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const a = await shopinAccess();
+  const email = a.state === "ok" ? a.email : "";
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const r = await setupMerchant({ id: c.id, slug: c.slug, name: c.name, www: c.www, live: c.live }, email);
+  if (!r.ok) return { ok: false, message: r.message };
+  const db = serviceClient();
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), merchant: new Date().toISOString() }, updated_at: new Date().toISOString() });
+  await audit(o.userId, "google.merchant_setup", c.id, { account: r.accountId, created: r.created, warnings: r.warnings });
+  const parts = [`Listo: subcuenta ${r.accountId}.`];
+  if (r.created.length) parts.push(`Creado: ${r.created.join(", ")}.`);
+  if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
+  return { ok: true, text: parts.join(" ") };
 }

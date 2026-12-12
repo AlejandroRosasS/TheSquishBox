@@ -360,13 +360,13 @@ export async function launchState(b: Brand): Promise<Launch> {
         {
           id: "merchant",
           label: "Merchant Center y Customer Reviews",
-          state: st(isSet(seo.merchantId)),
-          detail: "Merchant ID en Admin › SEO › Avanzado",
+          state: st(isSet(seo.merchantId) || !!marks.merchant),
+          detail: marks.merchant && !isSet(seo.merchantId) ? "Subcuenta creada por Shopin. Falta Customer Reviews (Merchant ID en Admin › SEO › Avanzado)" : "Merchant ID en Admin › SEO › Avanzado",
           who: "alejandro",
           how: [
-            `Merchant Center › crear cuenta para la marca, país Perú, sitio https://${W} (se reclama con Analytics o Tag Manager).`,
-            "Envíos: tarifa fija solo Perú. Devoluciones: la página /cambios-y-devoluciones. Listados gratis: activado.",
-            "Copia el Merchant ID (arriba a la derecha) en Admin › SEO › Avanzado: eso activa Customer Reviews.",
+            "Botón «Crear Merchant Center» (abajo): crea la subcuenta de la marca en la cuenta avanzada de Shopin con negocio, sitio, envío, devoluciones, feed diario y listados gratis. Conviene verificar Search Console antes, para que el sitio quede reclamado.",
+            "A mano en Merchant Center: activar Customer Reviews en la subcuenta y copiar su Merchant ID en Admin › SEO › Avanzado; enlazar Google Ads si la marca lo usa.",
+            `Sin cuenta avanzada: crear la cuenta a mano, país Perú, sitio https://${W}, tarifa fija solo Perú, devoluciones /cambios-y-devoluciones y listados gratis.`,
           ],
           link: { href: "https://merchants.google.com/", label: "Abrir Merchant Center" },
         },

@@ -13,7 +13,11 @@ bórrala para que mande la compartida.
 más de una cuenta de Analytics.
 
 **Google Cloud (proyecto de la cuenta de servicio `GA_SERVICE_ACCOUNT`):** activar Google Analytics Admin API, Google Analytics Data API,
-Site Verification API y Google Search Console API. En Analytics, la cuenta de servicio debe ser **Editor** a nivel de cuenta.
+Site Verification API, Google Search Console API y Merchant API. En Analytics, la cuenta de servicio debe ser **Editor** a nivel de cuenta.
+
+**Merchant Center:** una cuenta «Shopin» convertida a **cuenta avanzada** (store builder), con la cuenta de servicio como
+**Administrador**, y `MERCHANT_ACCOUNT_ID` (su ID) en el proyecto shopin. La primera vez, el botón registra el proyecto de Google Cloud
+en la Merchant API con el correo de quien lo toca (Google tarda ~5 min en activarlo). Squish sigue en su propia cuenta, aparte.
 
 ## Lo que hace cada botón
 
@@ -28,7 +32,9 @@ Site Verification API y Google Search Console API. En Analytics, la cuenta de se
 | Crear Analytics automáticamente | Propiedad (Lima, PEN), flujo web, G- en SEO, secreto de Measurement Protocol, eventos clave `purchase` y `generate_lead`, retención 14 meses. Se puede repetir. |
 | Verificar Search Console | Etiqueta META en el SEO de la marca, refresca la tienda (`/api/store/refresh` con su `CRON_SECRET`), verifica `https://www.<dominio>/`, deja como propietario a quien tocó el botón y agrega la propiedad. |
 | Enviar sitemap | Con la marca en producción. |
+| Crear Merchant Center | Subcuenta de la marca en la cuenta avanzada (hereda las condiciones aceptadas): negocio, sitio (y lo reclama si Search Console ya está verificado), envío con la tarifa para Google, devoluciones de Textos › Envíos y cambios, feed diario `/feeds/google.xml` y listados gratis. Vínculo en `platform_settings` (`merchant:<marca>`). Se puede repetir. |
 
 ## Sigue a mano
 
-DNS en el registrador (los valores salen en la tarjeta Vercel), enlazar Search Console con Analytics, Merchant Center y Google Ads.
+DNS en el registrador (los valores salen en la tarjeta Vercel), enlazar Search Console con Analytics, Google Ads (y su enlace con
+Merchant Center), y Customer Reviews: activarlo en la subcuenta y pegar su Merchant ID en Admin › SEO › Avanzado.
