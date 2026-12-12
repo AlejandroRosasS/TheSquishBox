@@ -21,6 +21,7 @@ export const SHARED_KEYS = [
   "META_CONFIG_ID",
   "RESEND_API_KEY",
   "ALERTS_FROM_EMAIL",
+  "NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY",
 ] as const;
 
 export type VCall<T> = { ok: true; data: T } | { ok: false; error: string; code?: number; errCode?: string };
