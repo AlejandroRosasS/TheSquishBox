@@ -19,7 +19,7 @@ Site Verification API, Google Search Console API y Merchant API. En Analytics, l
 **Administrador**, y `MERCHANT_ACCOUNT_ID` (su ID) en el proyecto shopin. La primera vez, el botón registra el proyecto de Google Cloud
 en la Merchant API con el correo de quien lo toca (Google tarda ~5 min en activarlo). Squish sigue en su propia cuenta, aparte.
 Para verificar shopin.prep4sales.com en esa cuenta: «Add an HTML tag», copiar el valor de `content` a `SHOPIN_SITE_VERIFICATION`
-en el proyecto shopin (varios separados por coma), Redeploy y luego Verify: la raíz muestra la etiqueta y lleva a la landing.
+en el proyecto shopin (varios separados por coma), Redeploy y luego Verify: la raíz muestra la etiqueta y un enlace a la landing (sin salto automático).
 
 ## Lo que hace cada botón
 
