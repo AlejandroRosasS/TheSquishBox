@@ -177,7 +177,7 @@ const G_LABEL = {
 } as const;
 
 /** Botones de Google que hace Shopin con su cuenta de servicio. */
-export function GoogleButton({ slug, kind }: { slug: string; kind: keyof typeof G }) {
+export function GoogleButton({ slug, kind, label }: { slug: string; kind: keyof typeof G; label?: string }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -195,7 +195,7 @@ export function GoogleButton({ slug, kind }: { slug: string; kind: keyof typeof 
           })
         }
       >
-        {pending ? "Un momento…" : G_LABEL[kind]}
+        {pending ? "Un momento…" : (label ?? G_LABEL[kind])}
       </button>
       <Status msg={msg} />
     </div>

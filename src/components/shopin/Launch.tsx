@@ -90,7 +90,13 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
           {l.baseDomain && state("ga4") !== "done" && <GoogleButton slug={b.slug} kind="ga" />}
           {l.baseDomain && state("gsc") !== "done" && <GoogleButton slug={b.slug} kind="gsc" />}
           {l.baseDomain && b.status === "active" && state("gsc-sitemap") !== "done" && state("gsc") === "done" && <GoogleButton slug={b.slug} kind="sitemap" />}
-          {l.baseDomain && merchantReady && state("merchant") !== "done" && <GoogleButton slug={b.slug} kind="merchant" />}
+          {l.baseDomain && merchantReady && (
+            <GoogleButton
+              slug={b.slug}
+              kind="merchant"
+              label={state("merchant") === "done" ? "Completar o revisar Merchant Center" : undefined}
+            />
+          )}
           {l.demoHost && !l.cron && pilot && <CronButton slug={b.slug} host={l.demoHost} hasSecret={l.hasCronSecret} label="Crear cron de avisos" />}
           {l.cron && l.hasCronSecret && l.wwwHost && b.status === "active" && cronHost !== l.wwwHost && (
             <CronButton slug={b.slug} host={l.wwwHost} hasSecret label="Mover el cron de avisos a www" />
