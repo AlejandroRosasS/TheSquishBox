@@ -11,6 +11,8 @@ import { RecoItem, ScoreCard } from "@/components/seo/SeoReco";
 import { accessFrom } from "@/lib/seo/access";
 import { brandAudit } from "@/lib/seo/brandAudit";
 import { seoInsights, INSIGHT_LABEL } from "@/lib/seo/insights";
+import { changesFrom, salesFrom } from "@/lib/seo/deluxe";
+import { ChangesList, SalesSummary } from "@/components/seo/SeoDeluxe";
 
 type Params = Promise<{ slug: string }>;
 type Search = Promise<{ p?: string }>;
@@ -32,12 +34,17 @@ async function SeoAnalysis({ params, searchParams }: { params: Params; searchPar
   const n = Number(sp.p);
   const days = isPeriod(n) ? n : 28;
   const db = serviceClient();
-  const [{ data: t }, { data, error }, acc, base] = await Promise.all([
+  const [{ data: t }, { data, error }, acc, base, ch, sales] = await Promise.all([
     db.from("tenants").select("name").eq("slug", slug).maybeSingle(),
     db.rpc("seo_report", { tenant_slug: slug, n_days: days }),
     db.rpc("seo_access", { tenant_slug: slug }),
     db.rpc("seo_report", { tenant_slug: slug, n_days: 28 }),
+    db.rpc("seo_changes_report", { tenant_slug: slug, n_days: 486 }),
+    db.rpc("seo_sales", { tenant_slug: slug, n_days: days }),
   ]);
+  // Fases 3 y 4 (migración 0039): Shopin ve todo, sin importar el plan de la marca.
+  const changes = ch.error ? null : changesFrom(ch.data);
+  const s = sales.error ? null : salesFrom(sales.data);
   const r = error ? null : reportFrom(data);
   const r28 = base.error ? null : reportFrom(base.data);
   const a = accessFrom(acc.error ? null : acc.data);
@@ -72,7 +79,23 @@ async function SeoAnalysis({ params, searchParams }: { params: Params; searchPar
               {audit.checks.map((c) => <RecoItem key={c.key} full r={{ key: c.key, tag: "Puntaje SEO", level: c.level, title: c.title, fact: c.fact, why: c.why, action: c.action }} />)}
             </section>
           )}
-          <SeoSummary r={r} nav={{ period: days, linkBase: `/app/m/${slug}/seo` }} />
+          <SeoSummary r={r} nav={{ period: days, linkBase: `/app/m/${slug}/seo` }} marks={changes?.changes.filter((c) => c.day >= r.from).map((c) => ({ day: c.day, label: c.label }))} />
+          <section className="a-card stack g3">
+            <h2 className="a-h2">Ventas desde Google (GA4) · Deluxe</h2>
+            {!s ? (
+              <p className="a-cap">Corre la migración 0039_seo_deluxe.sql para ver las ventas desde Google.</p>
+            ) : !s.connected ? (
+              <p className="a-cap">La marca no tiene ID de propiedad de GA4 en su Ficha.</p>
+            ) : !s.ga?.until ? (
+              <p className="a-cap">{s.ga?.status === "error" ? `GA4: ${s.ga.error}` : "Todavía no se sincroniza GA4: usa «Sincronizar ahora» en la Ficha o espera al cron de la mañana."}</p>
+            ) : (
+              <SalesSummary s={s} />
+            )}
+          </section>
+          <section className="a-card flush">
+            <div className="a-card-h"><h2 className="a-h2">Cambios y qué hizo Google · Deluxe</h2></div>
+            {changes ? <ChangesList r={changes} origin={r.pages[0]?.page ? new URL(r.pages[0].page).origin : null} /> : <p className="a-cap" style={{ padding: "12px 20px" }}>Corre la migración 0039_seo_deluxe.sql para ver el historial de cambios.</p>}
+          </section>
           <section className="a-card flush stack g3">
             <div className="a-card-h"><h2 className="a-h2">Palabras clave objetivo</h2></div>
             <KeywordTable r={r} />

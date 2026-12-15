@@ -15,6 +15,7 @@ import { seoAudit } from "@/lib/seo/audit";
 import { seoInsights, INSIGHT_LABEL } from "@/lib/seo/insights";
 import { fmtDay } from "@/lib/seo/report";
 import { useToday } from "@/lib/useToday";
+import { PLAN_LABEL } from "@/lib/plans";
 import { Locked } from "@/components/seo/SeoReport";
 import { LEVEL_ST, RecoItem, ScoreCard, type Reco } from "@/components/seo/SeoReco";
 
@@ -22,6 +23,7 @@ import { LEVEL_ST, RecoItem, ScoreCard, type Reco } from "@/components/seo/SeoRe
 export function PlanNote({ access }: { access: SeoAccess | null }) {
   const today = useToday();
   if (!access || !today) return null;
+  if (access.preview) return <p className="a-banner info" role="status">Vista {PLAN_LABEL[access.preview]} activada desde Shopin: así ve esta sección una tienda en plan {PLAN_LABEL[access.preview]}.</p>;
   if (access.previewFree) return <p className="a-banner info" role="status">Vista Free activada desde Shopin: así ve esta sección una tienda en plan Free.</p>;
   if (inTrial(access, today)) {
     return (

@@ -53,7 +53,7 @@ function AILockIcon() {
   );
 }
 
-function Delta({ d }: { d: { text: string; good: boolean | null } | null }) {
+export function Delta({ d }: { d: { text: string; good: boolean | null } | null }) {
   if (!d) return null;
   const color = d.good == null ? "var(--a-text-2)" : d.good ? "#1F6B35" : "#B42318";
   return <span style={{ color, fontWeight: 600 }}>{d.text}</span>;
@@ -104,7 +104,10 @@ function addDays(ymd: string, days: number) {
 }
 
 /** Gráfico de una cantidad por día. Los días sin fila de Google cuentan 0 (no hubo impresiones). */
-function DailyChart({ label, points, from, to, pick, color, prelimFrom }: { label: string; points: SeriesPoint[]; from: string; to: string; pick: (p: SeriesPoint) => number; color: string; prelimFrom: string }) {
+/** Cambios de la tienda para marcar sobre el gráfico (fase 3, Deluxe). */
+export type ChartMark = { day: string; label: string };
+
+function DailyChart({ label, points, from, to, pick, color, prelimFrom, marks }: { label: string; points: SeriesPoint[]; from: string; to: string; pick: (p: SeriesPoint) => number; color: string; prelimFrom: string; marks?: ChartMark[] }) {
   const byDay = new Map(points.map((p) => [p.day, pick(p)]));
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
@@ -132,6 +135,13 @@ function DailyChart({ label, points, from, to, pick, color, prelimFrom }: { labe
             <text x={L - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill="var(--a-text-2)">{fmtInt(t)}</text>
           </g>
         ))}
+        {groupMarks(marks, days).map((m) => (
+          <g key={m.day}>
+            <title>{`${fmtDay(m.day)}: ${m.labels.join(" · ")}`}</title>
+            <line x1={x(m.i)} x2={x(m.i)} y1={T} y2={H - B} stroke="#8A5CF6" strokeWidth={1.5} strokeDasharray="3 3" />
+            <path d={`M${x(m.i) - 5},${T - 2} L${x(m.i) + 5},${T - 2} L${x(m.i)},${T + 6} Z`} fill="#8A5CF6" />
+          </g>
+        ))}
         {solid.length > 1 && <path d={path(solid)} fill="none" stroke={color} strokeWidth={2} />}
         {pre.length > 1 && <path d={path(pre)} fill="none" stroke={color} strokeWidth={2} strokeDasharray="4 4" opacity={0.7} />}
         <text x={L} y={H - 4} fontSize={11} fill="var(--a-text-2)">{fmtDay(from)}</text>
@@ -141,7 +151,15 @@ function DailyChart({ label, points, from, to, pick, color, prelimFrom }: { labe
   );
 }
 
-function Kpi({ label, value, sub, d }: { label: string; value: string; sub?: ReactNode; d?: { text: string; good: boolean | null } | null }) {
+/** Un marcador por día (varios cambios el mismo día van juntos). */
+function groupMarks(marks: ChartMark[] | undefined, days: string[]) {
+  if (!marks?.length) return [];
+  const by = new Map<string, string[]>();
+  for (const m of marks) if (days.includes(m.day)) by.set(m.day, [...(by.get(m.day) ?? []), m.label]);
+  return [...by.entries()].map(([day, labels]) => ({ day, i: days.indexOf(day), labels: labels.length > 4 ? [...labels.slice(0, 4), `y ${labels.length - 4} más`] : labels }));
+}
+
+export function Kpi({ label, value, sub, d }: { label: string; value: string; sub?: ReactNode; d?: { text: string; good: boolean | null } | null }) {
   return (
     <div className="kpi">
       <span className="l">{label}</span>
@@ -152,7 +170,7 @@ function Kpi({ label, value, sub, d }: { label: string; value: string; sub?: Rea
 }
 
 /** Resumen: números, gráfico, marca vs genéricas, páginas y consultas. */
-export function SeoSummary({ r, nav, keywordsHref, gate }: { r: Report; nav: PeriodNav; keywordsHref?: string; gate?: Gate }) {
+export function SeoSummary({ r, nav, keywordsHref, gate, marks, changesHref }: { r: Report; nav: PeriodNav; keywordsHref?: string; gate?: Gate; marks?: ChartMark[]; changesHref?: string }) {
   const can = gate?.can;
   const lockedRows = (n: number, lim: number | null | undefined) => (lim == null ? n : Math.min(n, lim));
   const pageShown = lockedRows(Math.min(15, r.pages.length), can?.pages);
@@ -199,9 +217,9 @@ export function SeoSummary({ r, nav, keywordsHref, gate }: { r: Report; nav: Per
 
           {chartOk ? (
             <section className="a-card stack g4" aria-label="Evolución diaria">
-              <DailyChart label="Veces mostrada" points={r.series} from={r.from} to={r.to} pick={(p) => p.impressions} color="#3E6DB5" prelimFrom={prelimFrom} />
-              <DailyChart label="Clics" points={r.series} from={r.from} to={r.to} pick={(p) => p.clicks} color="#1F6B35" prelimFrom={prelimFrom} />
-              <p className="a-cap">La línea punteada son días preliminares.</p>
+              <DailyChart label="Veces mostrada" points={r.series} from={r.from} to={r.to} pick={(p) => p.impressions} color="#3E6DB5" prelimFrom={prelimFrom} marks={marks} />
+              <DailyChart label="Clics" points={r.series} from={r.from} to={r.to} pick={(p) => p.clicks} color="#1F6B35" prelimFrom={prelimFrom} marks={marks} />
+              <p className="a-cap">La línea punteada son días preliminares.{marks?.length ? <> Las marcas moradas son cambios en tu tienda (pasa el mouse para verlos){changesHref ? <>; el detalle está en <Link href={changesHref}>Cambios</Link></> : null}.</> : null}</p>
             </section>
           ) : (
             <section className="a-card" aria-label="Evolución diaria">

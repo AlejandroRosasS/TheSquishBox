@@ -5,6 +5,7 @@ import { readConfig } from "@/lib/alerts/server";
 import { telegram } from "@/lib/alerts/channels";
 import { accessFrom, inTrial } from "./access";
 import { seoAudit } from "./audit";
+import { fmtSoles, salesFrom } from "./deluxe";
 import { seoInsights } from "./insights";
 import { delta, fmtDay, fmtInt, fmtPos, posDelta, reportFrom, type SeoReport } from "./report";
 
@@ -134,6 +135,16 @@ export async function sendSeoDigest(db: SupabaseClient, origin: string, now: num
       const kws = w.keywords.filter((k) => k.active);
       const top10 = kws.filter((k) => k.position != null && k.position <= 10).length;
       const todo = seoInsights(r28, r).slice(0, 3);
+      // Deluxe: ventas desde Google de la semana (GA4, migración 0039).
+      let salesLine = "";
+      if (a.can.sales) {
+        const sr = await db.rpc("seo_sales", { tenant_slug: slug, n_days: 7 });
+        const sv = sr.error ? null : salesFrom(sr.data);
+        if (sv?.ga?.until && sv.totals.sessions > 0) {
+          const o = sv.totals.orders + sv.totals.whatsapp;
+          salesLine = `• Desde Google: ${fmtInt(sv.totals.sessions)} visitas, ${fmtInt(o)} ${o === 1 ? "pedido o consulta" : "pedidos o consultas"}${sv.totals.revenue > 0 ? ` y ${fmtSoles(sv.totals.revenue)} en ventas` : ""}`;
+        }
+      }
       const lines = [
         `📊 Tu semana en Google · ${brand}`,
         `Del ${fmtDay(w.from)} al ${fmtDay(w.to)}:`,
@@ -143,6 +154,7 @@ export async function sendSeoDigest(db: SupabaseClient, origin: string, now: num
         top && top.clicks > 0 ? `• La búsqueda que más te trajo: «${top.query}» (${fmtInt(top.clicks)} clics)` : "",
         fresh7.length ? `• ${fresh7.length} ${fresh7.length === 1 ? "búsqueda nueva" : "búsquedas nuevas"}: ${fresh7.slice(0, 3).map((q) => `«${q.query}»`).join(", ")}` : "",
         kws.length ? `• Tus palabras clave en el top 10: ${top10} de ${kws.length}` : "",
+        salesLine,
         todo.length ? `\nQué hacer esta semana:\n${todo.map((i, n) => `${n + 1}. ${i.title}`).join("\n")}` : "",
         score != null ? `\nPuntaje SEO de tu tienda: ${score}/100` : "",
       ].filter(Boolean);
