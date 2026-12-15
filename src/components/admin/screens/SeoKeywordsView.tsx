@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import Link from "next/link";
+import { SeoTabs } from "../SeoTabs";
 import { AdminPage, Switch } from "../AdminPage";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { useDb } from "../DbContext";
@@ -112,8 +112,8 @@ export function SeoKeywordsView() {
           <h1 className="a-h1">Palabras clave</h1>
           <p className="a-sub">Las búsquedas por las que quieres que Google muestre tu tienda. Agrúpalas para ver qué estrategia funciona. No son la etiqueta «keywords» del HTML: Google no la usa.</p>
         </div>
-        <Link className="a-btn sm" href="/admin/seo/google">Resumen de Google</Link>
       </div>
+      <SeoTabs current="/admin/seo/palabras" />
 
       {state === "nodb" && <p className="a-banner warn">Disponible cuando la tienda está conectada a la base de datos.</p>}
       {state === "loading" && <p className="a-cap" role="status">Cargando…</p>}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AdminPage } from "../AdminPage";
 import { useSeoReport } from "../useSeoReport";
+import { SeoTabs } from "../SeoTabs";
 import { SeoSummary } from "@/components/seo/SeoReport";
 
 /** Admin › SEO › Resumen de Google: cómo evoluciona la tienda en la búsqueda de Google (Search Console). */
@@ -17,6 +18,7 @@ export function SeoGoogleView() {
           <p className="a-sub">Cuántas veces Google mostró tu tienda, cuántos entraron y por qué búsquedas. Se actualiza solo cada mañana.</p>
         </div>
       </div>
+      <SeoTabs current="/admin/seo/google" />
       {state === "nodb" && <p className="a-banner warn">Disponible cuando la tienda está conectada a la base de datos.</p>}
       {state === "loading" && <p className="a-cap" role="status">Cargando…</p>}
       {state === "missing" && <p className="a-banner warn">Esta sección todavía no está activa para tu tienda.</p>}
