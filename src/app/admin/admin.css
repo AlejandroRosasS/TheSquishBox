@@ -115,6 +115,8 @@
 .a-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--a-sunken); border-radius: 10px; padding: 3px; gap: 2px; }
 .a-seg button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-weight: 600; font-size: 13px; color: var(--a-text-2); cursor: pointer; white-space: nowrap; }
 .a-seg button.on { background: var(--a-surface); color: var(--a-text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.a-seg a { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 14px; border-radius: 8px; font-weight: 600; font-size: 13px; color: var(--a-text-2); text-decoration: none; white-space: nowrap; }
+.a-seg a.on { background: var(--a-surface); color: var(--a-text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 
 .st { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -166,6 +168,7 @@ a.a-tr:hover { background: #FAFAF8; }
 @container page (max-width: 760px) { .kv { grid-template-columns: 112px minmax(0, 1fr); } }
 .a-banner { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; font-size: 14px; }
 .a-banner.warn { background: var(--a-amber-bg); color: #5E3305; border: 1px solid #F0D2A8; }
+.a-banner.info { background: var(--a-blue-bg); color: var(--a-text); border: 1px solid var(--a-border); }
 .a-banner.err { background: var(--a-red-bg); color: #7A1A12; border: 1px solid #F3C4BE; }
 .a-banner.ok { background: var(--a-green-bg); color: #164D27; border: 1px solid #BFE0C8; }
 .a-banner.info { background: var(--a-blue-bg); color: #173C9E; border: 1px solid #C7D5FA; }
@@ -776,3 +779,8 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .a-nav a.a-sub { height: 38px; min-height: 38px; font-size: 13px; }
 @media (pointer: coarse) { .a-nav a.a-sub { height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .a-nav .a-caret { transition: none; } }
+/* Pestañas de SEO (links): misma área táctil que .a-tabs. */
+.a-tabs a { min-height: 44px; }
+.a-tabs a:focus-visible { outline: 2px solid var(--a-text); outline-offset: 1px; }
+.seo-tabs { margin-bottom: 4px; }
+@container page (max-width: 760px) { .a-tabs a { padding: 4px 8px; white-space: normal; line-height: 1.2; text-align: center; } }

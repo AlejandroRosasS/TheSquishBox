@@ -21,8 +21,13 @@ import { merchantConfigured } from "@/lib/shopin/merchant";
 import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 import { PlanMeters, planName } from "@/components/PlanMeters";
 import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
+import { SeoCard } from "@/components/shopin/SeoCard";
+import { FoldCard } from "@/components/shopin/FoldCard";
 
 type Search = Promise<{ creada?: string; cron?: string }>;
+
+/** «Sincronizar ahora» (Inteligencia SEO) puede tardar hasta un minuto. */
+export const maxDuration = 60;
 
 export default function FichaPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   return (
@@ -98,8 +103,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
       {b.status === "pilot" && launchCard}
 
       <div className="a-grid2">
-        <section className="a-card">
-          <h2 className="a-label">Datos</h2>
+        <FoldCard id="datos" title="Datos">
           <dl className="shp-kv">
             <dt>Dominio</dt>
             <dd>
@@ -113,9 +117,8 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             <dt>Instagram</dt>
             <dd>{b.ig ? `@${b.ig.username} · ${b.ig.status === "ok" ? "conectado" : b.ig.status} · sync ${ago(b.ig.lastSyncAt, now)}` : "No conectado"}</dd>
           </dl>
-        </section>
-        <section className="a-card">
-          <h2 className="a-label">Plan y cobro</h2>
+        </FoldCard>
+        <FoldCard id="plan-y-cobro" title="Plan y cobro">
           <dl className="shp-kv">
             <dt>Plan</dt>
             <dd>{d.usage ? planName(d.usage) : b.plan ?? "Sin plan (piloto)"}</dd>
@@ -146,11 +149,10 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             )}
           </dl>
           <p className="a-cap">Registrar pagos y suspender llega en la fase S3.</p>
-        </section>
+        </FoldCard>
       </div>
 
-      <section className="a-card">
-        <h2 className="a-label">Plan y consumo de este mes</h2>
+      <FoldCard id="plan-y-consumo-de-este-mes" title="Plan y consumo de este mes">
         {d.usage ? (
           <>
             <BrandPlanForm
@@ -173,24 +175,26 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         ) : (
           <p className="a-cap">Falta correr la migración 0029 en Supabase.</p>
         )}
-      </section>
+      </FoldCard>
 
-      <div className="kpis">
-        <div className="kpi"><span className="l">Pedidos 7 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d7.orders}</strong><span className="a-cap">{money(b.d7.sales)} en ventas</span></div>
-        <div className="kpi"><span className="l">Pedidos 30 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d30.orders}</strong><span className="a-cap">{money(b.d30.sales)} en ventas</span></div>
-        <div className="kpi"><span className="l">Último pedido</span><strong style={{ fontSize: 20 }}>{ago(b.lastOrderAt, now)}</strong><span className="a-cap">{date(b.lastOrderAt, true)}</span></div>
-      </div>
+      <FoldCard id="pedidos" title="Pedidos">
+        <div className="kpis">
+          <div className="kpi"><span className="l">Pedidos 7 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d7.orders}</strong><span className="a-cap">{money(b.d7.sales)} en ventas</span></div>
+          <div className="kpi"><span className="l">Pedidos 30 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d30.orders}</strong><span className="a-cap">{money(b.d30.sales)} en ventas</span></div>
+          <div className="kpi"><span className="l">Último pedido</span><strong style={{ fontSize: 20 }}>{ago(b.lastOrderAt, now)}</strong><span className="a-cap">{date(b.lastOrderAt, true)}</span></div>
+        </div>
+      </FoldCard>
 
-      <section className="a-card">
-        <h2 className="a-label">Oportunidades</h2>
+      <FoldCard id="oportunidades" title="Oportunidades">
         <Opportunities list={opps} />
         <p className="a-cap">
           Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/app/oportunidades">Ver todas las marcas</Link>
         </p>
-      </section>
+      </FoldCard>
 
-      <section className="a-card">
-        <h2 className="a-label">Tráfico (Google Analytics)</h2>
+      <SeoCard slug={b.slug} serviceEmail={gaServiceEmail()} />
+
+      <FoldCard id="trafico-google-analytics" title="Tráfico (Google Analytics)">
         {!gaConfigured() ? (
           <p className="a-sub">Falta la cuenta de servicio de Google (variable GA_SERVICE_ACCOUNT en el proyecto de Shopin).</p>
         ) : !b.ga ? (
@@ -215,26 +219,23 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             </p>
           </>
         )}
-      </section>
+      </FoldCard>
 
       {ins?.ok && (
         <div className="shp-pair">
-          <section className="a-card">
-            <h2 className="a-label">Embudo de compra · 30 días</h2>
+          <FoldCard id="embudo-de-compra-30-dias" title="Embudo de compra · 30 días">
             <Funnel ins={ins} />
             <p className="a-cap">Personas únicas por paso, según Google Analytics. «Pago confirmado» se mide desde el servidor al confirmar el pago.</p>
-          </section>
-          <section className="a-card">
-            <h2 className="a-label">De dónde vienen · 30 días</h2>
+          </FoldCard>
+          <FoldCard id="de-donde-vienen-30-dias" title="De dónde vienen · 30 días">
             <Channels ins={ins} />
             <p className="a-cap">Pedidos = pedidos registrados en la web desde esa fuente. Pagos = pagos confirmados. WhatsApp = clics al botón de WhatsApp.</p>
-          </section>
+          </FoldCard>
         </div>
       )}
 
       <div className="a-grid2">
-        <section className="a-card">
-          <h2 className="a-label">Equipo</h2>
+        <FoldCard id="equipo" title="Equipo">
           <ul className="shp-list">
             {d.members.map((m) => (
               <li key={m.email}>
@@ -247,9 +248,8 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             ))}
             {d.members.length === 0 && <li className="muted">Sin usuarios.</li>}
           </ul>
-        </section>
-        <section className="a-card">
-          <h2 className="a-label">Módulos</h2>
+        </FoldCard>
+        <FoldCard id="modulos" title="Módulos">
           <ul className="shp-list">
             {d.modules.map((m) => (
               <li key={m.label}>
@@ -261,9 +261,8 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
               </li>
             ))}
           </ul>
-        </section>
-        <section className="a-card">
-          <h2 className="a-label">Videos en productos (plan Deluxe)</h2>
+        </FoldCard>
+        <FoldCard id="videos-en-productos-plan-deluxe" title="Videos en productos (plan Deluxe)">
           <p className="a-cap">Se prenden y apagan solos con el plan Deluxe. Aquí solo para excepciones.</p>
           {d.video ? (
             <VideoModuleForm
@@ -276,11 +275,10 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           ) : (
             <p className="a-cap">Falta correr la migración 0028 en Supabase.</p>
           )}
-        </section>
+        </FoldCard>
       </div>
 
-      <section className="a-card">
-        <h2 className="a-label">Avisos que fallaron</h2>
+      <FoldCard id="avisos-que-fallaron" title="Avisos que fallaron">
         {d.alerts.length === 0 ? (
           <p className="a-sub">Ninguno. Todos los avisos de pedidos salieron bien.</p>
         ) : (
@@ -296,10 +294,9 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             ))}
           </ul>
         )}
-      </section>
+      </FoldCard>
 
-      <section className="a-card">
-        <h2 className="a-label">Historial en Shopin</h2>
+      <FoldCard id="historial-en-shopin" title="Historial en Shopin">
         {d.audit.length === 0 ? (
           <p className="a-sub">Todavía nadie cambió nada de esta marca desde Shopin.</p>
         ) : (
@@ -312,7 +309,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             ))}
           </ul>
         )}
-      </section>
+      </FoldCard>
       {b.status !== "pilot" && launchCard}
     </ShopinShell>
   );

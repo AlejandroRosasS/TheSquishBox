@@ -694,3 +694,15 @@ export async function merchantSetup(slug: string): Promise<{ ok: true; text: str
   if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
   return { ok: true, text: parts.join(" ") };
 }
+
+/** Inteligencia SEO: sincroniza ya los datos de Search Console de una marca (sin esperar el cron de la mañana). */
+export async function seoSyncNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (!serviceConfigured()) return { ok: false, message: "Falta SUPABASE_SECRET_KEY en el proyecto de Shopin." };
+  const { syncSeo } = await import("@/lib/seo/gscSync");
+  const [line] = await syncSeo({ slug, budgetMs: 45_000 });
+  if (!line) return { ok: false, message: "No existe esa marca." };
+  if (line.status === "ok") return { ok: true, text: `Listo: ${line.line}` };
+  return { ok: false, message: line.line };
+}

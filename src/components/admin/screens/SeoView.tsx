@@ -4,6 +4,7 @@
 import { ImageSizeHint } from "../ImageSize";
 import { isContactForm, PARTY_ROUTE } from "@/lib/customOrder";
 import { useId, useMemo } from "react";
+import { SeoTabs } from "../SeoTabs";
 import type { Seo, SeoPage } from "@/lib/types";
 import { asset } from "@/lib/assets";
 import { applyTemplate, linePath, lineSeoKey, publicLines, SEO_LIMITS } from "@/lib/seo";
@@ -216,6 +217,7 @@ export function SeoView() {
           <p className="a-sub">Cómo aparece tu tienda en Google y cuando alguien comparte un link por WhatsApp, Instagram o Facebook.</p>
         </div>
       </div>
+      <SeoTabs current="/admin/seo" />
 
       <div className="a-cols">
         <div className="stack g5">
