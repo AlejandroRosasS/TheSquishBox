@@ -21,8 +21,12 @@ import { merchantConfigured } from "@/lib/shopin/merchant";
 import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 import { PlanMeters, planName } from "@/components/PlanMeters";
 import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
+import { SeoCard } from "@/components/shopin/SeoCard";
 
 type Search = Promise<{ creada?: string; cron?: string }>;
+
+/** «Sincronizar ahora» (Inteligencia SEO) puede tardar hasta un minuto. */
+export const maxDuration = 60;
 
 export default function FichaPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   return (
@@ -188,6 +192,8 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/app/oportunidades">Ver todas las marcas</Link>
         </p>
       </section>
+
+      <SeoCard slug={b.slug} serviceEmail={gaServiceEmail()} />
 
       <section className="a-card">
         <h2 className="a-label">Tráfico (Google Analytics)</h2>
