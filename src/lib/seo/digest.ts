@@ -155,7 +155,7 @@ export async function sendSeoDigest(db: SupabaseClient, origin: string, now: num
       `📈 Tu tienda en Google · ${brand}`,
       `En los últimos 28 días Google te mostró ${fmtInt(tt.impressions)} veces${dl(delta(tt.impressions, tt.prev_impressions))} y ${fmtInt(tt.clicks)} ${tt.clicks === 1 ? "persona entró" : "personas entraron"} a tu tienda.`,
       score != null ? `Tu puntaje SEO: ${score}/100.` : "",
-      opps.length ? `\nEncontramos ${opps.length} ${opps.length === 1 ? "oportunidad" : "oportunidades"} para crecer. La primera: ${opps[0].title}.\nMíralas todas, con qué hacer en cada una, con Pro.` : "\nCon Pro recibes este informe cada semana, con qué hacer para crecer.",
+      opps.length ? `\nEncontramos ${opps.length} ${opps.length === 1 ? "oportunidad" : "oportunidades"} para crecer.${a.can.opportunities ? ` La primera: ${opps[0].title}.` : ""}\nMíralas todas, con qué hacer en cada una, con Pro.` : "\nCon Pro recibes este informe cada semana, con qué hacer para crecer.",
     ].filter(Boolean);
     await notify("monthly", today.slice(0, 7), lines.join("\n"));
   }

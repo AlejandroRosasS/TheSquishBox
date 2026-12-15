@@ -41,7 +41,7 @@ export type SeoRules = Record<PlanId, SeoPlanRules> & {
 };
 
 export const DEFAULT_SEO_RULES: SeoRules = {
-  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 1, checks: 3, chart: false, report: "monthly", alerts: false },
+  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 0, checks: 3, chart: false, report: "monthly", alerts: false },
   pro: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: 50, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true },
   deluxe: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: null, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true },
   minImpressions: 20,
