@@ -1,3 +1,4 @@
+import { FoldCard } from "./FoldCard";
 import type { Brand } from "@/lib/shopin/data";
 import type { VercelState } from "@/lib/shopin/vercelBrand";
 import { SHARED_KEYS } from "@/lib/shopin/vercel";
@@ -9,12 +10,11 @@ const STATE: Record<string, string> = { READY: "listo", BUILDING: "construyendo"
 export function VercelCard({ b, v, canEdit }: { b: Brand; v: VercelState; canEdit: boolean }) {
   if (!v.configured) {
     return (
-      <section className="a-card stack g2">
-        <h2 className="a-label">Vercel</h2>
+      <FoldCard id="vercel" title="Vercel">
         <p className="a-sub">
           Para crear y manejar el proyecto de cada marca desde aquí, pon <code>VERCEL_TOKEN</code> y <code>VERCEL_TEAM_ID</code> en el proyecto de Shopin en Vercel y haz Redeploy.
         </p>
-      </section>
+      </FoldCard>
     );
   }
   const shared = v.shared;
@@ -24,18 +24,16 @@ export function VercelCard({ b, v, canEdit }: { b: Brand; v: VercelState; canEdi
   const dupes = SHARED_KEYS.filter((k) => own.has(k));
 
   return (
-    <section className="a-card stack g3" aria-labelledby="vercel-h">
-      <div className="shp-launch-h">
-        <h2 className="a-label" id="vercel-h">
-          Vercel
-        </h2>
-        {v.link && (
-          <span className="a-cap">
-            Proyecto <strong>{v.link.name}</strong>
-            {v.deployment && ` · último despliegue ${STATE[v.deployment.state] ?? v.deployment.state.toLowerCase()}`}
-          </span>
-        )}
-      </div>
+    <FoldCard
+      id="vercel"
+      title="Vercel"
+      meta={v.link && (
+        <span className="a-cap">
+          Proyecto <strong>{v.link.name}</strong>
+          {v.deployment && ` · último despliegue ${STATE[v.deployment.state] ?? v.deployment.state.toLowerCase()}`}
+        </span>
+      )}
+    >
 
       {missing.length > 0 && (
         <p className="shp-err">
@@ -110,6 +108,6 @@ export function VercelCard({ b, v, canEdit }: { b: Brand; v: VercelState; canEdi
           )}
         </>
       )}
-    </section>
+    </FoldCard>
   );
 }

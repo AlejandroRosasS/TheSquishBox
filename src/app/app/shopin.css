@@ -115,3 +115,12 @@
 /* Shopin › Usuarios */
 .shp .a-tr.shp-users { grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr) minmax(0, 1fr) minmax(0, 2fr); align-items: center; }
 @media (max-width: 760px) { .shp .a-tr.shp-users { grid-template-columns: 1fr; } .shp .a-tr.head.shp-users { display: none; } }
+
+/* Tarjetas plegables de la Ficha (FoldCard). */
+.shp-fold-h { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.shp-fold-h h2 { margin: 0; }
+.shp-fold-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.shp-fold-btn:focus-visible { outline: 2px solid var(--a-ink); outline-offset: 2px; border-radius: 4px; }
+.shp-fold-ico { font-size: 11px; width: 12px; }
+.shp-fold.closed { padding-top: 6px; padding-bottom: 6px; }
+.shp-fold > div[hidden] { display: none; }

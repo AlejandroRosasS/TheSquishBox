@@ -2,6 +2,7 @@ import Link from "next/link";
 import { serviceClient } from "@/lib/db/service";
 import { ctr, fmtDay, fmtInt, fmtPct, fmtPos, fmtWhen, reportFrom, topBuckets } from "@/lib/seo/report";
 import { SeoSyncButton } from "./SeoSyncButton";
+import { FoldCard } from "./FoldCard";
 
 /** Ficha de una marca › Google Search Console (Inteligencia SEO): estado, últimos 28 días y acceso al análisis completo. */
 export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEmail: string | null }) {
@@ -9,11 +10,7 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
   const r = error ? null : reportFrom(data);
   const g = r?.google ?? null;
   return (
-    <section className="a-card stack g2">
-      <div className="row between g2 wrap-row">
-        <h2 className="a-label">Google Search Console (Inteligencia SEO)</h2>
-        {r && <Link className="a-btn sm" href={`/app/m/${slug}/seo`}>Ver análisis completo</Link>}
-      </div>
+    <FoldCard id="search-console" title="Google Search Console (Inteligencia SEO)" meta={r && <><span className="grow" /><Link className="a-btn sm" href={`/app/m/${slug}/seo`}>Ver análisis completo</Link></>}>
       {!r ? (
         <p className="a-cap">Falta correr la migración 0037_seo_google.sql en Supabase.{error ? ` (${error.message})` : ""}</p>
       ) : !g || g.status === "pending" ? (
@@ -32,6 +29,6 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
         </>
       )}
       <SeoSyncButton slug={slug} />
-    </section>
+    </FoldCard>
   );
 }
