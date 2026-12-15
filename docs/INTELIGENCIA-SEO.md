@@ -27,8 +27,30 @@ Fase 1 (monitoreo). Propuesta y decisiones: https://claude.ai/artifact/6aZaw5MyT
 Search Console API gratis: 1,200 consultas por minuto por sitio, 30 millones al día por proyecto
 (https://developers.google.com/webmaster-tools/limits). Una marca usa 3 a 10 consultas al día.
 
+## Fase 2: inteligencia y venta (migración 0038_seo_intel.sql)
+
+- **Qué ve cada plan**: `platform_settings 'seo_rules'` (Shopin › Planes › Inteligencia SEO). Por plan: períodos, búsquedas y
+  páginas visibles, palabras clave activas, oportunidades y mejoras con detalle, gráfico/CTR/posición, informe (semanal,
+  mensual o ninguno) y alertas. Más umbrales: impresiones mínimas, «página 2», «pocos clics», caídas, prueba de Pro, hora.
+  Tipos y valores por defecto en `src/lib/seo/access.ts`.
+- **Plan efectivo**: `seo_effective_plan(tenant)` y `seo_access(slug)`. «Ver como Free» (`tenant_accounts.seo_preview_free`)
+  manda; la prueba (`seo_trial_until`) abre Pro a una marca Free. Shopin siempre ve todo.
+- **Candados**: en el navegador (borroso + «Pasar a Pro», `Locked` en `src/components/seo/SeoReport.tsx`). El único tope que
+  la base hace cumplir es el de palabras clave activas (trigger `seo_keywords_limit`, solo para usuarios del admin).
+- **Puntaje SEO** (`src/lib/seo/audit.ts`): 0 a 100 con datos propios (indexación, dominio, título y descripción del inicio,
+  imagen al compartir, Search Console, Analytics, descripciones de productos y líneas, fotos, categorías de Google, precios).
+- **Oportunidades** (`src/lib/seo/insights.ts`): página 2, pocos clics para la posición, búsquedas nuevas, palabras clave
+  sin aparecer, Google muestra otra página, caídas. Hecho / por qué / qué hacer por separado.
+- **Admin › SEO › Qué mejorar** (`/admin/seo/mejorar`): puntaje + oportunidades + mejoras, con «Ir a editar», «Agregar a
+  palabras clave», Hecho y Descartar (`seo_recos`). Franja en Inicio (`SeoHomeBanner`).
+- **Telegram** (`src/lib/seo/digest.ts`, desde `/api/alerts/dispatch` de cada marca, una vez al día desde las 8:00 Lima):
+  prueba de Pro automática al pasar el tope de impresiones, aviso 2 días antes de que termine, «momento feliz»
+  (primera vez que Google muestra una palabra clave, todos los planes), alertas top 10 y caídas (Pro), informe semanal
+  (lunes, Pro) o mensual (día 1, Free). Evento «Informe de Google» en Notificaciones. Sin correo (cuota de Resend).
+  Cada envío queda en `seo_notices` (clave única).
+- **Shopin**: Ficha › Search Console con puntaje, oportunidades, cómo lo ve la marca, «Ver como Free» y dar/quitar prueba;
+  `/app/m/<marca>/seo` con todo el detalle.
+
 ## Lo que viene
 
-Fase 2: oportunidades y diagnóstico por reglas, puntaje SEO propio, recomendaciones con «Ir a editar», informe semanal
-(Telegram), candados por plan editables en Shopin, prueba Pro de 14 días. Fase 3: historial de cambios y URL Inspection.
-Fase 4: ventas desde Google (GA4).
+Fase 3: historial de cambios y URL Inspection. Fase 4: ventas desde Google (GA4).

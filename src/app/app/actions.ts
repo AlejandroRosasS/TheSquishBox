@@ -706,3 +706,42 @@ export async function seoSyncNow(slug: string): Promise<{ ok: true; text: string
   if (line.status === "ok") return { ok: true, text: `Listo: ${line.line}` };
   return { ok: false, message: line.line };
 }
+
+/** Inteligencia SEO: «Ver como Free» y prueba de Pro de una marca (Ficha › Search Console). Solo Dueño o Soporte. */
+export async function seoAccessSet(slug: string, change: { previewFree?: boolean; trialDays?: number | null }): Promise<Result> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (a.role === "accountant") return { ok: false, message: "Tu perfil no puede cambiar esto." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const patch: Record<string, unknown> = {};
+  if (typeof change.previewFree === "boolean") patch.seo_preview_free = change.previewFree;
+  if (change.trialDays !== undefined) {
+    const { todayLima } = await import("@/lib/news");
+    if (change.trialDays == null) patch.seo_trial_until = null;
+    else {
+      const d = new Date(`${todayLima()}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + Math.max(1, Math.min(90, Math.round(change.trialDays))));
+      patch.seo_trial_until = d.toISOString().slice(0, 10);
+    }
+  }
+  const { data, error } = await db.from("tenant_accounts").update(patch).eq("tenant_id", t.id).select("tenant_id");
+  if (error) return { ok: false, message: /seo_/.test(error.message) ? "Falta correr la migración 0038_seo_intel.sql." : error.message };
+  if (!data?.length) return { ok: false, message: "La marca no tiene cuenta en Shopin (tenant_accounts)." };
+  await audit(a.userId, "seo.access", t.id as string, patch);
+  return { ok: true };
+}
+
+/** Shopin › Planes › Inteligencia SEO: qué ve cada plan y umbrales de las reglas. */
+export async function saveSeoRules(raw: unknown): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { seoRulesFrom } = await import("@/lib/seo/access");
+  const rules = seoRulesFrom(raw);
+  if (rules.page2From > rules.page2To) return { ok: false, message: "En «Página 2», el «desde» no puede ser mayor que el «hasta»." };
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "seo_rules", value: rules, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "seo.rules", null, { rules });
+  return { ok: true };
+}

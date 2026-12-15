@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { SeoPlanRules } from "@/lib/seo/access";
 import {
   PERIODS,
   PRELIM_DAYS,
@@ -25,7 +26,32 @@ import {
  * (Admin › SEO › Resumen) y Shopin (Ficha › Google). Solo muestra: no llama a Google ni a la base.
  */
 
-type PeriodNav = { period: number; onPeriod?: (days: number) => void; linkBase?: string };
+type PeriodNav = { period: number; onPeriod?: (days: number) => void; linkBase?: string; allowed?: number[] };
+
+/** Plan de la marca: qué se ve y qué va con candado. Sin `can` se ve todo (Shopin). */
+export type Gate = { can: SeoPlanRules; upsell: ReactNode };
+
+/** Contenido con candado: se ve borroso detrás de la invitación a subir de plan. */
+export function Locked({ children, label, upsell, min = 120 }: { children: ReactNode; label: string; upsell: ReactNode; min?: number }) {
+  return (
+    <div className="seo-lock" style={{ minHeight: min }}>
+      <div className="seo-lock-blur" aria-hidden="true" inert>{children}</div>
+      <div className="seo-lock-cta">
+        <span className="seo-lock-t"><AILockIcon /> {label}</span>
+        {upsell}
+      </div>
+    </div>
+  );
+}
+
+function AILockIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ verticalAlign: "-3px" }}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
 
 function Delta({ d }: { d: { text: string; good: boolean | null } | null }) {
   if (!d) return null;
@@ -33,11 +59,13 @@ function Delta({ d }: { d: { text: string; good: boolean | null } | null }) {
   return <span style={{ color, fontWeight: 600 }}>{d.text}</span>;
 }
 
-export function PeriodPicker({ period, onPeriod, linkBase }: PeriodNav) {
+export function PeriodPicker({ period, onPeriod, linkBase, allowed }: PeriodNav) {
   return (
     <div className="a-seg" role="group" aria-label="Período">
       {PERIODS.map((p) =>
-        onPeriod ? (
+        allowed && !allowed.includes(p.days) ? (
+          <button key={p.days} type="button" disabled title="Disponible en Pro" aria-label={`${p.label} (disponible en Pro)`}><AILockIcon /> {p.label}</button>
+        ) : onPeriod ? (
           <button key={p.days} type="button" className={period === p.days ? "on" : ""} aria-pressed={period === p.days} onClick={() => onPeriod(p.days)}>{p.label}</button>
         ) : (
           <Link key={p.days} href={`${linkBase}?p=${p.days}`} className={period === p.days ? "on" : ""} aria-current={period === p.days ? "page" : undefined} scroll={false}>{p.label}</Link>
@@ -124,7 +152,12 @@ function Kpi({ label, value, sub, d }: { label: string; value: string; sub?: Rea
 }
 
 /** Resumen: números, gráfico, marca vs genéricas, páginas y consultas. */
-export function SeoSummary({ r, nav, keywordsHref }: { r: Report; nav: PeriodNav; keywordsHref?: string }) {
+export function SeoSummary({ r, nav, keywordsHref, gate }: { r: Report; nav: PeriodNav; keywordsHref?: string; gate?: Gate }) {
+  const can = gate?.can;
+  const lockedRows = (n: number, lim: number | null | undefined) => (lim == null ? n : Math.min(n, lim));
+  const pageShown = lockedRows(Math.min(15, r.pages.length), can?.pages);
+  const queryShown = lockedRows(Math.min(50, r.queries.length), can?.queries);
+  const chartOk = !can || can.chart;
   const t = r.totals;
   const c = ctr(t.clicks, t.impressions);
   const pc = ctr(t.prev_clicks, t.prev_impressions);
@@ -138,7 +171,7 @@ export function SeoSummary({ r, nav, keywordsHref }: { r: Report; nav: PeriodNav
     <div className="stack g4">
       <div className="row between g2 wrap-row">
         <SyncStatus r={r} />
-        <PeriodPicker {...nav} />
+        <PeriodPicker {...nav} allowed={can?.periods} />
       </div>
       <p className="a-cap">Del {fmtDay(r.from, true)} al {fmtDay(r.to, true)}, comparado con el {fmtDay(r.prev_from)} al {fmtDay(r.prev_to, true)}.{shortHistory ? ` Solo hay datos desde el ${fmtDay(r.history_from, true)}: la comparación todavía no es pareja.` : ""}</p>
 
@@ -149,17 +182,34 @@ export function SeoSummary({ r, nav, keywordsHref }: { r: Report; nav: PeriodNav
           <div className="kpis">
             <Kpi label="Veces que Google te mostró" value={fmtInt(t.impressions)} d={delta(t.impressions, t.prev_impressions)} />
             <Kpi label="Visitas desde Google (clics)" value={fmtInt(t.clicks)} d={delta(t.clicks, t.prev_clicks)} />
-            <Kpi label="CTR (clics / veces mostrada)" value={fmtPct(c)} sub={pc != null ? `antes ${fmtPct(pc)}` : undefined} />
-            <Kpi label="Posición media" value={fmtPos(t.position)} d={posDelta(t.position, t.prev_position)} sub="más bajo es mejor" />
+            {chartOk ? (
+              <>
+                <Kpi label="CTR (clics / veces mostrada)" value={fmtPct(c)} sub={pc != null ? `antes ${fmtPct(pc)}` : undefined} />
+                <Kpi label="Posición media" value={fmtPos(t.position)} d={posDelta(t.position, t.prev_position)} sub="más bajo es mejor" />
+              </>
+            ) : (
+              <>
+                <Kpi label="CTR (clics / veces mostrada)" value="🔒" sub="Disponible en Pro" />
+                <Kpi label="Posición media" value="🔒" sub="Disponible en Pro" />
+              </>
+            )}
             <Kpi label="Búsquedas distintas" value={fmtInt(r.query_count)} sub={newQ.length ? `${newQ.length} ${newQ.length === 1 ? "nueva" : "nuevas"} en el período` : undefined} />
             <Kpi label="Tus palabras clave con datos" value={`${k.withImpr} de ${k.active}`} sub={k.active ? `Top 3: ${k.top3} · Top 10: ${k.top10} · Top 20: ${k.top20}` : keywordsHref ? <Link href={keywordsHref}>Agrega tus palabras clave</Link> : "Sin palabras clave"} />
           </div>
 
-          <section className="a-card stack g4" aria-label="Evolución diaria">
-            <DailyChart label="Veces mostrada" points={r.series} from={r.from} to={r.to} pick={(p) => p.impressions} color="#3E6DB5" prelimFrom={prelimFrom} />
-            <DailyChart label="Clics" points={r.series} from={r.from} to={r.to} pick={(p) => p.clicks} color="#1F6B35" prelimFrom={prelimFrom} />
-            <p className="a-cap">La línea punteada son días preliminares.</p>
-          </section>
+          {chartOk ? (
+            <section className="a-card stack g4" aria-label="Evolución diaria">
+              <DailyChart label="Veces mostrada" points={r.series} from={r.from} to={r.to} pick={(p) => p.impressions} color="#3E6DB5" prelimFrom={prelimFrom} />
+              <DailyChart label="Clics" points={r.series} from={r.from} to={r.to} pick={(p) => p.clicks} color="#1F6B35" prelimFrom={prelimFrom} />
+              <p className="a-cap">La línea punteada son días preliminares.</p>
+            </section>
+          ) : (
+            <section className="a-card" aria-label="Evolución diaria">
+              <Locked label="Gráfico día por día, CTR y posición: disponible en Pro" upsell={gate!.upsell} min={200}>
+                <DailyChart label="Veces mostrada" points={r.series} from={r.from} to={r.to} pick={(p) => p.impressions} color="#3E6DB5" prelimFrom={prelimFrom} />
+              </Locked>
+            </section>
+          )}
 
           <section className="a-card stack g2" aria-labelledby="seo-brand">
             <h2 className="a-h2" id="seo-brand">¿Te encuentran personas que aún no te conocen?</h2>
@@ -177,20 +227,25 @@ export function SeoSummary({ r, nav, keywordsHref }: { r: Report; nav: PeriodNav
             <div className="a-card-h"><h2 className="a-h2" id="seo-pages">Páginas con más visibilidad</h2></div>
             <div className="a-table">
               <div className="a-tr head" style={{ gridTemplateColumns: COLS_PAGE }}><span>Página</span><span>Veces mostrada</span><span>Clics</span><span>CTR</span><span>Posición</span></div>
-              {r.pages.slice(0, 15).map((p) => (
+              {r.pages.slice(0, pageShown).map((p) => (
                 <div key={p.page} className="a-tr" style={{ gridTemplateColumns: COLS_PAGE }}>
                   <span className="stack" style={{ gap: 2, minWidth: 0 }}><a href={p.page} target="_blank" rel="noreferrer" style={{ overflowWrap: "anywhere" }}>{pagePath(p.page)}</a><span className="a-cap"><Delta d={delta(p.impressions, p.prev_impressions)} /></span><span className="c-m a-cap">{fmtInt(p.impressions)} veces · {fmtInt(p.clicks)} clics · CTR {fmtPct(ctr(p.clicks, p.impressions))} · posición {fmtPos(p.position)}</span></span>
                   <span className="c-d">{fmtInt(p.impressions)}</span><span className="c-d">{fmtInt(p.clicks)}</span><span className="c-d">{fmtPct(ctr(p.clicks, p.impressions))}</span><span className="c-d">{fmtPos(p.position)}</span>
                 </div>
               ))}
             </div>
+            {gate && r.pages.length > pageShown && (
+              <Locked label={`${r.pages.length - pageShown} páginas más: disponible en Pro`} upsell={gate.upsell}>
+                <FakeRows n={Math.min(5, r.pages.length - pageShown)} />
+              </Locked>
+            )}
           </section>
 
           <section className="a-card flush" aria-labelledby="seo-queries">
             <div className="a-card-h"><h2 className="a-h2" id="seo-queries">Qué buscaron para encontrarte</h2></div>
             <div className="a-table">
               <div className="a-tr head" style={{ gridTemplateColumns: COLS_Q }}><span>Búsqueda</span><span>Veces mostrada</span><span>Clics</span><span>CTR</span><span>Posición</span></div>
-              {r.queries.slice(0, 50).map((q) => (
+              {r.queries.slice(0, queryShown).map((q) => (
                 <div key={q.query} className="a-tr" style={{ gridTemplateColumns: COLS_Q }}>
                   <span className="stack" style={{ gap: 2, minWidth: 0 }}>
                     <b style={{ overflowWrap: "anywhere" }}>{q.query}</b>
@@ -204,10 +259,29 @@ export function SeoSummary({ r, nav, keywordsHref }: { r: Report; nav: PeriodNav
                 </div>
               ))}
             </div>
+            {gate && Math.min(50, r.queries.length) > queryShown && (
+              <Locked label={`${r.query_count - queryShown} búsquedas más: disponible en Pro`} upsell={gate.upsell}>
+                <FakeRows n={Math.min(6, r.queries.length - queryShown)} />
+              </Locked>
+            )}
             <p className="a-cap" style={{ padding: "12px 20px" }}>Google oculta las búsquedas muy poco frecuentes por privacidad: por eso esta lista suma menos que el total. La posición media es un promedio del período, no el puesto exacto de hoy.</p>
           </section>
         </>
       )}
+    </div>
+  );
+}
+
+/** Filas de relleno detrás de un candado (no muestran datos reales). */
+function FakeRows({ n }: { n: number }) {
+  return (
+    <div className="a-table">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="a-tr" style={{ gridTemplateColumns: COLS_Q }}>
+          <b>{["cajas de regalo personalizadas", "regalos para cumpleaños", "delivery de regalos", "sorpresas para niños", "regalo original lima", "box de regalo"][i % 6]}</b>
+          <span className="c-d">{120 - i * 13}</span><span className="c-d">{9 - i}</span><span className="c-d">4,1%</span><span className="c-d">8,{i}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -217,7 +291,10 @@ const COLS_Q = "minmax(0, 2fr) 110px 70px 70px 80px";
 const COLS_K = "minmax(0, 2fr) 90px 110px 70px 70px minmax(0, 1fr)";
 
 /** Seguimiento de cada palabra clave objetivo. `actions` = botones por fila (editar, quitar) en el admin. */
-export function KeywordTable({ r, actions }: { r: Report; actions?: (k: KeywordRow) => ReactNode }) {
+export function KeywordTable({ r, actions, gate }: { r: Report; actions?: (k: KeywordRow) => ReactNode; gate?: Gate }) {
+  const lim = gate?.can.keywords;
+  // Con candado: las primeras palabras activas (en el orden de la lista) muestran sus números; el resto, borroso.
+  const open = new Set(lim == null ? r.keywords.map((k) => k.id) : r.keywords.filter((k) => k.active).slice(0, lim).map((k) => k.id));
   if (!r.keywords.length) return <p className="a-cap" style={{ padding: "12px 20px" }}>Todavía no hay palabras clave objetivo.</p>;
   const groups = [...new Map(r.keywords.map((k) => [k.group_id ?? "", k.group ?? "Sin grupo"])).entries()];
   return (
@@ -234,6 +311,18 @@ export function KeywordTable({ r, actions }: { r: Report; actions?: (k: KeywordR
               <div className="a-tr head" style={{ gridTemplateColumns: COLS_K }}><span>Palabra clave</span><span>Posición</span><span>Veces mostrada</span><span>Clics</span><span>CTR</span><span>Página que muestra Google</span></div>
               {r.keywords.filter((k) => (k.group_id ?? "") === gid).map((k) => {
                 const wrong = k.target_url && k.page && pagePath(k.target_url) !== pagePath(k.page);
+                if (!open.has(k.id)) {
+                  return (
+                    <div key={k.id} className="a-tr" style={{ gridTemplateColumns: COLS_K, opacity: k.active ? 1 : 0.55 }}>
+                      <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+                        <b style={{ overflowWrap: "anywhere" }}>{k.phrase}</b>
+                        <span className="a-cap">{k.active ? `🔒 Tu plan muestra los números de ${lim} palabras clave` : "Pausada"}</span>
+                        {actions && <span className="row g2 wrap-row">{actions(k)}</span>}
+                      </span>
+                      <span className="c-d">🔒</span><span className="c-d">🔒</span><span className="c-d">🔒</span><span className="c-d">🔒</span><span className="c-d">🔒</span>
+                    </div>
+                  );
+                }
                 return (
                   <div key={k.id} className="a-tr" style={{ gridTemplateColumns: COLS_K, opacity: k.active ? 1 : 0.55 }}>
                     <span className="stack" style={{ gap: 2, minWidth: 0 }}>
@@ -258,6 +347,7 @@ export function KeywordTable({ r, actions }: { r: Report; actions?: (k: KeywordR
           </div>
         );
       })}
+      {gate && lim != null && r.keywords.filter((k) => k.active).length > lim && <div style={{ padding: "0 20px" }}><p className="a-banner info row between g2 wrap-row"><span>Con tu plan ves los números de {lim} palabras clave. Pro las muestra todas, con grupos y marca vs. genéricas.</span>{gate.upsell}</p></div>}
       <p className="a-cap" style={{ padding: "0 20px 12px" }}>Posición: promedio del período según Google (▲ mejoró, ▼ empeoró). Sin datos no es posición cero: significa que Google aún no te mostró por esa búsqueda.</p>
     </div>
   );
