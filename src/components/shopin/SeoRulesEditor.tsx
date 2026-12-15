@@ -99,6 +99,14 @@ export function SeoRulesEditor({ rules, canEdit }: { rules: SeoRules; canEdit: b
               <input type="checkbox" checked={r[id].alerts} disabled={dis} onChange={(e) => setPlan(id, { alerts: e.target.checked })} />
               Alertas por Telegram (top 10, caídas)
             </label>
+            <label className="row g2" style={{ minHeight: 44 }}>
+              <input type="checkbox" checked={r[id].history} disabled={dis} onChange={(e) => setPlan(id, { history: e.target.checked })} />
+              Historial de cambios, antes y después y «¿Google ya lo vio?»
+            </label>
+            <label className="row g2" style={{ minHeight: 44 }}>
+              <input type="checkbox" checked={r[id].sales} disabled={dis} onChange={(e) => setPlan(id, { sales: e.target.checked })} />
+              Ventas desde Google en soles (GA4)
+            </label>
             <div className="a-field">
               <label htmlFor={`seo-${id}-report`}>Informe por Telegram</label>
               <select id={`seo-${id}-report`} className="a-select" value={r[id].report} disabled={dis} onChange={(e) => setPlan(id, { report: e.target.value as SeoPlanRules["report"] })}>
@@ -118,7 +126,7 @@ export function SeoRulesEditor({ rules, canEdit }: { rules: SeoRules; canEdit: b
           </div>
         ))}
       </div>
-      <p className="a-cap">Vacío = sin límite. Lo que pasa el límite se ve con candado y un botón para subir de plan; el «momento feliz» (Google empieza a mostrar una palabra clave) llega a todos los planes. La prueba de Pro solo abre Inteligencia SEO: no cambia los topes ni cobra. Las marcas con «Pro gratis» ven todo salvo que actives «Ver como Free» en su Ficha.</p>
+      <p className="a-cap">Vacío = sin límite. Lo que pasa el límite se ve con candado y un botón para subir de plan; el «momento feliz» (Google empieza a mostrar una palabra clave) llega a todos los planes. La prueba de Pro solo abre Inteligencia SEO: no cambia los topes ni cobra. Las marcas con «Pro gratis» ven lo de Pro; para probar otro plan usa «Ver como» en su Ficha.</p>
       {canEdit && (
         <div className="row g2">
           <button type="submit" className="a-btn primary" disabled={pending}>{pending ? "Guardando…" : "Guardar Inteligencia SEO"}</button>

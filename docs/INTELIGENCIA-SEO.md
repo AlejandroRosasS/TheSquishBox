@@ -51,6 +51,35 @@ Search Console API gratis: 1,200 consultas por minuto por sitio, 30 millones al 
 - **Shopin**: Ficha › Search Console con puntaje, oportunidades, cómo lo ve la marca, «Ver como Free» y dar/quitar prueba;
   `/app/m/<marca>/seo` con todo el detalle.
 
+## Fases 3 y 4: Deluxe (migración 0039_seo_deluxe.sql)
+
+**Historial de cambios (fase 3).** Triggers en la base anotan solos en `seo_changes` cada cambio que toca SEO:
+productos publicados (nuevo, publicado/ocultado, nombre, descripción, dirección), líneas (nueva, nombre) y textos SEO
+publicados (título y descripción general, plantilla, imagen al compartir, indexación, títulos y descripciones por
+página, línea y producto). Si la misma persona vuelve a tocar el mismo campo en 30 minutos, se junta en una fila; si lo
+deja como estaba, desaparece. Al cambiar la dirección de un producto, su historia pasa a la dirección nueva. El equipo
+(gerencia) puede anotar a mano lo que no se registra solo (fotos, campañas). Se guarda en todos los planes; verlo es de
+Deluxe, así una marca que sube ya tiene su historia.
+
+- `seo_changes_report(slug)`: cada cambio con **antes y después** en Search Console (misma cantidad de días antes y
+  después, hasta 28; mínimo 7 para mostrarlo), de la página o de toda la tienda si fue un texto general, y si **Google
+  ya lo vio** (`seo_url_checks.last_crawl` posterior al cambio).
+- URL Inspection: el cron de Shopin revisa, después de Search Console, las páginas cambiadas en los últimos 30 días que
+  Google aún no visitó (máx. 15 por marca al día, una vez al día cada una). Enlace «Pedir a Google que la revise» abre la
+  inspección en Search Console (la API no permite pedir el rastreo).
+- Admin › SEO › Cambios; marcas moradas sobre el gráfico del Resumen.
+
+**Ventas desde Google (fase 4).** El mismo cron lee GA4 (Data API, propiedad de la Ficha) y guarda en `seo_ga_daily` las
+visitas que llegaron desde «Organic Search» y «Organic Shopping», por día y página de entrada: sesiones, carritos,
+checkouts, pedidos web (`add_payment_info`), clics a WhatsApp, pagos confirmados (`purchase`, que el servidor manda con el
+`client_id`/`session_id` de la visita) y soles. Carga inicial ~14 meses; luego rehace los últimos 3 días.
+`seo_sales(slug, días)` suma el período, compara con el anterior y cruza cada página con sus clics de Search Console.
+Admin › SEO › Ventas desde Google; línea extra en el informe semanal de Telegram.
+
+**Planes.** `seo_rules` suma `history` y `sales` por plan (Deluxe sí, Free y Pro no), editable en Shopin › Planes. Sin el
+plan se ve un ejemplo difuso con «Pasar a Deluxe» (y cuántos cambios ya se guardaron). Shopin › Marca › Google muestra
+todo. «Ver como» en la Ficha (Free, Pro o Deluxe, `tenant_accounts.seo_preview`) reemplaza a «Ver como Free».
+
 ## Lo que viene
 
-Fase 3: historial de cambios y URL Inspection. Fase 4: ventas desde Google (GA4).
+Textos con IA, solo si las fases anteriores se pagan solas.

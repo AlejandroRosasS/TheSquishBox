@@ -46,12 +46,12 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
             <div className="kpi">
               <span className="l">La marca lo ve como</span>
               <strong className="num" style={{ fontSize: 24 }}>{PLAN_LABEL[a.effective]}</strong>
-              <span className="a-cap">{a.previewFree ? "«Ver como Free» activado" : inTrial(a, todayLima()) ? `Prueba de Pro hasta el ${fmtDay(a.trialUntil, true)}` : a.trialUntil ? `Prueba usada (terminó el ${fmtDay(a.trialUntil, true)})` : `Plan ${PLAN_LABEL[a.plan]}${a.comped ? " gratis" : ""}`}</span>
+              <span className="a-cap">{a.preview ? `«Ver como ${PLAN_LABEL[a.preview]}» activado` : a.previewFree ? "«Ver como Free» activado" : inTrial(a, todayLima()) ? `Prueba de Pro hasta el ${fmtDay(a.trialUntil, true)}` : a.trialUntil ? `Prueba usada (terminó el ${fmtDay(a.trialUntil, true)})` : `Plan ${PLAN_LABEL[a.plan]}${a.comped ? " gratis" : ""}`}</span>
             </div>
           )}
         </div>
       )}
-      {a ? <SeoAccessControls slug={slug} previewFree={a.previewFree} trialUntil={inTrial(a, todayLima()) ? a.trialUntil : null} plan={a.plan} trialDays={a.rules.trialDays} /> : r && <p className="a-cap">Para candados por plan, prueba de Pro y «Ver como Free», corre la migración 0038_seo_intel.sql.</p>}
+      {a ? <SeoAccessControls slug={slug} preview={a.preview ?? (a.previewFree ? "free" : null)} trialUntil={inTrial(a, todayLima()) ? a.trialUntil : null} plan={a.plan} trialDays={a.rules.trialDays} /> : r && <p className="a-cap">Para candados por plan, prueba de Pro y «Ver como», corre la migración 0038_seo_intel.sql.</p>}
       <SeoSyncButton slug={slug} />
     </FoldCard>
   );

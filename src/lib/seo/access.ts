@@ -21,6 +21,10 @@ export type SeoPlanRules = {
   chart: boolean;
   report: "weekly" | "monthly" | "none";
   alerts: boolean;
+  /** Historial de cambios, antes y después, y «¿Google ya vio mi cambio?» (fase 3). */
+  history: boolean;
+  /** Ventas desde Google en soles (GA4, fase 4). */
+  sales: boolean;
 };
 
 export type SeoRules = Record<PlanId, SeoPlanRules> & {
@@ -41,9 +45,9 @@ export type SeoRules = Record<PlanId, SeoPlanRules> & {
 };
 
 export const DEFAULT_SEO_RULES: SeoRules = {
-  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 0, checks: 3, chart: false, report: "monthly", alerts: false },
-  pro: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: 50, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true },
-  deluxe: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: null, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true },
+  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 0, checks: 3, chart: false, report: "monthly", alerts: false, history: false, sales: false },
+  pro: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: 50, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: false, sales: false },
+  deluxe: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: null, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: true, sales: true },
   minImpressions: 20,
   page2From: 11,
   page2To: 20,
@@ -76,6 +80,8 @@ function planRules(raw: unknown, d: SeoPlanRules): SeoPlanRules {
     chart: typeof r.chart === "boolean" ? r.chart : d.chart,
     report: r.report === "weekly" || r.report === "monthly" || r.report === "none" ? r.report : d.report,
     alerts: typeof r.alerts === "boolean" ? r.alerts : d.alerts,
+    history: typeof r.history === "boolean" ? r.history : d.history,
+    sales: typeof r.sales === "boolean" ? r.sales : d.sales,
   };
 }
 
@@ -105,6 +111,10 @@ export type SeoAccess = {
   effective: PlanId;
   trialUntil: string | null;
   previewFree: boolean;
+  /** «Ver como» puesto en Shopin (null = según su plan). */
+  preview: PlanId | null;
+  /** ¿La marca tiene Google Analytics 4 conectado en Shopin? (fase 4) */
+  ga: boolean;
   rules: SeoRules;
   /** Reglas del plan efectivo. */
   can: SeoPlanRules;
@@ -124,6 +134,8 @@ export function accessFrom(raw: unknown): SeoAccess {
     effective,
     trialUntil: typeof r.trial_until === "string" ? r.trial_until : null,
     previewFree: Boolean(r.preview_free),
+    preview: isPlan(r.preview) ? r.preview : null,
+    ga: r.ga === undefined ? true : Boolean(r.ga),
     rules,
     can: rules[effective],
   };
@@ -136,4 +148,4 @@ export const FULL_ACCESS: SeoAccess = accessFrom({ plan: "deluxe", effective: "d
 export const shown = (total: number, lim: number | null) => (lim == null ? total : Math.min(total, lim));
 
 /** ¿La marca está en la prueba de Pro? */
-export const inTrial = (a: SeoAccess, today: string) => a.plan === "free" && !a.previewFree && Boolean(a.trialUntil && a.trialUntil >= today);
+export const inTrial = (a: SeoAccess, today: string) => a.plan === "free" && !a.previewFree && !a.preview && Boolean(a.trialUntil && a.trialUntil >= today);

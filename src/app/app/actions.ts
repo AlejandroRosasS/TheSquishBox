@@ -14,6 +14,7 @@ import { addDomain, createProject, getProject, linkShared, projectEnvValue, rede
 import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
 import { prepareSearchConsole, refreshStoreAt, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
 import { setupMerchant } from "@/lib/shopin/merchant";
+import type { PlanId } from "@/lib/plans";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -701,14 +702,18 @@ export async function seoSyncNow(slug: string): Promise<{ ok: true; text: string
   if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
   if (!serviceConfigured()) return { ok: false, message: "Falta SUPABASE_SECRET_KEY en el proyecto de Shopin." };
   const { syncSeo } = await import("@/lib/seo/gscSync");
-  const [line] = await syncSeo({ slug, budgetMs: 45_000 });
+  const start = Date.now();
+  const [line] = await syncSeo({ slug, budgetMs: 40_000 });
   if (!line) return { ok: false, message: "No existe esa marca." };
-  if (line.status === "ok") return { ok: true, text: `Listo: ${line.line}` };
+  const { syncDeluxe } = await import("@/lib/seo/deluxeSync");
+  const [d] = await syncDeluxe({ slug, deadline: start + 55_000 }).catch(() => []);
+  const extra = d ? ` · ${d.inspected} páginas revisadas en Google${d.inspectError ? ` (${d.inspectError})` : ""} · GA4: ${d.ga}` : "";
+  if (line.status === "ok") return { ok: true, text: `Listo: ${line.line}${extra}` };
   return { ok: false, message: line.line };
 }
 
 /** Inteligencia SEO: «Ver como Free» y prueba de Pro de una marca (Ficha › Search Console). Solo Dueño o Soporte. */
-export async function seoAccessSet(slug: string, change: { previewFree?: boolean; trialDays?: number | null }): Promise<Result> {
+export async function seoAccessSet(slug: string, change: { previewFree?: boolean; preview?: PlanId | null; trialDays?: number | null }): Promise<Result> {
   const a = await shopinAccess();
   if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
   if (a.role === "accountant") return { ok: false, message: "Tu perfil no puede cambiar esto." };
@@ -717,6 +722,11 @@ export async function seoAccessSet(slug: string, change: { previewFree?: boolean
   if (!t) return { ok: false, message: "No existe esa marca." };
   const patch: Record<string, unknown> = {};
   if (typeof change.previewFree === "boolean") patch.seo_preview_free = change.previewFree;
+  if (change.preview !== undefined) {
+    if (change.preview !== null && !["free", "pro", "deluxe"].includes(change.preview)) return { ok: false, message: "Plan no válido." };
+    patch.seo_preview = change.preview;
+    patch.seo_preview_free = false;
+  }
   if (change.trialDays !== undefined) {
     const { todayLima } = await import("@/lib/news");
     if (change.trialDays == null) patch.seo_trial_until = null;
@@ -727,7 +737,7 @@ export async function seoAccessSet(slug: string, change: { previewFree?: boolean
     }
   }
   const { data, error } = await db.from("tenant_accounts").update(patch).eq("tenant_id", t.id).select("tenant_id");
-  if (error) return { ok: false, message: /seo_/.test(error.message) ? "Falta correr la migración 0038_seo_intel.sql." : error.message };
+  if (error) return { ok: false, message: /seo_/.test(error.message) ? (/seo_preview\b/.test(error.message) ? "Falta correr la migración 0039_seo_deluxe.sql." : "Falta correr la migración 0038_seo_intel.sql.") : error.message };
   if (!data?.length) return { ok: false, message: "La marca no tiene cuenta en Shopin (tenant_accounts)." };
   await audit(a.userId, "seo.access", t.id as string, patch);
   return { ok: true };
