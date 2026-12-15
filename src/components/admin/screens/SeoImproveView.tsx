@@ -107,6 +107,16 @@ export function SeoImproveView() {
   const renderList = (list: Reco[], lim: number | null, what: string) => {
     const open = view !== "pending" || lim == null ? list.length : Math.min(lim, list.length);
     const rest = list.slice(open);
+    if (open === 0 && rest.length > 0) {
+      // Plan sin detalle: solo el conteo; títulos y contenido quedan difusos (texto de muestra, no el real).
+      return (
+        <Locked label={`Tienes ${rest.length} ${rest.length === 1 ? what : `${what}s`} para mejorar: míralas en Pro`} upsell={<UpsellButton />} min={180}>
+          {[0, 1, 2].slice(0, Math.min(3, rest.length)).map((n) => (
+            <div key={n} className="seo-reco"><div className="row g2 wrap-row"><span className="st">Google</span><b>Búsqueda con potencial para subir en Google</b></div><dl><dt>Qué pasa</dt><dd>Posición media 12,4 con 230 impresiones en 28 días.</dd><dt>Qué hacer</dt><dd>Usa la búsqueda en el título y la descripción.</dd></dl></div>
+          ))}
+        </Locked>
+      );
+    }
     return (
       <div>
         {list.slice(0, open).map((r) => <RecoItem key={r.key} r={r} full actions={actionsFor(r)} />)}

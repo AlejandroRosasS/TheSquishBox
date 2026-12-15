@@ -11,7 +11,7 @@ alter table public.tenant_accounts add column if not exists seo_trial_until date
 alter table public.tenant_accounts add column if not exists seo_preview_free boolean not null default false;
 
 insert into public.platform_settings (key, value) values ('seo_rules', '{
-  "free":   {"periods": [28], "queries": 3, "pages": 3, "keywords": 3, "opportunities": 1, "checks": 3, "chart": false, "report": "monthly", "alerts": false},
+  "free":   {"periods": [28], "queries": 3, "pages": 3, "keywords": 3, "opportunities": 0, "checks": 3, "chart": false, "report": "monthly", "alerts": false},
   "pro":    {"periods": [7, 28, 90, 365], "queries": null, "pages": null, "keywords": 50, "opportunities": null, "checks": null, "chart": true, "report": "weekly", "alerts": true},
   "deluxe": {"periods": [7, 28, 90, 365], "queries": null, "pages": null, "keywords": null, "opportunities": null, "checks": null, "chart": true, "report": "weekly", "alerts": true},
   "minImpressions": 20,
