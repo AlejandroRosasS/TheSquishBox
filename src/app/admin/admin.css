@@ -763,3 +763,9 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 @media (max-width: 760px) {
   .ct-actions { width: 100%; justify-content: flex-start; }
 }
+
+/* Pestañas de SEO (links): misma área táctil que .a-tabs. */
+.a-tabs a { min-height: 44px; }
+.a-tabs a:focus-visible { outline: 2px solid var(--a-text); outline-offset: 1px; }
+.seo-tabs { margin-bottom: 4px; }
+@container page (max-width: 760px) { .a-tabs a { padding: 4px 8px; white-space: normal; line-height: 1.2; text-align: center; } }
