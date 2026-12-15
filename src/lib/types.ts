@@ -63,6 +63,8 @@ export type Tenant = {
   customPages?: Record<string, { enabled: boolean; label: string; path: string; /** Datos públicos del módulo (sin costos), los publica su panel. */ data?: unknown }>;
   /** Locales (tiendas físicas) de la marca: se editan en Admin › Tiendas físicas (ver src/lib/locales.ts). */
   locales?: Partial<LocalesConfig>;
+  /** Presencia comercial (online, física, showroom, a domicilio): se elige en Shopin (ver src/lib/presence.ts). */
+  presence?: { mode?: string; country?: string; city?: string; coverage?: string; areas?: string[] };
 };
 
 export type Variant = {

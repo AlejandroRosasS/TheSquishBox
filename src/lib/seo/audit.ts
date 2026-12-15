@@ -9,6 +9,8 @@ import { lineSeoKey, productSeo, publicLines, SEO_LIMITS } from "@/lib/seo";
 import { googleCategoryOf } from "@/lib/googleShopping";
 import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { plainText } from "@/lib/format";
+import { deliveryDistricts, hasVenue, presenceOf, sellsOnline } from "@/lib/presence";
+import { publicLocales } from "@/lib/locales";
 
 export type CheckLevel = "error" | "warn" | "info";
 
@@ -37,8 +39,11 @@ const HOME_DESC = { min: 70, max: SEO_LIMITS.description };
 const productHref = (id: string) => `/admin/productos/${encodeURIComponent(id)}`;
 const len = (s: string | undefined) => plainText(s ?? "").trim().length;
 
-/** Arma los chequeos. `connected`: la tienda ya está conectada a Search Console (null = no se sabe). */
-export function seoAudit(bundle: TenantBundle, connected: boolean | null = null): Audit {
+/**
+ * Arma los chequeos. `connected`: la tienda ya está conectada a Search Console (null = no se sabe).
+ * `homeSpeed`: puntaje de PageSpeed del inicio en celular (null = todavía no se midió).
+ */
+export function seoAudit(bundle: TenantBundle, connected: boolean | null = null, homeSpeed: number | null = null): Audit {
   const { seo, tenant, catalog } = bundle;
   const products = visibleProducts(catalog);
   const sellable = products.filter((p) => !quoteOnly(p));
@@ -116,6 +121,71 @@ export function seoAudit(bundle: TenantBundle, connected: boolean | null = null)
     edit: { href: "/admin/seo#seo-share", label: "Ir a Imagen al compartir" },
     pass: "Imagen al compartir",
   });
+
+  if (homeSpeed !== null) {
+    add({
+      key: "speed",
+      title: homeSpeed < 50 ? "Tu inicio carga lento en celular" : "Tu inicio puede cargar más rápido en celular",
+      weight: 8,
+      ratio: homeSpeed >= 90 ? 1 : homeSpeed / 100,
+      level: homeSpeed < 50 ? "error" : "warn",
+      fact: `PageSpeed le da ${homeSpeed} de 100 en celular.`,
+      why: "Google premia las páginas rápidas, y quien entra desde Instagram se va si la tienda tarda.",
+      action: "Mira qué arreglar en Velocidad en celular, más abajo.",
+      edit: { href: "/admin/seo/mejorar#velocidad", label: "Ver velocidad" },
+      pass: "Inicio rápido en celular",
+    });
+  }
+
+  // Presencia comercial (Shopin): local publicado si recibe clientes, zonas si entrega, ciudad en el inicio.
+  const presence = presenceOf(tenant);
+  if (hasVenue(presence.mode)) {
+    const locs = publicLocales(tenant).length;
+    add({
+      key: "venue",
+      title: "Tu local no aparece en la tienda",
+      weight: 8,
+      ratio: locs ? 1 : 0,
+      level: "error",
+      fact: "Tu marca recibe clientes, pero no hay ningún local publicado con dirección.",
+      why: "Google Maps y las búsquedas «cerca de mí» necesitan tu dirección y tu horario en la web, iguales a los de tu Perfil de Empresa.",
+      action: "Publica tu local con dirección, horario y foto en Tiendas físicas.",
+      edit: { href: "/admin/locales", label: "Ir a Tiendas físicas" },
+      pass: "Local publicado",
+    });
+  }
+  if (sellsOnline(presence.mode) && presence.coverage === "districts") {
+    const n = deliveryDistricts(bundle.storefront.checkout?.deliveryRates).length;
+    add({
+      key: "coverage",
+      title: "No dices a qué distritos llegas",
+      weight: 4,
+      ratio: n ? 1 : 0,
+      level: "warn",
+      fact: "No hay distritos de delivery activos.",
+      why: "Google usa tus zonas de entrega para mostrarte a quien busca desde ahí.",
+      action: "Activa los distritos a los que entregas en Ajustes › Delivery.",
+      edit: { href: "/admin/ajustes#delivery", label: "Ir a Delivery" },
+      pass: "Zonas de entrega",
+    });
+  }
+  const city = presence.city.trim();
+  if (city && presence.coverage !== "country") {
+    const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const inHome = norm(`${seo.siteTitle ?? ""} ${seo.description ?? ""}`).includes(norm(city));
+    add({
+      key: "home-city",
+      title: `Tu inicio no menciona ${city}`,
+      weight: 4,
+      ratio: inHome ? 1 : 0,
+      level: "warn",
+      fact: `Ni el título ni la descripción de tu inicio dicen «${city}».`,
+      why: "Muchas búsquedas llevan la ciudad («… en Lima»). Si no la dices, Google duda de dónde eres.",
+      action: `Agrega «${city}» al título o a la descripción de tu inicio.`,
+      edit: { href: "/admin/seo#seo-gen", label: "Ir a Página de inicio" },
+      pass: `Menciona ${city}`,
+    });
+  }
 
   if (connected !== null) {
     add({

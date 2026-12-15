@@ -3,6 +3,7 @@ import type { Brand } from "./data";
 import { brandDns, type DnsState } from "./dns";
 import { LOCALES_ROUTE, localPath, publicLocales } from "@/lib/locales";
 import type { Tenant } from "@/lib/types";
+import { coverageText, deliveryDistricts, hasVenue, MODE_LABEL, presenceOf } from "@/lib/presence";
 
 /**
  * Lista de lanzamiento de una marca (Ficha en Shopin): cada paso del plan «Alta de una marca nueva»
@@ -110,6 +111,9 @@ export async function launchState(b: Brand): Promise<Launch> {
   const hasLogo = brandLogo ? brandLogo.type === "image" && !!(brandLogo.image || tenant.logo?.image) : tenant.logo?.type === "image" && !!tenant.logo.image;
   // Tiendas físicas publicadas (Admin › Tiendas físicas): cada una necesita su Perfil de Empresa en Google.
   const locales = publicLocales((doc.tenant ?? {}) as Pick<Tenant, "locales">);
+  const tdoc = (doc.tenant ?? {}) as Partial<Pick<Tenant, "presence" | "locales" | "city" | "locale">>;
+  const presence = presenceOf({ presence: tdoc.presence, locales: tdoc.locales, city: tdoc.city ?? "", locale: tdoc.locale ?? "es-PE" });
+  const districts = deliveryDistricts(((doc.storefront ?? {}) as { checkout?: { deliveryRates?: Record<string, number | null> } }).checkout?.deliveryRates);
   const notif = (doc.notifications ?? {}) as { channels?: { telegram?: { recipients?: unknown[] } } };
 
   // Marcas lanzadas antes de Shopin (Squish) no tienen base_domain: sale del dominio que usa la tienda.
@@ -150,6 +154,13 @@ export async function launchState(b: Brand): Promise<Launch> {
       title: "Demo",
       steps: [
         { id: "brand", label: "Marca creada en la base con textos base", state: "done", who: "shopin" },
+        {
+          id: "presence",
+          label: "Presencia comercial (online, física, showroom, a domicilio)",
+          state: presence.set ? "done" : "todo",
+          detail: presence.set ? `${MODE_LABEL[presence.mode]} · ${coverageText(presence, districts)}` : "Elígela en la tarjeta «Presencia comercial» de esta ficha: decide los datos para Google y los pasos de abajo",
+          who: "shopin",
+        },
         { id: "domain", label: "Dominio de la marca", state: st(!!base), detail: base ?? "Falta el dominio (ej. marca.com)", who: "alejandro" },
         {
           id: "demo",
@@ -372,11 +383,18 @@ export async function launchState(b: Brand): Promise<Launch> {
         },
         {
           id: "gbp",
-          label: "Perfil de Empresa en Google (tiendas físicas)",
-          ...(locales.length ? manual("gbp") : { state: "optional" as const, detail: "Solo si la marca tiene tienda física (Admin › Tiendas físicas)" }),
+          label: presence.mode === "home" ? "Perfil de Empresa en Google (atención a domicilio)" : "Perfil de Empresa en Google (tiendas físicas)",
+          ...(hasVenue(presence.mode) || presence.mode === "home" || locales.length
+            ? manual("gbp")
+            : { state: "optional" as const, detail: "Tienda solo online: no necesita Perfil de Empresa (se puede crear igual para salir en Maps sin dirección)" }),
           ...(locales.length && !marks.gbp ? { detail: `${locales.length} ${locales.length === 1 ? "local publicado" : "locales publicados"}: ${locales.map((l) => l.name).join(", ")}` } : {}),
+          ...(!locales.length && hasVenue(presence.mode) && !marks.gbp ? { detail: "Primero la marca publica su local en Admin › Tiendas físicas (misma dirección y horario que el perfil)" } : {}),
+          ...(presence.mode === "home" && !marks.gbp ? { detail: `Negocio de área de servicio: sin dirección pública, con zonas ${coverageText(presence, districts)}` } : {}),
           who: "alejandro",
           how: [
+            ...(presence.mode === "home"
+              ? [`Atención a domicilio: en business.google.com › Agregar empresa responde «No» a «¿Tienes una ubicación que los clientes pueden visitar?» y agrega como zonas de servicio: ${presence.coverage === "districts" && districts.length ? districts.slice(0, 20).join(", ") : presence.city || presence.country}. Google oculta la dirección.`]
+              : []),
             "business.google.com › Agregar empresa: el nombre de la marca tal cual, su categoría y «Sí, tengo una ubicación que los clientes pueden visitar» con la misma dirección que en Admin › Tiendas físicas. Un perfil por local.",
             "Verifica el perfil (Google elige: video del local, llamada o carta). Sin verificar no aparece en Maps.",
             `Sitio web: https://${W}${LOCALES_ROUTE}. Horario: el mismo del admin (en locales «solo con cita», el horario de citas).`,

@@ -2,10 +2,12 @@ import Link from "next/link";
 import { serviceClient } from "@/lib/db/service";
 import { ctr, fmtDay, fmtInt, fmtPct, fmtPos, fmtWhen, reportFrom, topBuckets } from "@/lib/seo/report";
 import { SeoSyncButton } from "./SeoSyncButton";
+import { SpeedButton } from "./SpeedButton";
 import { FoldCard } from "./FoldCard";
 import { SeoAccessControls } from "./SeoAccessControls";
 import { accessFrom, inTrial } from "@/lib/seo/access";
 import { brandAudit } from "@/lib/seo/brandAudit";
+import { brandSpeed, homeScore } from "@/lib/seo/speedData";
 import { seoInsights } from "@/lib/seo/insights";
 import { PLAN_LABEL } from "@/lib/plans";
 import { todayLima } from "@/lib/news";
@@ -17,7 +19,8 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
   const r = error ? null : reportFrom(data);
   const g = r?.google ?? null;
   const a = acc.error || !acc.data ? null : accessFrom(acc.data);
-  const audit = await brandAudit(slug, g ? g.status === "ok" : null).catch(() => null);
+  const speed = await brandSpeed(slug);
+  const audit = await brandAudit(slug, g ? g.status === "ok" : null, homeScore(speed)).catch(() => null);
   const opps = r && a && g?.status === "ok" ? seoInsights(r, a.rules).length : null;
   return (
     <FoldCard id="search-console" title="Google Search Console (Inteligencia SEO)" meta={r && <><span className="grow" /><Link className="a-btn sm" href={`/app/m/${slug}/seo`}>Ver análisis completo</Link></>}>
@@ -41,6 +44,7 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
       {(a || audit) && (
         <div className="kpis">
           {audit && <div className="kpi"><span className="l">Puntaje SEO</span><strong className="num" style={{ fontSize: 24 }}>{audit.score}/100</strong><span className="a-cap">{audit.checks.length} cosas por mejorar</span></div>}
+          <div className="kpi"><span className="l">Velocidad del inicio (celular)</span><strong className="num" style={{ fontSize: 24 }}>{homeScore(speed) ?? "—"}{homeScore(speed) != null ? "/100" : ""}</strong><span className="a-cap">{speed.length ? `${speed.length} páginas medidas · PageSpeed` : "Sin medir (lunes 7:00)"}</span></div>
           {opps != null && <div className="kpi"><span className="l">Oportunidades en Google</span><strong className="num" style={{ fontSize: 24 }}>{opps}</strong><span className="a-cap">últimos 28 días</span></div>}
           {a && (
             <div className="kpi">
@@ -52,7 +56,11 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
         </div>
       )}
       {a ? <SeoAccessControls slug={slug} preview={a.preview ?? (a.previewFree ? "free" : null)} trialUntil={inTrial(a, todayLima()) ? a.trialUntil : null} plan={a.plan} trialDays={a.rules.trialDays} /> : r && <p className="a-cap">Para candados por plan, prueba de Pro y «Ver como», corre la migración 0038_seo_intel.sql.</p>}
-      <SeoSyncButton slug={slug} />
+      <div className="row g2 wrap-row" style={{ alignItems: "flex-start" }}>
+        <SeoSyncButton slug={slug} />
+        <SpeedButton slug={slug} />
+      </div>
+
     </FoldCard>
   );
 }

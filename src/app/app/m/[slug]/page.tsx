@@ -22,12 +22,13 @@ import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 import { PlanMeters, planName } from "@/components/PlanMeters";
 import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
 import { SeoCard } from "@/components/shopin/SeoCard";
+import { PresenceCard } from "@/components/shopin/PresenceCard";
 import { FoldCard } from "@/components/shopin/FoldCard";
 
 type Search = Promise<{ creada?: string; cron?: string }>;
 
 /** «Sincronizar ahora» (Inteligencia SEO) puede tardar hasta un minuto. */
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export default function FichaPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Search }) {
   return (
@@ -191,6 +192,8 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/app/oportunidades">Ver todas las marcas</Link>
         </p>
       </FoldCard>
+
+      <PresenceCard slug={b.slug} />
 
       <SeoCard slug={b.slug} serviceEmail={gaServiceEmail()} />
 

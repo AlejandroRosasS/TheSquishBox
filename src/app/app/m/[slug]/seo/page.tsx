@@ -8,8 +8,11 @@ import { serviceClient } from "@/lib/db/service";
 import { isPeriod, reportFrom } from "@/lib/seo/report";
 import { KeywordTable, SeoSummary } from "@/components/seo/SeoReport";
 import { RecoItem, ScoreCard } from "@/components/seo/SeoReco";
+import { SpeedTable } from "@/components/seo/SeoSpeed";
+import { SpeedButton } from "@/components/shopin/SpeedButton";
 import { accessFrom } from "@/lib/seo/access";
 import { brandAudit } from "@/lib/seo/brandAudit";
+import { brandSpeed, homeScore } from "@/lib/seo/speedData";
 import { seoInsights, INSIGHT_LABEL } from "@/lib/seo/insights";
 import { changesFrom, salesFrom } from "@/lib/seo/deluxe";
 import { ChangesList, SalesSummary } from "@/components/seo/SeoDeluxe";
@@ -48,7 +51,8 @@ async function SeoAnalysis({ params, searchParams }: { params: Params; searchPar
   const r = error ? null : reportFrom(data);
   const r28 = base.error ? null : reportFrom(base.data);
   const a = accessFrom(acc.error ? null : acc.data);
-  const audit = await brandAudit(slug, r?.google ? r.google.status === "ok" : null).catch(() => null);
+  const speed = await brandSpeed(slug);
+  const audit = await brandAudit(slug, r?.google ? r.google.status === "ok" : null, homeScore(speed)).catch(() => null);
   const opps = r28 && r28.google?.status === "ok" ? seoInsights(r28, a.rules) : [];
   return (
     <ShopinShell current="marcas" email={access.email}>
@@ -79,6 +83,10 @@ async function SeoAnalysis({ params, searchParams }: { params: Params; searchPar
               {audit.checks.map((c) => <RecoItem key={c.key} full r={{ key: c.key, tag: "Puntaje SEO", level: c.level, title: c.title, fact: c.fact, why: c.why, action: c.action }} />)}
             </section>
           )}
+          <section className="a-card flush" id="velocidad">
+            <div className="a-card-h row between g2 wrap-row"><h2 className="a-h2">Velocidad en celular</h2><SpeedButton slug={slug} /></div>
+            <SpeedTable rows={speed} full />
+          </section>
           <SeoSummary r={r} nav={{ period: days, linkBase: `/app/m/${slug}/seo` }} marks={changes?.changes.filter((c) => c.day >= r.from).map((c) => ({ day: c.day, label: c.label }))} />
           <section className="a-card stack g3">
             <h2 className="a-h2">Ventas desde Google (GA4) · Deluxe</h2>
