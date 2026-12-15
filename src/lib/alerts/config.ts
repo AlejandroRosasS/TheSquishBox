@@ -9,7 +9,7 @@ export type ChannelKey = (typeof CHANNELS)[number];
 
 export const EVENTS = [
   "order_new", "order_paid", "order_preparing", "order_ready", "order_awaiting_courier", "order_in_transit", "order_delivered", "order_cancelled",
-  "party_new", "review_new", "appt_digest",
+  "party_new", "review_new", "appt_digest", "seo_report",
 ] as const;
 export type AlertEvent = (typeof EVENTS)[number];
 
@@ -44,6 +44,12 @@ export const EVENT_GROUPS: { title: string; events: { key: AlertEvent; label: st
     title: "Citas",
     events: [
       { key: "appt_digest", label: "Resumen diario de citas", desc: "Cada mañana a las 7:00, las citas del día (solo si hay). Por Telegram y correo" },
+    ],
+  },
+  {
+    title: "Google",
+    events: [
+      { key: "seo_report", label: "Informe de Google", desc: "Cómo te va en Google (semanal en Pro, mensual en Free), cuando Google empieza a mostrarte por una palabra clave y alertas. Solo por Telegram" },
     ],
   },
 ];

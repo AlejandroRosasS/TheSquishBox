@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { SeoTabs } from "../SeoTabs";
+import { gateOf, useSeoAccess } from "../useSeoAccess";
 import { AdminPage, Switch } from "../AdminPage";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { useDb } from "../DbContext";
@@ -19,6 +20,10 @@ const EMPTY: Form = { id: null, phrase: "", groupId: "", priority: 2, match: "co
 export function SeoKeywordsView() {
   const [days, setDays] = useState(28);
   const { report, state, reload } = useSeoReport(days);
+  const access = useSeoAccess();
+  const gate = gateOf(access);
+  const activeCount = (report?.keywords ?? []).filter((k) => k.active).length;
+  const kwLimit = access?.can.keywords ?? null;
   const db = useDb();
   const ready = db?.state.phase === "ready" ? db.state : null;
   const canEdit = isManager(useRole());
@@ -67,7 +72,7 @@ export function SeoKeywordsView() {
     const { error } = await fn();
     setBusy(false);
     if (error) {
-      setMsg({ ok: false, text: error.code === "23505" ? "Esa palabra clave ya está en tu lista." : `No se pudo ${label}: ${error.message}` });
+      setMsg({ ok: false, text: error.code === "23505" ? "Esa palabra clave ya está en tu lista." : error.code === "P0001" ? error.message : `No se pudo ${label}: ${error.message}` });
       return false;
     }
     reload();
@@ -209,11 +214,13 @@ export function SeoKeywordsView() {
           <section className="a-card flush stack g3" aria-labelledby="kw-table">
             <div className="a-card-h" style={{ flexWrap: "wrap", gap: 8 }}>
               <h2 className="a-h2" id="kw-table">Cómo les va</h2>
-              <PeriodPicker period={days} onPeriod={setDays} />
+              <PeriodPicker period={days} onPeriod={setDays} allowed={gate?.can.periods} />
             </div>
             <div style={{ padding: "0 20px" }}><SyncStatus r={report} /></div>
+            <p className="a-cap" style={{ padding: "0 20px" }}>{activeCount} palabras clave activas{kwLimit != null ? ` de ${kwLimit} que permite tu plan` : ""}.</p>
             <KeywordTable
               r={report}
+              gate={gate}
               actions={canEdit ? (k) => (
                 <>
                   <button type="button" className="a-btn sm ghost" onClick={() => edit(k)}>Editar</button>
