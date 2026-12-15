@@ -1,3 +1,4 @@
+import { FoldCard } from "./FoldCard";
 import type { Brand } from "@/lib/shopin/data";
 import type { Launch, Step } from "@/lib/shopin/launch";
 import { vercelEnv } from "@/lib/shopin/newBrand";
@@ -12,10 +13,9 @@ const SR: Record<Step["state"], string> = { done: "Hecho", todo: "Falta", unknow
 export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady = false }: { b: Brand; l: Launch; canEdit: boolean; vercelLinked?: boolean; merchantReady?: boolean }) {
   if (!l.ready) {
     return (
-      <section className="a-card">
-        <h2 className="a-label">Lanzamiento</h2>
+      <FoldCard id="lanzamiento" title="Lanzamiento">
         <p className="a-sub">Falta correr la migración <code>0025_shopin_onboarding.sql</code> en Supabase.</p>
-      </section>
+      </FoldCard>
     );
   }
   const env = vercelEnv({
@@ -33,15 +33,19 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
   const state = (id: string) => l.phases.flatMap((p) => p.steps).find((s) => s.id === id)?.state;
 
   return (
-    <section className="a-card" aria-labelledby="launch-h">
-      <div className="shp-launch-h">
-        <h2 className="a-label" id="launch-h">Lanzamiento</h2>
-        <span className="a-cap">
-          {done} de {total} pasos
-        </span>
-        <span className="grow" />
-        <RecheckButton checkedAt={l.checkedAt} />
-      </div>
+    <FoldCard
+      id="lanzamiento"
+      title="Lanzamiento"
+      meta={
+        <>
+          <span className="a-cap">
+            {done} de {total} pasos
+          </span>
+          <span className="grow" />
+          <RecheckButton checkedAt={l.checkedAt} />
+        </>
+      }
+    >
       <div className="shp-launch">
         {l.phases.map((p) => (
           <div key={p.title} className="stack g2">
@@ -134,6 +138,6 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
           <EnvBlock slug={b.slug} text={env} hasSecret={l.hasCronSecret} />
         </details>
       )}
-    </section>
+    </FoldCard>
   );
 }
