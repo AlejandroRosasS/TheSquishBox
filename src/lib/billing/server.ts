@@ -384,6 +384,13 @@ export async function changeCard(i: Omit<ChangeInput, "plan">): Promise<ChangeRe
 // ─────────── Cobro diario (cron de Shopin) ───────────
 
 /** Renueva (o reintenta) el periodo de una marca. Devuelve una línea para el registro. */
+/** Tarifas de exceso de enlaces (DataForSEO) aún sin cobrar. Sin la migración 0041 no hay ninguna. */
+async function pendingExtras(db: SupabaseClient, tenantId: string): Promise<{ ids: number[]; total: number }> {
+  const { data, error } = await db.from("seo_links_usage").select("id, fee_pen").eq("tenant_id", tenantId).is("billed_at", null).gt("fee_pen", 0);
+  if (error || !data) return { ids: [], total: 0 };
+  return { ids: data.map((d) => d.id as number), total: data.reduce((s, d) => s + Number(d.fee_pen || 0), 0) };
+}
+
 async function renewOne(db: SupabaseClient, k: PlatformCulqi, billing: BillingSettings, plans: Record<PlanId, PlanLimits>, a: Account, p: Profile | null, today: string, force = false): Promise<string> {
   const plan = (a.plan ?? "free") as PlanId;
   const price = plans[plan].price;
@@ -397,17 +404,21 @@ async function renewOne(db: SupabaseClient, k: PlatformCulqi, billing: BillingSe
   let error = "No hay tarjeta guardada";
   // Un cobro anterior sin confirmar: no se vuelve a cobrar ni se cuenta como rechazo hasta revisarlo.
   if (await hasOpenAttempt(db, a.tenant_id)) return "cobro por confirmar: revisar en Shopin › Cobros";
+  // Mediciones extra de enlaces (DataForSEO) pendientes: se suman a esta renovación.
+  const extras = await pendingExtras(db, a.tenant_id);
+  const amount = Math.round((price + extras.total) * 100) / 100;
   if (card && price > 0) {
-    const { r, paid, open } = await chargeAttempt(db, k, { tenantId: a.tenant_id, kind: "renewal", plan, start, end, amount: price }, { cardId: card, email: p?.email ?? "" });
+    const { r, paid, open } = await chargeAttempt(db, k, { tenantId: a.tenant_id, kind: "renewal", plan, start, end, amount }, { cardId: card, email: p?.email ?? "" });
     if (r.kind === "unknown") return `${open ? "" : "sin confirmar: "}${r.message} · revisar en Shopin › Cobros`;
     if (r.kind === "paid") {
       // El cobro se hizo: el plan se extiende igual. Si no se pudo registrar, el intento queda en Shopin › Cobros.
       await db.from("tenant_accounts").update({ paid_until: end, billing_state: "active", grace_until: null, monthly_fee: price }).eq("tenant_id", a.tenant_id);
-      await notifyBilling(db, a.tenant_id, "pay_ok", r.charge.id, `Recibo: plan ${PLAN_LABEL[plan]} · ${soles(price)}`, [
-        `Cobramos ${soles(price)} (IGV incluido)${cardLabel(r.charge) ? ` a tu tarjeta ${cardLabel(r.charge)}` : ""} por el plan ${PLAN_LABEL[plan]}.`,
+      if (extras.ids.length) await db.from("seo_links_usage").update({ billed_at: new Date().toISOString() }).in("id", extras.ids);
+      await notifyBilling(db, a.tenant_id, "pay_ok", r.charge.id, `Recibo: plan ${PLAN_LABEL[plan]} · ${soles(amount)}`, [
+        `Cobramos ${soles(amount)} (IGV incluido)${cardLabel(r.charge) ? ` a tu tarjeta ${cardLabel(r.charge)}` : ""} por el plan ${PLAN_LABEL[plan]}${extras.ids.length ? ` (${soles(price)}) y ${extras.ids.length} ${extras.ids.length === 1 ? "medición extra" : "mediciones extra"} de enlaces (${soles(extras.total)})` : ""}.`,
         `Cubre del ${fmtDate(start)} al ${fmtDate(end)}.`,
       ]);
-      return paid ? `cobrado ${soles(price)} hasta ${end}` : `cobrado ${r.charge.id} pero sin registrar: revisar en Shopin › Cobros`;
+      return paid ? `cobrado ${soles(amount)} hasta ${end}` : `cobrado ${r.charge.id} pero sin registrar: revisar en Shopin › Cobros`;
     }
     error = r.message;
   }

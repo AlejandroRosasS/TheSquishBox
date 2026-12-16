@@ -126,8 +126,8 @@ export async function syncSpeed(opts: { slug?: string; force?: boolean } = {}): 
   const brands = (data ?? []) as { id: string; slug: string }[];
   // De a 3 marcas a la vez: cada medición tarda 10 a 30 segundos.
   const out: SpeedLine[] = [];
-  // Lo que no alcanza en 3 minutos y medio queda para el lunes siguiente (o el botón de la Ficha).
-  const deadline = Date.now() + 200_000;
+  // Lo que no alcanza en 2 minutos y medio queda para el lunes siguiente (o el botón de la Ficha).
+  const deadline = Date.now() + 150_000;
   for (let i = 0; i < brands.length; i += 3) {
     if (Date.now() > deadline) {
       out.push(...brands.slice(i).map((b): SpeedLine => ({ slug: b.slug, measured: 0, skipped: "sin tiempo" })));

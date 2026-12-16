@@ -27,6 +27,8 @@ export type SeoPlanRules = {
   sales: boolean;
   /** Velocidad en celular de todas las páginas medidas (sin esto, solo el puntaje del inicio). */
   speed: boolean;
+  /** Enlaces hacia la tienda: nada, referencia de Bing o DataForSEO completo (activable por marca). */
+  links: "none" | "bing" | "full";
 };
 
 export type SeoRules = Record<PlanId, SeoPlanRules> & {
@@ -47,9 +49,9 @@ export type SeoRules = Record<PlanId, SeoPlanRules> & {
 };
 
 export const DEFAULT_SEO_RULES: SeoRules = {
-  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 0, checks: 3, chart: false, report: "monthly", alerts: false, history: false, sales: false, speed: false },
-  pro: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: 50, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: false, sales: false, speed: true },
-  deluxe: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: null, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: true, sales: true, speed: true },
+  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 0, checks: 3, chart: false, report: "monthly", alerts: false, history: false, sales: false, speed: false, links: "none" },
+  pro: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: 50, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: false, sales: false, speed: true, links: "bing" },
+  deluxe: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: null, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: true, sales: true, speed: true, links: "full" },
   minImpressions: 20,
   page2From: 11,
   page2To: 20,
@@ -85,6 +87,7 @@ function planRules(raw: unknown, d: SeoPlanRules): SeoPlanRules {
     history: typeof r.history === "boolean" ? r.history : d.history,
     sales: typeof r.sales === "boolean" ? r.sales : d.sales,
     speed: typeof r.speed === "boolean" ? r.speed : d.speed,
+    links: r.links === "none" || r.links === "bing" || r.links === "full" ? r.links : d.links,
   };
 }
 

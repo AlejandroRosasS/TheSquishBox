@@ -112,6 +112,14 @@ export function SeoRulesEditor({ rules, canEdit }: { rules: SeoRules; canEdit: b
               Velocidad en celular de todas las páginas (sin esto, solo el inicio)
             </label>
             <div className="a-field">
+              <label htmlFor={`seo-${id}-links`}>Enlaces hacia la tienda</label>
+              <select id={`seo-${id}-links`} className="a-select" value={r[id].links} disabled={dis} onChange={(e) => setPlan(id, { links: e.target.value as SeoPlanRules["links"] })}>
+                <option value="none">Solo el checklist «Fuera de tu web»</option>
+                <option value="bing">Referencia de Bing (gratis, no exacta)</option>
+                <option value="full">DataForSEO completo (si Shopin lo activa en la marca)</option>
+              </select>
+            </div>
+            <div className="a-field">
               <label htmlFor={`seo-${id}-report`}>Informe por Telegram</label>
               <select id={`seo-${id}-report`} className="a-select" value={r[id].report} disabled={dis} onChange={(e) => setPlan(id, { report: e.target.value as SeoPlanRules["report"] })}>
                 <option value="weekly">Semanal (lunes)</option>
