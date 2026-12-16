@@ -14,6 +14,7 @@ import { MIN_PASSWORD, passwordProblem, PasswordFields } from "./PasswordFields"
 
 const SECTIONS = [
   { href: "/admin/pedidos", label: "Pedidos" },
+  { href: "/admin/clientes", label: "Clientes" },
   { href: "/admin/productos", label: "Productos" },
   { href: "/admin/inventario", label: "Inventario" },
   { href: "/admin/instagram", label: "Instagram" },

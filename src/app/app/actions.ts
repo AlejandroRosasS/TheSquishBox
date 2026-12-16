@@ -942,3 +942,38 @@ export async function linksNow(slug: string): Promise<{ ok: true; text: string }
   } else parts.push("DataForSEO: sin llaves (no se midió)");
   return { ok: true, text: parts.join(" · ") };
 }
+
+/** Shopin › Planes › Clientes y recompras: desde qué plan se abre cada función. */
+export async function saveCrmRules(raw: unknown): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { crmRulesFrom } = await import("@/lib/crm");
+  const rules = crmRulesFrom(raw);
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "crm_rules", value: rules, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "crm.rules", null, { rules });
+  return { ok: true };
+}
+
+/** Shopin › Ficha › Clientes y recompras: días gratis de todas las funciones (null = quitar). */
+export async function crmTrialSet(slug: string, days: number | null): Promise<Result> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (a.role !== "owner") return { ok: false, message: "Solo un dueño de Shopin puede cambiar esto." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  let until: string | null = null;
+  if (days != null) {
+    if (!Number.isInteger(days) || days < 1 || days > 365) return { ok: false, message: "Entre 1 y 365 días." };
+    const { todayLima } = await import("@/lib/news");
+    const d = new Date(`${todayLima()}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    until = d.toISOString().slice(0, 10);
+  }
+  const { data, error } = await db.from("tenant_accounts").update({ crm_trial_until: until }).eq("tenant_id", t.id).select("tenant_id");
+  if (error) return { ok: false, message: /crm_trial_until/.test(error.message) ? "Falta correr la migración 0045_customers.sql." : error.message };
+  if (!data?.length) return { ok: false, message: "La marca no tiene cuenta en Shopin (tenant_accounts)." };
+  await audit(a.userId, "crm.trial", t.id as string, { until });
+  return { ok: true };
+}

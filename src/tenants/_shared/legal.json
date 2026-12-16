@@ -1,5 +1,8 @@
 {
   "_note": "Textos legales generales para todas las marcas. Una marca puede sobrescribir cualquier clave en su storefront.json o desde Admin › Textos. Variables: {name}, {legalName}, {ruc}, {address}, {email}, {phone}; y de Envíos y cambios: {deliveryDaysMin}, {deliveryDaysMax}, {returnDays}.",
+  "checkout": {
+    "marketingLabel": "Quiero recibir novedades y promociones por WhatsApp y en redes sociales. Puedo darme de baja cuando quiera."
+  },
   "contact": {
     "eyebrow": "Contacto",
     "title": "¿Tienes una *pregunta*?",

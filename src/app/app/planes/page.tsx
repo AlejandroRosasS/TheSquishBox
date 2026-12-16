@@ -12,6 +12,8 @@ import { SeoRulesEditor } from "@/components/shopin/SeoRulesEditor";
 import { seoRulesFrom } from "@/lib/seo/access";
 import { LinksSettingsEditor } from "@/components/shopin/LinksSettingsEditor";
 import { linksSettingsFrom } from "@/lib/seo/links";
+import { CrmRulesEditor } from "@/components/shopin/CrmRulesEditor";
+import { crmRulesFrom } from "@/lib/crm";
 
 export default function PlanesPage() {
   return (
@@ -48,7 +50,7 @@ async function Planes() {
   const db = serviceClient();
   const [brands, settings, accounts, notices, secrets] = await Promise.all([
     listBrands(),
-    db.from("platform_settings").select("key, value").in("key", ["plans", "plan_rules", "seo_rules", "links"]),
+    db.from("platform_settings").select("key, value").in("key", ["plans", "plan_rules", "seo_rules", "links", "crm_rules"]),
     db.from("tenant_accounts").select("tenant_id, plan, comped, plan_next, plan_next_at"),
     db.from("plan_notices").select("id, tenant_id, kind, period, sent_to, ok, error, created_at").order("created_at", { ascending: false }).limit(30),
     db.from("platform_secrets").select("key").in("key", ["bing", "dataforseo"]),
@@ -74,6 +76,7 @@ async function Planes() {
 
       <PlansEditor plans={plans} rules={rules} canEdit={access.role === "owner"} />
       <SeoRulesEditor rules={seoRulesFrom(val("seo_rules"))} canEdit={access.role === "owner"} />
+      <CrmRulesEditor rules={crmRulesFrom(val("crm_rules"))} canEdit={access.role === "owner"} />
       <LinksSettingsEditor settings={linksSettingsFrom(val("links"))} has={{ bing: secretKeys.has("bing"), dataforseo: secretKeys.has("dataforseo") }} canEdit={access.role === "owner"} />
 
       <section className="a-card">

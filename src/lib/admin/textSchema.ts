@@ -130,6 +130,7 @@ const LABELS: Record<string, string> = {
   pickupLabel: "Opción recojo",
   pickupNote: "Nota del recojo",
   giftHint: "Ayuda del mensaje de regalo",
+  marketingLabel: "Casilla «quiero recibir promociones» (vacío = no se muestra)",
   confirmation: "Confirmación",
   collectNote: "Nota final",
   party: "Pedido especial",
@@ -200,7 +201,7 @@ export function labelFor(key: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-const LONG_KEYS = new Set(["lead", "body", "text", "about", "footnote", "deliveryNote", "partyHint", "soldOutAllText", "soldOutVariantText", "emptyLead", "collectNote", "sentLead", "commentsPlaceholder", "messagePlaceholder", "giftHint", "tipsText"]);
+const LONG_KEYS = new Set(["lead", "body", "text", "about", "footnote", "deliveryNote", "partyHint", "soldOutAllText", "soldOutVariantText", "emptyLead", "collectNote", "sentLead", "commentsPlaceholder", "messagePlaceholder", "giftHint", "marketingLabel", "tipsText"]);
 
 export function isLong(key: string, value: string) {
   return LONG_KEYS.has(key) || value.length > 70;
