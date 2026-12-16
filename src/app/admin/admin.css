@@ -813,3 +813,10 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .seo-diff { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 6px 0 0; }
 .seo-diff dt { font-weight: 700; color: var(--a-text-2); }
 .seo-diff dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Servicios adicionales (Ajustes › Suscripción) */
+.srv-mine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.srv-mine-item { padding: 12px 0; border-bottom: 1px solid #E2E3DD; }
+.srv-mine-item:last-child { border-bottom: 0; }
+.srv-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.srv-text { white-space: pre-line; margin: 0; font-size: 14px; line-height: 1.5; }
+.srv-deliveries { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

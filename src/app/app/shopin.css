@@ -127,3 +127,10 @@
 .shp-fold-sum { font-size: 13px; color: var(--a-text-2); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .shp-fold-sum .warn { color: var(--a-amber); }
 .shp-fold-sum .bad { color: var(--a-red); font-weight: 600; }
+/* Servicios adicionales (Shopin › Servicios y Ficha) */
+.srv-orders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.srv-order { display: flex; flex-direction: column; gap: 10px; box-shadow: none; border: 1px solid var(--a-border); }
+.shp-list li.srv-edit { display: block; }
+.srv-form { padding: 4px 0; }
+.srv-checks { border: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.srv-checks label { min-height: 44px; align-items: center; }

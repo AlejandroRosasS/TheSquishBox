@@ -42,7 +42,7 @@ export async function sendSeoDigest(db: SupabaseClient, origin: string, now: num
   const tid = t.id as string;
   const brand = t.name as string;
   const acc = await db.rpc("seo_access", { tenant_slug: slug });
-  if (acc.error || !acc.data) return 0; // sin migración 0038
+  if (acc.error || !acc.data) return 0; // sin migración 0043
   let a = accessFrom(acc.data);
   if (Number(limaTime(now).slice(0, 2)) < a.rules.reportHour) return 0;
 

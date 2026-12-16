@@ -10,6 +10,9 @@ import { AIBack } from "@/components/admin/AdminIcons";
 import { GaPropertyForm } from "@/components/shopin/GaPropertyForm";
 import { gaConfigured, gaInsights, gaServiceEmail } from "@/lib/shopin/ga";
 import { opportunities } from "@/lib/shopin/opportunities";
+import { listOrders, offeredServices } from "@/lib/shopin/services";
+import { ServiceOrders } from "@/components/shopin/ServiceOrders";
+import { limaMonth } from "@/lib/services";
 import { costByBrand, loadCosts, usage30 } from "@/lib/shopin/costs";
 import { Channels, Funnel, Opportunities } from "@/components/shopin/Insights";
 import { conversion, perDay } from "@/components/shopin/format";
@@ -56,7 +59,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
     );
   }
   const { brand: b } = d;
-  const [dom, ins, costs, usage, launch, sp, vercel] = await Promise.all([
+  const [dom, ins, costs, usage, launch, sp, vercel, services, offered] = await Promise.all([
     b.domain ? checkDomain(b.domain) : null,
     b.ga ? gaInsights(b.ga.propertyId) : null,
     loadCosts(),
@@ -64,6 +67,8 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
     launchState(b),
     searchParams,
     vercelState(b.slug),
+    listOrders(b.id),
+    offeredServices(),
   ]);
   const canEdit = access.role === "owner";
   const vercelLinked = vercel.configured && !!vercel.link;
@@ -104,6 +109,9 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
       {b.ig ? <span className={b.ig.status === "ok" ? undefined : "warn"}>· @{b.ig.username}{b.ig.status === "ok" ? "" : ` (${b.ig.status})`}</span> : <span className="warn">· sin Instagram</span>}
     </>
   );
+  const srvOpen = services.list.filter((o) => o.status === "requested" || o.status === "active" || o.status === "paused");
+  const srvReq = services.list.filter((o) => o.status === "requested").length;
+  const sumServicios = !services.ready ? "Falta la migración 0043" : srvOpen.length === 0 ? "Ninguno" : srvReq ? <strong>{srvReq} por aceptar · {srvOpen.length} abiertos</strong> : `${srvOpen.length} en curso`;
   const sumPedidos = `${b.d30.orders} en 30 días · ${money(b.d30.sales)} · último ${ago(b.lastOrderAt, now)}`;
   const ventas = opps.filter((o) => o.kind === "venta").length;
   const sumOpps = opps.length === 0 ? "Ninguna por ahora" : <strong>{opps.length} {opps.length === 1 ? "oportunidad" : "oportunidades"}{ventas ? ` · ${ventas} de servicio` : ""}</strong>;
@@ -236,9 +244,20 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
       </FoldCard>
 
       <FoldCard id="oportunidades" title="Oportunidades" summary={sumOpps}>
-        <Opportunities list={opps} />
+        <Opportunities list={opps} services={offered} />
         <p className="a-cap">
           Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/app/oportunidades">Ver todas las marcas</Link>
+        </p>
+      </FoldCard>
+
+      <FoldCard id="servicios" title="Servicios adicionales" summary={sumServicios}>
+        {services.ready ? (
+          <ServiceOrders list={services.list} canEdit={canEdit} month={limaMonth(now)} showBrand={false} empty="No ha pedido ningún servicio adicional." />
+        ) : (
+          <p className="a-cap">Falta correr la migración 0043 en Supabase.</p>
+        )}
+        <p className="a-cap">
+          La marca los pide en Ajustes › Suscripción › Servicios. <Link href="/app/servicios">Catálogo y pedidos de todas las marcas</Link>
         </p>
       </FoldCard>
 

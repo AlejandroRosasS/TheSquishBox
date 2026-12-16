@@ -1,5 +1,5 @@
 /**
- * Inteligencia SEO · qué ve cada plan (platform_settings 'seo_rules', migración 0038, editable en Shopin › Planes).
+ * Inteligencia SEO · qué ve cada plan (platform_settings 'seo_rules', migración 0043, editable en Shopin › Planes).
  * Sin dependencias de servidor: lo usan el admin de la marca, Shopin y el informe por Telegram.
  */
 import type { PlanId } from "@/lib/plans";
@@ -128,7 +128,7 @@ export type SeoAccess = {
 
 const isPlan = (v: unknown): v is PlanId => v === "free" || v === "pro" || v === "deluxe";
 
-/** Respuesta de seo_access(slug). Sin migración 0038 se ve todo (como hasta ahora). */
+/** Respuesta de seo_access(slug). Sin migración 0043 se ve todo (como hasta ahora). */
 export function accessFrom(raw: unknown): SeoAccess {
   const r = isObj(raw) ? raw : {};
   const rules = seoRulesFrom(r.rules);

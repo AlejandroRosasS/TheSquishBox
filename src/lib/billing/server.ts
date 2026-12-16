@@ -51,13 +51,13 @@ type Profile = { tenant_id: string; customer_id: string | null; card_id: string 
 
 const ACCOUNT_COLS = "tenant_id, plan, comped, status, paid_until, billing_state, grace_until, plan_next, plan_next_at";
 
-async function settings(db: SupabaseClient) {
+export async function settings(db: SupabaseClient) {
   const { data } = await db.from("platform_settings").select("key, value").in("key", ["billing", "plans"]);
   const get = (k: string) => data?.find((r) => r.key === k)?.value;
   return { billing: billingFrom(get("billing")), plans: plansFrom(get("plans")) };
 }
 
-async function brandOf(db: SupabaseClient, tenantId: string) {
+export async function brandOf(db: SupabaseClient, tenantId: string) {
   const [{ data }, { data: doc }] = await Promise.all([
     db.from("tenants").select("slug, name").eq("id", tenantId).maybeSingle(),
     // El dominio de la tienda vive en el doc «tenant» publicado (igual que en Shopin › Marcas).
@@ -73,42 +73,53 @@ async function claim(db: SupabaseClient, tenantId: string, kind: string, period:
 }
 
 /** Aviso de cobro a los dueños (una vez por tipo y clave). */
-async function notifyBilling(db: SupabaseClient, tenantId: string, kind: string, key: string, subject: string, lines: string[]) {
+export async function notifyBilling(db: SupabaseClient, tenantId: string, kind: string, key: string, subject: string, lines: string[], button = "Ver mi suscripción") {
   const id = await claim(db, tenantId, kind, key);
   if (!id) return;
   const b = await brandOf(db, tenantId);
-  const m = await emailOwners(db, tenantId, b.name, `bill-${tenantId}-${kind}-${key}`, subject, lines, b.url, "Ver mi suscripción");
+  const m = await emailOwners(db, tenantId, b.name, `bill-${tenantId}-${kind}-${key}`, subject, lines, b.url, button);
   await db.from("plan_notices").update({ sent_to: m.to, ok: !m.error, error: m.error }).eq("id", id);
 }
 
-const fmtDate = (ymd: string) => ymd.split("-").reverse().join("/");
+export const fmtDate = (ymd: string) => ymd.split("-").reverse().join("/");
 
 /**
  * Intento de cobro: se guarda ANTES de llamar a Culqi (status 'processing') y su id va en la metadata
  * del cargo. Así, si Culqi no responde, el intento queda «por confirmar» y no se vuelve a cobrar
  * (índice billing_charges_one_open) hasta revisarlo en Shopin › Cobros o hasta que llegue el webhook.
  */
-type AttemptRow = { tenantId: string; kind: "start" | "upgrade" | "renewal"; plan: PlanId; start: string; end: string; amount: number };
+export type AttemptRow = {
+  tenantId: string;
+  kind: "start" | "upgrade" | "renewal" | "service";
+  /** Plan cobrado; null en los servicios adicionales. */
+  plan: PlanId | null;
+  start: string;
+  end: string;
+  amount: number;
+  /** Solo servicios: el pedido (service_orders) y el texto del cargo en Culqi. */
+  serviceOrderId?: number;
+  description?: string;
+};
 
 async function openAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptRow): Promise<{ id: number } | { open: true } | { error: string }> {
   const { data, error } = await db
     .from("billing_charges")
-    .insert({ tenant_id: row.tenantId, kind: row.kind, plan: row.plan, period_start: row.start, period_end: row.end, amount: row.amount, status: "processing", live: k.live })
+    .insert({ tenant_id: row.tenantId, kind: row.kind, plan: row.plan, service_order_id: row.serviceOrderId ?? null, period_start: row.start, period_end: row.end, amount: row.amount, status: "processing", live: k.live })
     .select("id")
     .single();
   if (error) return /one_open/.test(error.message) ? { open: true } : { error: error.message };
   return { id: data.id as number };
 }
 
-async function hasOpenAttempt(db: SupabaseClient, tenantId: string): Promise<boolean> {
+export async function hasOpenAttempt(db: SupabaseClient, tenantId: string): Promise<boolean> {
   const { data } = await db.from("billing_charges").select("id").eq("tenant_id", tenantId).eq("status", "processing").limit(1);
   return Boolean(data?.length);
 }
 
-const OPEN_MSG = "Tenemos un cobro tuyo por confirmar con Culqi. No lo intentes de nuevo: lo revisamos y te escribimos.";
+export const OPEN_MSG = "Tenemos un cobro tuyo por confirmar con Culqi. No lo intentes de nuevo: lo revisamos y te escribimos.";
 
 /** Cobra un intento y deja el resultado. Si se pagó, crea el comprobante pendiente (billing_charge_paid). */
-async function chargeAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptRow, card: { cardId: string; email: string }): Promise<{ r: PlanCharge; attempt?: number; paid?: Paid; open?: boolean }> {
+export async function chargeAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptRow, card: { cardId: string; email: string }): Promise<{ r: PlanCharge; attempt?: number; paid?: Paid; open?: boolean }> {
   const a = await openAttempt(db, k, row);
   if ("open" in a) return { r: { kind: "unknown", message: OPEN_MSG }, open: true };
   if ("error" in a) return { r: { kind: "declined", code: "DB", message: "No pudimos registrar el cobro. Intenta de nuevo en unos minutos." } };
@@ -116,8 +127,17 @@ async function chargeAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptR
     cardId: card.cardId,
     email: card.email,
     amount: row.amount,
-    description: `Shopin · Plan ${PLAN_LABEL[row.plan]}`,
-    metadata: { canal: "shopin-plan", attempt: String(a.id), tenant_id: row.tenantId, plan: row.plan, kind: row.kind, period_start: row.start, period_end: row.end },
+    description: row.description ?? `Shopin · Plan ${PLAN_LABEL[row.plan ?? "pro"]}`,
+    metadata: {
+      canal: row.kind === "service" ? SERVICE_CANAL : "shopin-plan",
+      attempt: String(a.id),
+      tenant_id: row.tenantId,
+      plan: row.plan ?? "",
+      ...(row.serviceOrderId ? { service_order: String(row.serviceOrderId) } : {}),
+      kind: row.kind,
+      period_start: row.start,
+      period_end: row.end,
+    },
   });
   if (r.kind === "declined") {
     await db.from("billing_charges").update({ status: "failed", error: `${r.code}: ${r.message}`.slice(0, 300) }).eq("id", a.id).eq("status", "processing");
@@ -144,6 +164,8 @@ async function chargeAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptR
  * Idempotente: si la cuenta ya cubre ese periodo no cambia nada.
  */
 async function applyPaid(db: SupabaseClient, p: Paid, charge?: CulqiCharge) {
+  if (p.kind === "service") return applyServicePaid(db, p, charge);
+  if (!p.plan) return;
   const { plans } = await settings(db);
   const { acct } = await loadAccount(db, p.tenant_id);
   if (!acct || (acct.paid_until && acct.paid_until >= p.period_end)) return;
@@ -156,6 +178,38 @@ async function applyPaid(db: SupabaseClient, p: Paid, charge?: CulqiCharge) {
   ]);
 }
 
+/** metadata.canal de los cargos de servicios adicionales (los de planes llevan «shopin-plan»). */
+export const SERVICE_CANAL = "shopin-servicio";
+
+/**
+ * Cobro de un servicio adicional confirmado (al aceptarlo, al renovarlo, por webhook o revisión en Shopin):
+ * el pedido queda en curso y cubierto hasta el fin del periodo. Idempotente.
+ */
+export async function applyServicePaid(db: SupabaseClient, p: Paid, charge?: CulqiCharge) {
+  if (!p.service_order_id) return;
+  const { data: o } = await db.from("service_orders").select("id, tenant_id, name, billing, status, paid_until").eq("id", p.service_order_id).maybeSingle();
+  if (!o) return;
+  const recurring = o.billing !== "once";
+  if (recurring && o.paid_until && o.paid_until >= p.period_end && o.status === "active") return;
+  const now = new Date().toISOString();
+  await db
+    .from("service_orders")
+    .update({
+      status: o.status === "requested" || o.status === "paused" ? "active" : o.status,
+      pay_method: "card",
+      pay_state: "ok",
+      ...(recurring ? { paid_until: p.period_end } : {}),
+      ...(o.status === "requested" ? { accepted_at: now } : {}),
+      updated_at: now,
+    })
+    .eq("id", o.id);
+  const label = charge ? cardLabel(charge) : "";
+  await notifyBilling(db, o.tenant_id, "srv_paid", charge?.id ?? `attempt-${p.invoice_id}`, `Recibo: ${o.name} · ${soles(Number(p.amount))}`, [
+    `Cobramos ${soles(Number(p.amount))} (IGV incluido)${label ? ` a tu tarjeta ${label}` : ""} por el servicio «${o.name}».`,
+    recurring ? `Cubre del ${fmtDate(p.period_start)} al ${fmtDate(p.period_end)}. Se renueva solo ese día.` : "Ya estamos trabajando en él: verás cada avance en Ajustes › Suscripción › Servicios.",
+  ], "Ver mis servicios");
+}
+
 /**
  * Un cargo de la cuenta de la plataforma que confirma Culqi (webhook) o que alguien revisó en Shopin.
  * Solo acepta cargos de planes (metadata canal = shopin-plan) con su intento, aprobados y en soles.
@@ -165,7 +219,7 @@ export async function settleCharge(db: SupabaseClient, chargeId: string, actor: 
   if (!k) return { ok: false, message: "Faltan las llaves de Culqi de la empresa." };
   const charge = await getPlatformCharge(k, chargeId.trim());
   if (!charge) return { ok: false, message: "Culqi no encuentra ese cobro en la cuenta de la empresa." };
-  if (charge.metadata?.canal !== "shopin-plan" || !/^\d+$/.test(charge.metadata?.attempt ?? "")) return { ok: false, message: "Ese cobro no es de un plan de Shopin." };
+  if ((charge.metadata?.canal !== "shopin-plan" && charge.metadata?.canal !== SERVICE_CANAL) || !/^\d+$/.test(charge.metadata?.attempt ?? "")) return { ok: false, message: "Ese cobro no es de un plan ni de un servicio de Shopin." };
   if (!chargeSucceeded(charge)) return { ok: false, message: "Culqi dice que ese cobro no se aprobó." };
   if ((charge.currency_code ?? charge.currency ?? "PEN") !== "PEN") return { ok: false, message: "El cobro no está en soles." };
   if ((charge.amount_refunded ?? 0) > 0) return { ok: false, message: "Ese cobro tiene una devolución: revísalo a mano." };

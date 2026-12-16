@@ -74,19 +74,35 @@ export function Channels({ ins }: { ins: Ok }) {
 }
 
 /** Lista de oportunidades, de la más importante a la menos. */
-export function Opportunities({ list }: { list: Opportunity[] }) {
+/** Servicio del catálogo que se ofrece junto a una oportunidad (Shopin › Servicios). */
+export type OfferedService = { name: string; price: string; opportunities: string[] };
+
+export function Opportunities({ list, services = [] }: { list: Opportunity[]; services?: OfferedService[] }) {
   if (list.length === 0) return <p className="a-sub">Nada por ahora: con los datos de estos 30 días no salta ninguna oportunidad.</p>;
   return (
     <ul className="shp-list">
-      {list.map((o) => (
-        <li key={o.title}>
-          <span className="stack">
-            <strong>{o.title}</strong>
-            <span className="a-cap">{o.why}</span>
-          </span>
-          <span className={`st ${o.kind === "venta" ? "activa" : "borrador"}`}>{o.kind === "venta" ? "Servicio" : "Configurar"}</span>
-        </li>
-      ))}
+      {list.map((o) => {
+        const offer = services.filter((s) => s.opportunities.includes(o.key));
+        return (
+          <li key={o.title}>
+            <span className="stack">
+              <strong>{o.title}</strong>
+              <span className="a-cap">{o.why}</span>
+              {offer.length > 0 && (
+                <span className="a-cap">
+                  Ofrécele: {offer.map((s, i) => (
+                    <span key={s.name}>
+                      {i > 0 && " · "}
+                      <b>{s.name}</b> ({s.price})
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
+            <span className={`st ${o.kind === "venta" ? "activa" : "borrador"}`}>{o.kind === "venta" ? "Servicio" : "Configurar"}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

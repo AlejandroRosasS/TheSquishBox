@@ -75,7 +75,7 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
           )}
         </div>
       )}
-      {a ? <SeoAccessControls slug={slug} preview={a.preview ?? (a.previewFree ? "free" : null)} trialUntil={inTrial(a, todayLima()) ? a.trialUntil : null} plan={a.plan} trialDays={a.rules.trialDays} /> : r && <p className="a-cap">Para candados por plan, prueba de Pro y «Ver como», corre la migración 0038_seo_intel.sql.</p>}
+      {a ? <SeoAccessControls slug={slug} preview={a.preview ?? (a.previewFree ? "free" : null)} trialUntil={inTrial(a, todayLima()) ? a.trialUntil : null} plan={a.plan} trialDays={a.rules.trialDays} /> : r && <p className="a-cap">Para candados por plan, prueba de Pro y «Ver como», corre la migración 0043_seo_intel.sql.</p>}
       {links && <LinksControls slug={slug} enabled={links.enabled} summary={links.summary} />}
       <div className="row g2 wrap-row" style={{ alignItems: "flex-start" }}>
         <SeoSyncButton slug={slug} />

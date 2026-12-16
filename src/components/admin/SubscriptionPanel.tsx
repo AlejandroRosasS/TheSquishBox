@@ -7,6 +7,7 @@ import { PlanMeters, planName } from "@/components/PlanMeters";
 import Link from "next/link";
 import { cardText, fmtDate, PlanCheckout, useTenantBilling, type Billing } from "./PlanCheckout";
 import { ReceiptFields, emptyReceipt } from "./ReceiptFields";
+import { ServicesPanel } from "./ServicesPanel";
 import { saveReceiptAction } from "@/app/admin/plan-actions";
 import { docLabel, type ReceiptData } from "@/lib/invoicing/rules";
 import type { PlanId } from "@/lib/plans";
@@ -133,6 +134,7 @@ export function SubscriptionPanel() {
             : usage.comped ? "" : "Muy pronto podrás cambiar de plan desde aquí."}
         </p>
       </section>
+      <ServicesPanel hasCard={Boolean(billing?.enabled && billing.card)} />
       {pick !== null && (
         <PlanCheckout
           plan={pick === "card" ? null : pick}

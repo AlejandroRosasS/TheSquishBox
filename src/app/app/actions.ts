@@ -816,7 +816,7 @@ export async function seoAccessSet(slug: string, change: { previewFree?: boolean
     }
   }
   const { data, error } = await db.from("tenant_accounts").update(patch).eq("tenant_id", t.id).select("tenant_id");
-  if (error) return { ok: false, message: /seo_/.test(error.message) ? (/seo_preview\b/.test(error.message) ? "Falta correr la migración 0039_seo_deluxe.sql." : "Falta correr la migración 0038_seo_intel.sql.") : error.message };
+  if (error) return { ok: false, message: /seo_/.test(error.message) ? (/seo_preview\b/.test(error.message) ? "Falta correr la migración 0039_seo_deluxe.sql." : "Falta correr la migración 0043_seo_intel.sql.") : error.message };
   if (!data?.length) return { ok: false, message: "La marca no tiene cuenta en Shopin (tenant_accounts)." };
   await audit(a.userId, "seo.access", t.id as string, patch);
   return { ok: true };

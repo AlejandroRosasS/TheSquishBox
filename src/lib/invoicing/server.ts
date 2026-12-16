@@ -39,8 +39,11 @@ export type Paid = {
   invoice_id: number;
   invoice_new: boolean;
   tenant_id: string;
-  kind: "start" | "upgrade" | "renewal";
-  plan: "pro" | "deluxe";
+  kind: "start" | "upgrade" | "renewal" | "service";
+  /** null en los servicios adicionales. */
+  plan: "pro" | "deluxe" | null;
+  /** Solo servicios adicionales (migración 0043). */
+  service_order_id?: number | null;
   period_start: string;
   period_end: string;
   amount: number;

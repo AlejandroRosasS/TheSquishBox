@@ -7,7 +7,7 @@ import { useDb } from "./DbContext";
 import { accessFrom, FULL_ACCESS, type SeoAccess } from "@/lib/seo/access";
 import type { Gate } from "@/components/seo/SeoReport";
 
-/** Qué ve esta marca en Inteligencia SEO según su plan (función seo_access; sin la migración 0038 se ve todo). */
+/** Qué ve esta marca en Inteligencia SEO según su plan (función seo_access; sin la migración 0043 se ve todo). */
 export function useSeoAccess(): SeoAccess | null {
   const { bundle } = useAdmin();
   const db = useDb();
