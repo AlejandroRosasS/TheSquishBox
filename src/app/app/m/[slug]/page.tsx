@@ -20,6 +20,7 @@ import { vercelState } from "@/lib/shopin/vercelBrand";
 import { merchantConfigured } from "@/lib/shopin/merchant";
 import { VideoModuleForm } from "@/components/shopin/VideoModuleForm";
 import { PlanMeters, planName } from "@/components/PlanMeters";
+import { meters, PLAN_LABEL } from "@/lib/plans";
 import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
 import { SeoCard } from "@/components/shopin/SeoCard";
 import { PresenceCard } from "@/components/shopin/PresenceCard";
@@ -76,6 +77,54 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
   const opps = opportunities(b, ins);
   const now = serverNow();
 
+  // Resúmenes para las tarjetas cerradas: lo más útil de cada una en una línea.
+  const topMeter = d.usage ? meters(d.usage).filter((m) => m.max != null).sort((x, y) => y.pct - x.pct)[0] : undefined;
+  const sumConsumo = d.usage && (
+    <>
+      <strong>Plan {PLAN_LABEL[d.usage.plan].toUpperCase()}{d.usage.comped ? " gratis" : ""}</strong>
+      {topMeter && (
+        <span className={topMeter.level === "over" ? "bad" : topMeter.level === "near" ? "warn" : undefined}>
+          · {topMeter.level === "over" ? "pasó el tope de " : `${topMeter.pct}% de `}{topMeter.label.replace(/ este mes$/, "").toLowerCase()}
+        </span>
+      )}
+    </>
+  );
+  const marginNow = cost && cost.lines.length > 0 && b.monthlyFee != null ? b.monthlyFee - cost.total : null;
+  const sumCobro = (
+    <>
+      {d.usage ? planName(d.usage) : b.plan ?? "Sin plan (piloto)"}
+      {b.paidUntil && <span>· pagado hasta {date(b.paidUntil)}</span>}
+      {marginNow != null && <span className={marginNow < 0 ? "bad" : undefined}>· margen {money(marginNow)}</span>}
+    </>
+  );
+  const sumDatos = (
+    <>
+      {b.domain ?? "Sin dominio"}
+      {dom && !dom.ok && <span className="bad">no responde</span>}
+      {b.ig ? <span className={b.ig.status === "ok" ? undefined : "warn"}>· @{b.ig.username}{b.ig.status === "ok" ? "" : ` (${b.ig.status})`}</span> : <span className="warn">· sin Instagram</span>}
+    </>
+  );
+  const sumPedidos = `${b.d30.orders} en 30 días · ${money(b.d30.sales)} · último ${ago(b.lastOrderAt, now)}`;
+  const ventas = opps.filter((o) => o.kind === "venta").length;
+  const sumOpps = opps.length === 0 ? "Ninguna por ahora" : <strong>{opps.length} {opps.length === 1 ? "oportunidad" : "oportunidades"}{ventas ? ` · ${ventas} de servicio` : ""}</strong>;
+  const sumTrafico = !gaConfigured()
+    ? <span className="warn">Falta GA_SERVICE_ACCOUNT</span>
+    : !b.ga
+      ? <span className="warn">Sin ID de GA4</span>
+      : !b.ga.traffic.ok
+        ? <span className="bad">No se pudo leer</span>
+        : `${b.ga.traffic.d30.sessions.toLocaleString("es-PE")} visitas en 30 días · conversión ${conversion(b.d30.orders, b.ga.traffic.d30.sessions)}`;
+  const sumEmbudo = ins?.ok ? `${ins.visitors.toLocaleString("es-PE")} visitaron → ${ins.events.add_to_cart.users} al carrito → ${ins.events.purchase.users} pagaron` : null;
+  const topCh = ins?.ok ? ins.channels[0] : undefined;
+  const sumFuentes = ins?.ok && topCh ? `${topCh.label} primero (${ins.sessions ? Math.round((topCh.sessions / ins.sessions) * 100) : 0}% de visitas)` : null;
+  const owners = d.members.filter((m) => m.role === "owner").length;
+  const sumEquipo = `${d.members.length} ${d.members.length === 1 ? "persona" : "personas"}${owners ? ` · ${owners} ${owners === 1 ? "dueño" : "dueños"}` : ""}`;
+  const modsOn = d.modules.filter((m) => m.on).length;
+  const sumModulos = `${modsOn} de ${d.modules.length} prendidos`;
+  const sumVideo = !d.video ? null : d.video.enabled ? `Prendidos · ${Math.round(d.video.usedMb)} de ${d.video.quotaMb} MB` : "Apagados";
+  const sumAvisos = d.alerts.length === 0 ? "Ninguno" : <span className="bad">{d.alerts.length} {d.alerts.length === 1 ? "falló" : "fallaron"} · último {ago(d.alerts[0].at, now)}</span>;
+  const sumHistorial = d.audit.length === 0 ? "Sin cambios" : `Último: ${d.audit[0].action} · ${ago(d.audit[0].at, now)}`;
+
   return (
     <ShopinShell current="marcas" email={access.email}>
       <div className="shp-h">
@@ -104,7 +153,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
       {b.status === "pilot" && launchCard}
 
       <div className="a-grid2">
-        <FoldCard id="datos" title="Datos">
+        <FoldCard id="datos" title="Datos" summary={sumDatos}>
           <dl className="shp-kv">
             <dt>Dominio</dt>
             <dd>
@@ -119,7 +168,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             <dd>{b.ig ? `@${b.ig.username} · ${b.ig.status === "ok" ? "conectado" : b.ig.status} · sync ${ago(b.ig.lastSyncAt, now)}` : "No conectado"}</dd>
           </dl>
         </FoldCard>
-        <FoldCard id="plan-y-cobro" title="Plan y cobro">
+        <FoldCard id="plan-y-cobro" title="Plan y cobro" summary={sumCobro}>
           <dl className="shp-kv">
             <dt>Plan</dt>
             <dd>{d.usage ? planName(d.usage) : b.plan ?? "Sin plan (piloto)"}</dd>
@@ -153,7 +202,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         </FoldCard>
       </div>
 
-      <FoldCard id="plan-y-consumo-de-este-mes" title="Plan y consumo de este mes">
+      <FoldCard id="plan-y-consumo-de-este-mes" title="Plan y consumo de este mes" summary={sumConsumo}>
         {d.usage ? (
           <>
             <BrandPlanForm
@@ -178,7 +227,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         )}
       </FoldCard>
 
-      <FoldCard id="pedidos" title="Pedidos">
+      <FoldCard id="pedidos" title="Pedidos" summary={sumPedidos}>
         <div className="kpis">
           <div className="kpi"><span className="l">Pedidos 7 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d7.orders}</strong><span className="a-cap">{money(b.d7.sales)} en ventas</span></div>
           <div className="kpi"><span className="l">Pedidos 30 días</span><strong className="num" style={{ fontSize: 24 }}>{b.d30.orders}</strong><span className="a-cap">{money(b.d30.sales)} en ventas</span></div>
@@ -186,7 +235,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         </div>
       </FoldCard>
 
-      <FoldCard id="oportunidades" title="Oportunidades">
+      <FoldCard id="oportunidades" title="Oportunidades" summary={sumOpps}>
         <Opportunities list={opps} />
         <p className="a-cap">
           Reglas sobre sus pedidos, Google Analytics y módulos de los últimos 30 días. <Link href="/app/oportunidades">Ver todas las marcas</Link>
@@ -197,7 +246,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
 
       <SeoCard slug={b.slug} serviceEmail={gaServiceEmail()} />
 
-      <FoldCard id="trafico-google-analytics" title="Tráfico (Google Analytics)">
+      <FoldCard id="trafico-google-analytics" title="Tráfico (Google Analytics)" summary={sumTrafico}>
         {!gaConfigured() ? (
           <p className="a-sub">Falta la cuenta de servicio de Google (variable GA_SERVICE_ACCOUNT en el proyecto de Shopin).</p>
         ) : !b.ga ? (
@@ -226,11 +275,11 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
 
       {ins?.ok && (
         <div className="shp-pair">
-          <FoldCard id="embudo-de-compra-30-dias" title="Embudo de compra · 30 días">
+          <FoldCard id="embudo-de-compra-30-dias" title="Embudo de compra · 30 días" summary={sumEmbudo}>
             <Funnel ins={ins} />
             <p className="a-cap">Personas únicas por paso, según Google Analytics. «Pago confirmado» se mide desde el servidor al confirmar el pago.</p>
           </FoldCard>
-          <FoldCard id="de-donde-vienen-30-dias" title="De dónde vienen · 30 días">
+          <FoldCard id="de-donde-vienen-30-dias" title="De dónde vienen · 30 días" summary={sumFuentes}>
             <Channels ins={ins} />
             <p className="a-cap">Pedidos = pedidos registrados en la web desde esa fuente. Pagos = pagos confirmados. WhatsApp = clics al botón de WhatsApp.</p>
           </FoldCard>
@@ -238,7 +287,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
       )}
 
       <div className="a-grid2">
-        <FoldCard id="equipo" title="Equipo">
+        <FoldCard id="equipo" title="Equipo" summary={sumEquipo}>
           <ul className="shp-list">
             {d.members.map((m) => (
               <li key={m.email}>
@@ -252,7 +301,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             {d.members.length === 0 && <li className="muted">Sin usuarios.</li>}
           </ul>
         </FoldCard>
-        <FoldCard id="modulos" title="Módulos">
+        <FoldCard id="modulos" title="Módulos" summary={sumModulos}>
           <ul className="shp-list">
             {d.modules.map((m) => (
               <li key={m.label}>
@@ -265,7 +314,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             ))}
           </ul>
         </FoldCard>
-        <FoldCard id="videos-en-productos-plan-deluxe" title="Videos en productos (plan Deluxe)">
+        <FoldCard id="videos-en-productos-plan-deluxe" title="Videos en productos (plan Deluxe)" summary={sumVideo}>
           <p className="a-cap">Se prenden y apagan solos con el plan Deluxe. Aquí solo para excepciones.</p>
           {d.video ? (
             <VideoModuleForm
@@ -281,7 +330,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         </FoldCard>
       </div>
 
-      <FoldCard id="avisos-que-fallaron" title="Avisos que fallaron">
+      <FoldCard id="avisos-que-fallaron" title="Avisos que fallaron" summary={sumAvisos}>
         {d.alerts.length === 0 ? (
           <p className="a-sub">Ninguno. Todos los avisos de pedidos salieron bien.</p>
         ) : (
@@ -299,7 +348,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
         )}
       </FoldCard>
 
-      <FoldCard id="historial-en-shopin" title="Historial en Shopin">
+      <FoldCard id="historial-en-shopin" title="Historial en Shopin" summary={sumHistorial}>
         {d.audit.length === 0 ? (
           <p className="a-sub">Todavía nadie cambió nada de esta marca desde Shopin.</p>
         ) : (

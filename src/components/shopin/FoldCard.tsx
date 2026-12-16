@@ -40,7 +40,11 @@ function saveClosed(id: string, closed: boolean) {
   listeners.forEach((cb) => cb());
 }
 
-export function FoldCard({ id, title, meta, className = "a-card", children }: { id: string; title: ReactNode; meta?: ReactNode; className?: string; children: ReactNode }) {
+/**
+ * `summary`: resumen corto que se ve junto al título SOLO cuando la tarjeta está cerrada
+ * (ej. «Pro gratis · 42% de visitas»), para que la versión compacta sirva sin abrirla.
+ */
+export function FoldCard({ id, title, meta, summary, className = "a-card", children }: { id: string; title: ReactNode; meta?: ReactNode; summary?: ReactNode; className?: string; children: ReactNode }) {
   // En el servidor todo sale abierto; en el navegador se aplica lo guardado.
   const raw = useSyncExternalStore(subscribe, snapshot, () => "[]");
   const open = !raw.includes(JSON.stringify(id));
@@ -55,6 +59,7 @@ export function FoldCard({ id, title, meta, className = "a-card", children }: { 
             {title}
           </button>
         </h2>
+        {!open && summary != null && summary !== false && summary !== "" && <span className="shp-fold-sum">{summary}</span>}
         {meta}
       </div>
       <div id={`${uid}-b`} className="stack g3" hidden={!open}>
