@@ -374,6 +374,8 @@ export type Seo = {
   products: Record<string, Partial<SeoPage>>;
   indexing: boolean;
   googleVerification: string;
+  /** Código de la etiqueta «msvalidate.01» de Bing Webmaster Tools (lo pone Shopin). Vacío = sin etiqueta. */
+  bingVerification?: string;
   /** ID de medición de Google Analytics 4 («G-…»). Vacío = la tienda no carga Analytics. */
   analyticsId?: string;
   /** ID de contenedor de Google Tag Manager («GTM-…»). Vacío = la tienda no carga GTM. */
