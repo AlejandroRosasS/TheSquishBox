@@ -3,6 +3,7 @@ import { shopinMode } from "@/lib/shopin/mode";
 import { serviceConfigured } from "@/lib/db/service";
 import { reviewPlans } from "@/lib/shopin/planReview";
 import { runBilling } from "@/lib/billing/server";
+import { runServiceRenewals } from "@/lib/shopin/services";
 
 /**
  * Revisión diaria de planes y cobros (vercel.json, 9:00 de Lima). Solo corre en el despliegue de Shopin;
@@ -20,5 +21,8 @@ export async function GET(req: NextRequest) {
   // Después de la revisión (que aplica bajas y cambios programados): cobros vencidos, gracia y vuelta a Free.
   const billing = await runBilling();
   if (billing.length) console.info(`[cobros] ${billing.map((l) => `${l.slug}: ${l.line}`).join(" | ")}`);
-  return NextResponse.json({ ok: true, lines, billing });
+  // Servicios adicionales mensuales o anuales vencidos (migración 0038).
+  const services = await runServiceRenewals();
+  if (services.length) console.info(`[servicios] ${services.map((l) => `#${l.order}: ${l.line}`).join(" | ")}`);
+  return NextResponse.json({ ok: true, lines, billing, services });
 }
