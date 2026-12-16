@@ -25,6 +25,8 @@ export type SeoPlanRules = {
   history: boolean;
   /** Ventas desde Google en soles (GA4, fase 4). */
   sales: boolean;
+  /** Velocidad en celular de todas las páginas medidas (sin esto, solo el puntaje del inicio). */
+  speed: boolean;
 };
 
 export type SeoRules = Record<PlanId, SeoPlanRules> & {
@@ -45,9 +47,9 @@ export type SeoRules = Record<PlanId, SeoPlanRules> & {
 };
 
 export const DEFAULT_SEO_RULES: SeoRules = {
-  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 0, checks: 3, chart: false, report: "monthly", alerts: false, history: false, sales: false },
-  pro: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: 50, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: false, sales: false },
-  deluxe: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: null, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: true, sales: true },
+  free: { periods: [28], queries: 3, pages: 3, keywords: 3, opportunities: 0, checks: 3, chart: false, report: "monthly", alerts: false, history: false, sales: false, speed: false },
+  pro: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: 50, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: false, sales: false, speed: true },
+  deluxe: { periods: [7, 28, 90, 365], queries: null, pages: null, keywords: null, opportunities: null, checks: null, chart: true, report: "weekly", alerts: true, history: true, sales: true, speed: true },
   minImpressions: 20,
   page2From: 11,
   page2To: 20,
@@ -82,6 +84,7 @@ function planRules(raw: unknown, d: SeoPlanRules): SeoPlanRules {
     alerts: typeof r.alerts === "boolean" ? r.alerts : d.alerts,
     history: typeof r.history === "boolean" ? r.history : d.history,
     sales: typeof r.sales === "boolean" ? r.sales : d.sales,
+    speed: typeof r.speed === "boolean" ? r.speed : d.speed,
   };
 }
 

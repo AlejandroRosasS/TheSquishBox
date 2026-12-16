@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminPage } from "../AdminPage";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { useDb } from "../DbContext";
@@ -18,6 +18,8 @@ import { useToday } from "@/lib/useToday";
 import { PLAN_LABEL } from "@/lib/plans";
 import { Locked } from "@/components/seo/SeoReport";
 import { LEVEL_ST, RecoItem, ScoreCard, type Reco } from "@/components/seo/SeoReco";
+import { SpeedTable } from "@/components/seo/SeoSpeed";
+import { speedFrom, type SpeedRow } from "@/lib/seo/speed";
 
 /** Aviso del plan arriba de cada pantalla de Inteligencia SEO. */
 export function PlanNote({ access }: { access: SeoAccess | null }) {
@@ -56,7 +58,21 @@ export function SeoImproveView() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const audit = useMemo(() => seoAudit({ ...bundle, catalog }, report ? report.google?.status === "ok" : null), [bundle, catalog, report]);
+  // Velocidad en celular (PageSpeed, cron semanal de Shopin). Sin la migración 0040 queda vacía.
+  const [speed, setSpeed] = useState<SpeedRow[] | null>(null);
+  useEffect(() => {
+    if (!ready || !db) return;
+    let alive = true;
+    db.client
+      .from("seo_speed")
+      .select("*")
+      .eq("tenant_id", ready.tenantId)
+      .eq("strategy", "mobile")
+      .then(({ data, error }) => { if (alive) setSpeed(error ? [] : speedFrom(data)); });
+    return () => { alive = false; };
+  }, [ready, db]);
+  const homeSpeed = speed?.find((r) => r.path === "/")?.score ?? null;
+  const audit = useMemo(() => seoAudit({ ...bundle, catalog }, report ? report.google?.status === "ok" : null, homeSpeed), [bundle, catalog, report, homeSpeed]);
   const opps: Reco[] = useMemo(
     () =>
       report && access
@@ -159,6 +175,13 @@ export function SeoImproveView() {
           </details>
         )}
       </section>
+
+      {speed && speed.length > 0 && (
+        <section className="a-card flush" aria-labelledby="sp-h" id="velocidad">
+          <div className="a-card-h"><h2 className="a-h2" id="sp-h">Velocidad en celular</h2></div>
+          <SpeedTable rows={speed} full={!access || access.can.speed} upsell={<UpsellButton />} />
+        </section>
+      )}
 
       <div className="a-seg a-tabs" role="group" aria-label="Estado">
         {([["pending", `Pendientes (${counts.pending})`], ["done", `Hechas (${counts.done})`], ["dismissed", `Descartadas (${counts.dismissed})`]] as const).map(([k, label]) => (

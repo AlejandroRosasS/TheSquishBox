@@ -107,6 +107,10 @@ export function SeoRulesEditor({ rules, canEdit }: { rules: SeoRules; canEdit: b
               <input type="checkbox" checked={r[id].sales} disabled={dis} onChange={(e) => setPlan(id, { sales: e.target.checked })} />
               Ventas desde Google en soles (GA4)
             </label>
+            <label className="row g2" style={{ minHeight: 44 }}>
+              <input type="checkbox" checked={r[id].speed} disabled={dis} onChange={(e) => setPlan(id, { speed: e.target.checked })} />
+              Velocidad en celular de todas las páginas (sin esto, solo el inicio)
+            </label>
             <div className="a-field">
               <label htmlFor={`seo-${id}-report`}>Informe por Telegram</label>
               <select id={`seo-${id}-report`} className="a-select" value={r[id].report} disabled={dis} onChange={(e) => setPlan(id, { report: e.target.value as SeoPlanRules["report"] })}>

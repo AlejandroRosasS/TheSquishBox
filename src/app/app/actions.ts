@@ -15,6 +15,8 @@ import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/s
 import { prepareSearchConsole, refreshStoreAt, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
 import { setupMerchant } from "@/lib/shopin/merchant";
 import type { PlanId } from "@/lib/plans";
+import { cleanPresence, MODE_LABEL } from "@/lib/presence";
+import { syncSpeed } from "@/lib/seo/speedSync";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -754,4 +756,46 @@ export async function saveSeoRules(raw: unknown): Promise<Result> {
   if (error) return { ok: false, message: missing(error.message) };
   await audit(o.userId, "seo.rules", null, { rules });
   return { ok: true };
+}
+
+/**
+ * Presencia comercial de la marca (online, física, showroom, a domicilio, online y física) y sus zonas.
+ * Se guarda en el doc «tenant» (borrador y publicado) y la tienda se refresca: cambia sus datos estructurados.
+ */
+export async function setPresence(slug: string, raw: unknown): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const presence = cleanPresence(raw);
+  if (!presence) return { ok: false, message: "Revisa el tipo de negocio, el país (2 letras, como PE) y la cobertura." };
+  if (presence.coverage !== "country" && !presence.city) return { ok: false, message: "Escribe la ciudad objetivo (o elige «Todo el país»)." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data: docs, error } = await db.from("site_docs").select("stage, body").eq("tenant_id", t.id).eq("kind", "tenant");
+  if (error) return { ok: false, message: error.message };
+  if (!docs?.length) return { ok: false, message: "La marca no tiene sus datos en la base todavía." };
+  for (const d of docs) {
+    const { error: e } = await db
+      .from("site_docs")
+      .update({ body: { ...(d.body as object), presence }, updated_at: new Date().toISOString() })
+      .eq("tenant_id", t.id)
+      .eq("kind", "tenant")
+      .eq("stage", d.stage);
+    if (e) return { ok: false, message: e.message };
+  }
+  await audit(o.userId, "tenant.presence", t.id, presence);
+  const c = await brandCtx(slug);
+  const refreshed = c?.host ? await refreshStoreAt(c.host, await cronSecretOf(slug)) : false;
+  return { ok: true, text: `Guardado: ${MODE_LABEL[presence.mode]}.${refreshed ? " La tienda ya lo usa." : " La tienda lo toma en la próxima hora."}` };
+}
+
+/** Mide ya la velocidad en celular de una marca (PageSpeed Insights), sin esperar al lunes. */
+export async function speedNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  const [l] = await syncSpeed({ slug, force: true });
+  if (!l) return { ok: false, message: "No existe esa marca." };
+  if (l.skipped) return { ok: false, message: `No se midió: ${l.skipped}.` };
+  if (!l.measured) return { ok: false, message: l.error ?? "PageSpeed no devolvió datos." };
+  return { ok: true, text: `Listo: ${l.measured} ${l.measured === 1 ? "página medida" : "páginas medidas"}.${l.error ? ` Alguna falló: ${l.error}` : ""}` };
 }
