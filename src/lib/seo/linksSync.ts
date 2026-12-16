@@ -216,7 +216,9 @@ export async function refreshLinks(tenantId: string, by: string | null, acceptFe
   if (!q.included && q.feePen > 0 && acceptFee !== q.feePen) return { ok: false, message: "Confirma la tarifa de esta medición extra.", quote: q };
   const db = serviceClient();
   const cred = await secret<{ login: string; password: string }>(db, "dataforseo");
-  const r = await dataforseoCheck(db, tenantId, cred!);
+  // Sin llaves no se mide ni se registra nada (antes Shopin saltaba esta revisión y fallaba).
+  if (!cred?.login || !cred?.password) return { ok: false, message: "Falta configurar DataForSEO en Shopin › Planes › Enlaces." };
+  const r = await dataforseoCheck(db, tenantId, cred);
   // Solo se registra (y se cobra el exceso) si la medición salió; el costo se guarda igual, para el tope.
   await db.from("seo_links_usage").insert({ tenant_id: tenantId, kind: q.included ? "included" : "extra", cost_usd: r.cost, fee_pen: r.ok && !q.included ? q.feePen : 0, by });
   if (!r.ok) return { ok: false, message: `No se pudo medir: ${r.error}` };
@@ -237,7 +239,7 @@ export async function syncLinks(opts: { slug?: string; deadline?: number; bingOn
     const line: LinksLine = { slug: b.slug };
     if (!bing?.apiKey && opts.bingOnly) line.bing = "falta la llave de Bing en Shopin › Planes";
     if (bing?.apiKey) line.bing = await bingCheck(db, b.id, bing.apiKey).catch((e: unknown) => `error: ${e instanceof Error ? e.message : "?"}`);
-    if (cred && !opts.bingOnly) {
+    if (cred?.login && cred?.password && !opts.bingOnly) {
       const p = await effectivePlan(db, b.id);
       const { data: rulesRow } = await db.from("platform_settings").select("value").eq("key", "seo_rules").maybeSingle();
       if (p.enabled && seoRulesFrom(rulesRow?.value)[p.plan].links === "full") {
