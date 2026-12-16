@@ -16,6 +16,7 @@ import { AIAlert, AICheck } from "../AdminIcons";
 import { analyticsIdOf, tagManagerIdOf } from "@/lib/analytics";
 import { BADGE_POSITIONS, merchantIdOf } from "@/lib/customerReviews";
 import { HelpLink } from "../HelpLink";
+import { BingStatus } from "../BingStatus";
 import { GaSecretSettings } from "../GaSecretSettings";
 import { GoogleCategoryPicker } from "../GoogleCategoryPicker";
 import { catalogDiagnosis, type Issue } from "@/lib/googleShopping";
@@ -333,6 +334,7 @@ export function SeoView() {
                 return { name: "Categorías de Google Shopping", status, ...(status === "partial" ? { hint: `${done} de ${lines.length} líneas` } : {}) };
               })(),
             ]} />
+            <BingStatus />
             <div className="row between g3">
               <div><b>Aparecer en Google</b><p className="a-cap">Si lo apagas, Google no mostrará la tienda.</p></div>
               <Switch on={seo.indexing} onChange={(v) => set({ indexing: v })} label="Aparecer en Google" />

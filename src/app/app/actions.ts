@@ -12,8 +12,9 @@ import { newBrandDocs, normalizeDomain, validateNewBrand, type NewBrandInput } f
 import { launchMarksKey } from "@/lib/shopin/launch";
 import { addDomain, createProject, getProject, linkShared, projectEnvValue, redeploy, vercelConfigured } from "@/lib/shopin/vercel";
 import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
-import { prepareSearchConsole, refreshStoreAt, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
+import { prepareSearchConsole, refreshStoreAt, setSeoField, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
 import { setupMerchant } from "@/lib/shopin/merchant";
+import { bingAddSite, bingKey, bingSubmitAll, bingVerify } from "@/lib/seo/bing";
 import type { PlanId } from "@/lib/plans";
 import { cleanPresence, MODE_LABEL } from "@/lib/presence";
 import { syncSpeed } from "@/lib/seo/speedSync";
@@ -676,6 +677,66 @@ export async function searchConsoleSitemap(slug: string): Promise<{ ok: true; te
   await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), "gsc-sitemap": new Date().toISOString() }, updated_at: new Date().toISOString() });
   await audit(o.userId, "google.sitemap_submitted", c.id, { host: c.www });
   return { ok: true, text: "Sitemap enviado." };
+}
+
+/** Guarda marcas de la lista de lanzamiento (fecha ISO por paso). */
+async function markLaunch(slug: string, patch: Record<string, string>) {
+  const db = serviceClient();
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), ...patch }, updated_at: new Date().toISOString() });
+}
+
+/**
+ * Bing en un botón, como Google: agrega https://www.<dominio>/ en Bing Webmaster, pone la etiqueta msvalidate.01
+ * en la tienda y la verifica; con la marca en producción envía el sitemap, todas las páginas y avisa por IndexNow.
+ * Se puede repetir: lo hecho no se rehace.
+ */
+export async function bingSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const apiKey = await bingKey();
+  if (!apiKey) return { ok: false, message: "Falta la llave de Bing en Shopin › Planes › Enlaces." };
+  const add = await bingAddSite(apiKey, c.www);
+  if (!add.ok) return { ok: false, message: add.message };
+  let verified = add.site.verified;
+  const parts: string[] = [];
+  if (!verified) {
+    if (!add.site.code) return { ok: false, message: "Bing no devolvió el código de verificación del sitio." };
+    await setSeoField(c.id, { bingVerification: add.site.code });
+    const secret = await cronSecretOf(slug);
+    const refreshed = (await refreshStoreAt(c.www, secret)) || (c.base ? await refreshStoreAt(`demo.${c.base}`, secret) : false);
+    if (!refreshed) {
+      const link = await brandVercelLink(slug);
+      if (link) await redeploy(link.projectId);
+      await audit(o.userId, "bing.site_tag", c.id, { host: c.www });
+      return { ok: true, text: "Sitio agregado en Bing y etiqueta puesta. La tienda se está volviendo a desplegar: en 3 a 5 minutos toca otra vez este botón para verificar." };
+    }
+    verified = await bingVerify(apiKey, c.www);
+    if (!verified) {
+      await audit(o.userId, "bing.site_tag", c.id, { host: c.www });
+      return { ok: false, message: `Bing todavía no ve la etiqueta en https://${c.www}/. Revisa que el dominio ya apunte a Vercel y vuelve a intentar en unos minutos.` };
+    }
+    parts.push("Bing verificado.");
+  } else parts.push("Ya estaba verificado en Bing.");
+  const now = new Date().toISOString();
+  await markLaunch(slug, { bing: now });
+  if (!c.live) {
+    await audit(o.userId, "bing.verified", c.id, { host: c.www });
+    parts.push("El sitemap y las páginas se envían cuando la marca pase a producción (vuelve a tocar este botón).");
+    return { ok: true, text: parts.join(" ") };
+  }
+  const r = await bingSubmitAll(apiKey, c.www);
+  if (r.done.length) {
+    await markLaunch(slug, { "bing-sitemap": now });
+    parts.push(`Listo: ${r.done.join(", ")}.`);
+  }
+  if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
+  await audit(o.userId, "bing.submitted", c.id, { host: c.www, done: r.done, warnings: r.warnings });
+  return { ok: true, text: parts.join(" ") };
 }
 
 /** Crea (o completa) la subcuenta de Merchant Center de la marca en la cuenta avanzada de Shopin. */

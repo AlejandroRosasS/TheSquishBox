@@ -101,6 +101,9 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
               label={state("merchant") === "done" ? "Completar o revisar Merchant Center" : undefined}
             />
           )}
+          {l.baseDomain && (state("bing") !== "done" || (b.status === "active" && state("bing-sitemap") !== "done")) && (
+            <GoogleButton slug={b.slug} kind="bing" label={state("bing") === "done" ? "Enviar sitemap y páginas a Bing" : undefined} />
+          )}
           {l.demoHost && !l.cron && pilot && <CronButton slug={b.slug} host={l.demoHost} hasSecret={l.hasCronSecret} label="Crear cron de avisos" />}
           {l.cron && l.hasCronSecret && l.wwwHost && b.status === "active" && cronHost !== l.wwwHost && (
             <CronButton slug={b.slug} host={l.wwwHost} hasSecret label="Mover el cron de avisos a www" />
