@@ -1,6 +1,6 @@
 /**
  * Servicios adicionales de Shopin (Google anual, diseño, fotos, Plan de autoridad…): tipos y textos.
- * Lo usan el navegador y el servidor: no importa nada del servidor. Migración 0038.
+ * Lo usan el navegador y el servidor: no importa nada del servidor. Migración 0043.
  */
 import { PLAN_IDS, PLAN_LABEL, soles, type PlanId } from "./plans";
 

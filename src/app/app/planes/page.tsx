@@ -8,6 +8,10 @@ import { ShopinLogin } from "@/components/shopin/ShopinLogin";
 import { PlansEditor, RunReviewButton } from "@/components/shopin/PlansEditor";
 import { date } from "@/components/shopin/format";
 import { PLAN_IDS, PLAN_LABEL, plansFrom, rulesFrom } from "@/lib/plans";
+import { SeoRulesEditor } from "@/components/shopin/SeoRulesEditor";
+import { seoRulesFrom } from "@/lib/seo/access";
+import { LinksSettingsEditor } from "@/components/shopin/LinksSettingsEditor";
+import { linksSettingsFrom } from "@/lib/seo/links";
 
 export default function PlanesPage() {
   return (
@@ -42,12 +46,14 @@ async function Planes() {
   const access = await shopinAccess();
   if (access.state !== "ok") return <ShopinLogin access={access} />;
   const db = serviceClient();
-  const [brands, settings, accounts, notices] = await Promise.all([
+  const [brands, settings, accounts, notices, secrets] = await Promise.all([
     listBrands(),
-    db.from("platform_settings").select("key, value").in("key", ["plans", "plan_rules"]),
+    db.from("platform_settings").select("key, value").in("key", ["plans", "plan_rules", "seo_rules", "links"]),
     db.from("tenant_accounts").select("tenant_id, plan, comped, plan_next, plan_next_at"),
     db.from("plan_notices").select("id, tenant_id, kind, period, sent_to, ok, error, created_at").order("created_at", { ascending: false }).limit(30),
+    db.from("platform_secrets").select("key").in("key", ["bing", "dataforseo"]),
   ]);
+  const secretKeys = new Set((secrets.data ?? []).map((x) => x.key as string));
   const ready = !accounts.error && !notices.error;
   const val = (k: string) => settings.data?.find((s) => s.key === k)?.value;
   const plans = plansFrom(val("plans"));
@@ -67,6 +73,8 @@ async function Planes() {
       {!ready && <p className="shp-err">Falta correr las migraciones 0029 y 0030 en Supabase.</p>}
 
       <PlansEditor plans={plans} rules={rules} canEdit={access.role === "owner"} />
+      <SeoRulesEditor rules={seoRulesFrom(val("seo_rules"))} canEdit={access.role === "owner"} />
+      <LinksSettingsEditor settings={linksSettingsFrom(val("links"))} has={{ bing: secretKeys.has("bing"), dataforseo: secretKeys.has("dataforseo") }} canEdit={access.role === "owner"} />
 
       <section className="a-card">
         <h2 className="a-label">Marcas por plan</h2>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prueba en un Postgres LOCAL la migración 0038 (servicios adicionales) encima de 0032 + 0035.
+# Prueba en un Postgres LOCAL la migración 0043 (servicios adicionales) encima de 0032 + 0035.
 # Uso: PGHOST=/tmp/pg PGPORT=5432 PGUSER=postgres scripts/test-services-db.sh
 # Crea y borra la base «services_test». Nunca apunta a Supabase.
 set -euo pipefail
@@ -10,8 +10,8 @@ q() { PGOPTIONS='-c client_min_messages=warning' psql -X -q -t -A -v ON_ERROR_ST
 q -f scripts/sql/invoicing-stub.sql >/dev/null
 q -f supabase/migrations/0032_billing.sql >/dev/null
 q -f supabase/migrations/0035_invoices.sql >/dev/null
-q -f supabase/migrations/0038_services.sql >/dev/null
-q -f supabase/migrations/0038_services.sql >/dev/null   # se puede correr dos veces
+q -f supabase/migrations/0043_services.sql >/dev/null
+q -f supabase/migrations/0043_services.sql >/dev/null   # se puede correr dos veces
 
 fail=0
 ok()   { echo "  ✓ $1"; }

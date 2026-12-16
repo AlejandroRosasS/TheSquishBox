@@ -4,7 +4,8 @@
  */
 import type { PickupLocal } from "./locales";
 
-export type OrderLine = { productId: string; name: string; variantLabel: string; qty: number; price: number; image: string };
+/** `details`: respuestas a las preguntas al comprar («Para: Niña»). */
+export type OrderLine = { productId: string; name: string; variantLabel: string; details?: { q: string; a: string }[]; qty: number; price: number; image: string };
 
 export type Order = {
   id: string;

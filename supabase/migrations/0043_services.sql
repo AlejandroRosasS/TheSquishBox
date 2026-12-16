@@ -1,4 +1,4 @@
--- 0038 · Servicios adicionales de Shopin (Google anual, diseño, fotos, Plan de autoridad…).
+-- 0043 · Servicios adicionales de Shopin (Google anual, diseño, fotos, Plan de autoridad…).
 --
 -- · platform_services: catálogo que configura Shopin › Servicios (nombre, descripción, precio con IGV o «desde»,
 --   cobro único / mensual / anual, mínimo de meses, en qué planes se ve y en cuáles viene incluido,

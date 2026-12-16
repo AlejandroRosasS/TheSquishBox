@@ -17,6 +17,18 @@
     {
       "path": "/shopin/cron/avisos",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/shopin/cron/seo",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/shopin/cron/velocidad",
+      "schedule": "0 12 * * 1"
+    },
+    {
+      "path": "/shopin/cron/indexnow",
+      "schedule": "17 * * * *"
     }
   ]
 }

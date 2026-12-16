@@ -42,7 +42,7 @@ export type Paid = {
   kind: "start" | "upgrade" | "renewal" | "service";
   /** null en los servicios adicionales. */
   plan: "pro" | "deluxe" | null;
-  /** Solo servicios adicionales (migración 0038). */
+  /** Solo servicios adicionales (migración 0043). */
   service_order_id?: number | null;
   period_start: string;
   period_end: string;

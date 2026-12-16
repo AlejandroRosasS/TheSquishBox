@@ -341,7 +341,7 @@ async function events(db: SupabaseClient, brands: BrandLite[]): Promise<{ list: 
     }
   }
 
-  // Pedidos de servicios adicionales (migración 0038): si la tabla todavía no existe, no pasa nada.
+  // Pedidos de servicios adicionales (migración 0043): si la tabla todavía no existe, no pasa nada.
   const reqs = await db.from("service_orders").select("id, tenant_id, name, price, note, requested_at").eq("status", "requested").gte("requested_at", since).order("id");
   if (!reqs.error) {
     checked.push("service_request");

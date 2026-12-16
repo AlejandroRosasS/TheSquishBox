@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   // Después de la revisión (que aplica bajas y cambios programados): cobros vencidos, gracia y vuelta a Free.
   const billing = await runBilling();
   if (billing.length) console.info(`[cobros] ${billing.map((l) => `${l.slug}: ${l.line}`).join(" | ")}`);
-  // Servicios adicionales mensuales o anuales vencidos (migración 0038).
+  // Servicios adicionales mensuales o anuales vencidos (migración 0043).
   const services = await runServiceRenewals();
   if (services.length) console.info(`[servicios] ${services.map((l) => `#${l.order}: ${l.line}`).join(" | ")}`);
   return NextResponse.json({ ok: true, lines, billing, services });

@@ -5,7 +5,7 @@ import { SLOTS } from "@/lib/media";
 
 import Link from "next/link";
 import { useCart } from "./CartProvider";
-import { MinQtyNote, OfferSplitNote, QtyControl, RemoveButton, VariantSelect } from "./CartLineControls";
+import { LineDetails, MinQtyNote, OfferSplitNote, QtyControl, RemoveButton, VariantSelect } from "./CartLineControls";
 import { useStore } from "@/components/StoreContext";
 import { Rich } from "@/components/Rich";
 import { ProductCard } from "@/components/ProductCard";
@@ -76,13 +76,14 @@ export function CartPageView() {
       <div className="cart-layout">
         <div className="stack" style={{ borderTop: "1px solid var(--border)" }}>
           {cart.lines.map((it) => (
-            <div className="line" key={`${it.productId}/${it.variantId}`}>
+            <div className="line" key={it.key}>
               <Link className="ph r45" href={`/p/${it.productId}`}>
                 <Photo src={variantImage(it.product, it.variant)} alt={it.product.name} slot={SLOTS.product} />
               </Link>
               <div className="stack g2">
                 <p className="small muted">{lineName(catalog, it.product.line)}</p>
                 <p className="t">{it.product.name}</p>
+                <LineDetails line={it} />
                 <VariantSelect line={it} currency={cur} />
                 <div className="row g4" style={{ marginTop: 6 }}>
                   <QtyControl line={it} />

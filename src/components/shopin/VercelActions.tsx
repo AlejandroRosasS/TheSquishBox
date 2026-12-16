@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   googleAnalyticsSetup,
   merchantSetup,
+  bingSetup,
   searchConsoleSetup,
   searchConsoleSitemap,
   setBrandTelegramToken,
@@ -168,12 +169,13 @@ export function TelegramTokenForm({ slug, hasToken }: { slug: string; hasToken: 
   );
 }
 
-const G = { ga: googleAnalyticsSetup, gsc: searchConsoleSetup, sitemap: searchConsoleSitemap, merchant: merchantSetup } as const;
+const G = { ga: googleAnalyticsSetup, gsc: searchConsoleSetup, sitemap: searchConsoleSitemap, merchant: merchantSetup, bing: bingSetup } as const;
 const G_LABEL = {
   ga: "Crear Analytics automáticamente",
   gsc: "Verificar Search Console automáticamente",
   sitemap: "Enviar sitemap a Search Console",
   merchant: "Crear Merchant Center automáticamente",
+  bing: "Configurar Bing automáticamente",
 } as const;
 
 /** Botones de Google que hace Shopin con su cuenta de servicio. */

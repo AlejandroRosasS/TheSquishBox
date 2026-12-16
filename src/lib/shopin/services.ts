@@ -8,7 +8,7 @@ import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, not
 import { BILLING_LABEL, OPEN_STATUSES, SERVICE_COLS, priceText, serviceFromRow, type Delivery, type PayMethod, type Service, type ServiceBilling, type ServiceOrder } from "@/lib/services";
 
 /**
- * Servicios adicionales (migración 0038). Solo servidor.
+ * Servicios adicionales (migración 0043). Solo servidor.
  *
  * · La marca pide un servicio en Admin › Ajustes › Suscripción («Lo quiero»): queda «Solicitado» y avisa al bot de Shopin.
  * · Shopin lo acepta en Shopin › Servicios (o en la Ficha), confirmando el precio, y elige cómo se paga:
@@ -38,7 +38,7 @@ type OrderRow = {
 };
 const ORDER_COLS = "id, tenant_id, service_id, name, price, billing, min_months, included, status, pay_method, pay_state, paid_until, cancel_at_end, accepted_at";
 
-const missing = (m: string) => (/service_|platform_services/.test(m) ? "Falta correr la migración 0038 en Supabase." : m);
+const missing = (m: string) => (/service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
 
 const periodEnd = servicePeriodEnd;
 
@@ -47,7 +47,7 @@ async function loadOrder(db: SupabaseClient, id: number): Promise<OrderRow | nul
   return (data as OrderRow | null) ?? null;
 }
 
-/** Catálogo completo (Shopin). ready = false si falta la migración 0038. */
+/** Catálogo completo (Shopin). ready = false si falta la migración 0043. */
 export async function listServices(db: SupabaseClient = serviceClient()): Promise<{ ready: boolean; list: Service[] }> {
   const { data, error } = await db.from("platform_services").select(SERVICE_COLS).order("sort").order("name");
   if (error) return { ready: false, list: [] };

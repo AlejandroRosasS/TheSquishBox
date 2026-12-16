@@ -12,8 +12,14 @@ import { newBrandDocs, normalizeDomain, validateNewBrand, type NewBrandInput } f
 import { launchMarksKey } from "@/lib/shopin/launch";
 import { addDomain, createProject, getProject, linkShared, projectEnvValue, redeploy, vercelConfigured } from "@/lib/shopin/vercel";
 import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
-import { prepareSearchConsole, refreshStoreAt, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
+import { prepareSearchConsole, refreshStoreAt, setSeoField, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
 import { setupMerchant } from "@/lib/shopin/merchant";
+import { bingAddSite, bingKey, bingSubmitAll, bingVerify } from "@/lib/seo/bing";
+import type { PlanId } from "@/lib/plans";
+import { cleanPresence, MODE_LABEL } from "@/lib/presence";
+import { syncSpeed } from "@/lib/seo/speedSync";
+import { refreshLinks, syncLinks } from "@/lib/seo/linksSync";
+import { linksSettingsFrom } from "@/lib/seo/links";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -673,6 +679,66 @@ export async function searchConsoleSitemap(slug: string): Promise<{ ok: true; te
   return { ok: true, text: "Sitemap enviado." };
 }
 
+/** Guarda marcas de la lista de lanzamiento (fecha ISO por paso). */
+async function markLaunch(slug: string, patch: Record<string, string>) {
+  const db = serviceClient();
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), ...patch }, updated_at: new Date().toISOString() });
+}
+
+/**
+ * Bing en un botón, como Google: agrega https://www.<dominio>/ en Bing Webmaster, pone la etiqueta msvalidate.01
+ * en la tienda y la verifica; con la marca en producción envía el sitemap, todas las páginas y avisa por IndexNow.
+ * Se puede repetir: lo hecho no se rehace.
+ */
+export async function bingSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const apiKey = await bingKey();
+  if (!apiKey) return { ok: false, message: "Falta la llave de Bing en Shopin › Planes › Enlaces." };
+  const add = await bingAddSite(apiKey, c.www);
+  if (!add.ok) return { ok: false, message: add.message };
+  let verified = add.site.verified;
+  const parts: string[] = [];
+  if (!verified) {
+    if (!add.site.code) return { ok: false, message: "Bing no devolvió el código de verificación del sitio." };
+    await setSeoField(c.id, { bingVerification: add.site.code });
+    const secret = await cronSecretOf(slug);
+    const refreshed = (await refreshStoreAt(c.www, secret)) || (c.base ? await refreshStoreAt(`demo.${c.base}`, secret) : false);
+    if (!refreshed) {
+      const link = await brandVercelLink(slug);
+      if (link) await redeploy(link.projectId);
+      await audit(o.userId, "bing.site_tag", c.id, { host: c.www });
+      return { ok: true, text: "Sitio agregado en Bing y etiqueta puesta. La tienda se está volviendo a desplegar: en 3 a 5 minutos toca otra vez este botón para verificar." };
+    }
+    verified = await bingVerify(apiKey, c.www);
+    if (!verified) {
+      await audit(o.userId, "bing.site_tag", c.id, { host: c.www });
+      return { ok: false, message: `Bing todavía no ve la etiqueta en https://${c.www}/. Revisa que el dominio ya apunte a Vercel y vuelve a intentar en unos minutos.` };
+    }
+    parts.push("Bing verificado.");
+  } else parts.push("Ya estaba verificado en Bing.");
+  const now = new Date().toISOString();
+  await markLaunch(slug, { bing: now });
+  if (!c.live) {
+    await audit(o.userId, "bing.verified", c.id, { host: c.www });
+    parts.push("El sitemap y las páginas se envían cuando la marca pase a producción (vuelve a tocar este botón).");
+    return { ok: true, text: parts.join(" ") };
+  }
+  const r = await bingSubmitAll(apiKey, c.www);
+  if (r.done.length) {
+    await markLaunch(slug, { "bing-sitemap": now });
+    parts.push(`Listo: ${r.done.join(", ")}.`);
+  }
+  if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
+  await audit(o.userId, "bing.submitted", c.id, { host: c.www, done: r.done, warnings: r.warnings });
+  return { ok: true, text: parts.join(" ") };
+}
+
 /** Crea (o completa) la subcuenta de Merchant Center de la marca en la cuenta avanzada de Shopin. */
 export async function merchantSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
   const o = await ownerOnly();
@@ -693,4 +759,172 @@ export async function merchantSetup(slug: string): Promise<{ ok: true; text: str
   if (r.created.length) parts.push(`Creado: ${r.created.join(", ")}.`);
   if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
   return { ok: true, text: parts.join(" ") };
+}
+
+/** Inteligencia SEO: sincroniza ya los datos de Search Console de una marca (sin esperar el cron de la mañana). */
+export async function seoSyncNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (!serviceConfigured()) return { ok: false, message: "Falta SUPABASE_SECRET_KEY en el proyecto de Shopin." };
+  const { syncSeo } = await import("@/lib/seo/gscSync");
+  const start = Date.now();
+  const [line] = await syncSeo({ slug, budgetMs: 40_000 });
+  if (!line) return { ok: false, message: "No existe esa marca." };
+  const { syncDeluxe } = await import("@/lib/seo/deluxeSync");
+  const [d] = await syncDeluxe({ slug, deadline: start + 55_000 }).catch(() => []);
+  const extra = d ? ` · ${d.inspected} páginas revisadas en Google${d.inspectError ? ` (${d.inspectError})` : ""} · GA4: ${d.ga}` : "";
+  if (line.status === "ok") return { ok: true, text: `Listo: ${line.line}${extra}` };
+  return { ok: false, message: line.line };
+}
+
+/** Inteligencia SEO: «Ver como Free» y prueba de Pro de una marca (Ficha › Search Console). Solo Dueño o Soporte. */
+export async function seoAccessSet(slug: string, change: { previewFree?: boolean; preview?: PlanId | null; trialDays?: number | null }): Promise<Result> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (a.role === "accountant") return { ok: false, message: "Tu perfil no puede cambiar esto." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const patch: Record<string, unknown> = {};
+  if (typeof change.previewFree === "boolean") patch.seo_preview_free = change.previewFree;
+  if (change.preview !== undefined) {
+    if (change.preview !== null && !["free", "pro", "deluxe"].includes(change.preview)) return { ok: false, message: "Plan no válido." };
+    patch.seo_preview = change.preview;
+    patch.seo_preview_free = false;
+  }
+  if (change.trialDays !== undefined) {
+    const { todayLima } = await import("@/lib/news");
+    if (change.trialDays == null) patch.seo_trial_until = null;
+    else {
+      const d = new Date(`${todayLima()}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + Math.max(1, Math.min(90, Math.round(change.trialDays))));
+      patch.seo_trial_until = d.toISOString().slice(0, 10);
+    }
+  }
+  const { data, error } = await db.from("tenant_accounts").update(patch).eq("tenant_id", t.id).select("tenant_id");
+  if (error) return { ok: false, message: /seo_/.test(error.message) ? (/seo_preview\b/.test(error.message) ? "Falta correr la migración 0039_seo_deluxe.sql." : "Falta correr la migración 0043_seo_intel.sql.") : error.message };
+  if (!data?.length) return { ok: false, message: "La marca no tiene cuenta en Shopin (tenant_accounts)." };
+  await audit(a.userId, "seo.access", t.id as string, patch);
+  return { ok: true };
+}
+
+/** Shopin › Planes › Inteligencia SEO: qué ve cada plan y umbrales de las reglas. */
+export async function saveSeoRules(raw: unknown): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { seoRulesFrom } = await import("@/lib/seo/access");
+  const rules = seoRulesFrom(raw);
+  if (rules.page2From > rules.page2To) return { ok: false, message: "En «Página 2», el «desde» no puede ser mayor que el «hasta»." };
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "seo_rules", value: rules, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "seo.rules", null, { rules });
+  return { ok: true };
+}
+
+/**
+ * Presencia comercial de la marca (online, física, showroom, a domicilio, online y física) y sus zonas.
+ * Se guarda en el doc «tenant» (borrador y publicado) y la tienda se refresca: cambia sus datos estructurados.
+ */
+export async function setPresence(slug: string, raw: unknown): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const presence = cleanPresence(raw);
+  if (!presence) return { ok: false, message: "Revisa el tipo de negocio, el país (2 letras, como PE) y la cobertura." };
+  if (presence.coverage !== "country" && !presence.city) return { ok: false, message: "Escribe la ciudad objetivo (o elige «Todo el país»)." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data: docs, error } = await db.from("site_docs").select("stage, body").eq("tenant_id", t.id).eq("kind", "tenant");
+  if (error) return { ok: false, message: error.message };
+  if (!docs?.length) return { ok: false, message: "La marca no tiene sus datos en la base todavía." };
+  for (const d of docs) {
+    const { error: e } = await db
+      .from("site_docs")
+      .update({ body: { ...(d.body as object), presence }, updated_at: new Date().toISOString() })
+      .eq("tenant_id", t.id)
+      .eq("kind", "tenant")
+      .eq("stage", d.stage);
+    if (e) return { ok: false, message: e.message };
+  }
+  await audit(o.userId, "tenant.presence", t.id, presence);
+  const c = await brandCtx(slug);
+  const refreshed = c?.host ? await refreshStoreAt(c.host, await cronSecretOf(slug)) : false;
+  return { ok: true, text: `Guardado: ${MODE_LABEL[presence.mode]}.${refreshed ? " La tienda ya lo usa." : " La tienda lo toma en la próxima hora."}` };
+}
+
+/** Mide ya la velocidad en celular de una marca (PageSpeed Insights), sin esperar al lunes. */
+export async function speedNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  const [l] = await syncSpeed({ slug, force: true });
+  if (!l) return { ok: false, message: "No existe esa marca." };
+  if (l.skipped) return { ok: false, message: `No se midió: ${l.skipped}.` };
+  if (!l.measured) return { ok: false, message: l.error ?? "PageSpeed no devolvió datos." };
+  return { ok: true, text: `Listo: ${l.measured} ${l.measured === 1 ? "página medida" : "páginas medidas"}.${l.error ? ` Alguna falló: ${l.error}` : ""}` };
+}
+
+/* ── Autoridad: enlaces (Bing y DataForSEO) ── */
+
+/** Precios, incluidas, exceso y tope de DataForSEO (platform_settings 'links'). */
+export async function saveLinksSettings(raw: Record<string, string>): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const value = linksSettingsFrom(raw);
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "links", value, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: error.message };
+  await audit(o.userId, "links.settings", null, value);
+  return { ok: true };
+}
+
+/** Llaves: Bing Webmaster (apiKey) y DataForSEO (login y password). Vacío = no cambia. Solo el servidor las lee. */
+export async function saveLinksSecrets(raw: { bingKey?: string; dfsLogin?: string; dfsPassword?: string }): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const now = new Date().toISOString();
+  const bingKey = (raw.bingKey ?? "").trim();
+  const login = (raw.dfsLogin ?? "").trim();
+  const password = (raw.dfsPassword ?? "").trim();
+  if (bingKey) {
+    const { error } = await db.from("platform_secrets").upsert({ key: "bing", value: { apiKey: bingKey }, updated_at: now });
+    if (error) return { ok: false, message: error.message };
+  }
+  if (login || password) {
+    if (!login || !password) return { ok: false, message: "DataForSEO necesita el login (correo) y el password de la API juntos." };
+    const { error } = await db.from("platform_secrets").upsert({ key: "dataforseo", value: { login, password }, updated_at: now });
+    if (error) return { ok: false, message: error.message };
+  }
+  await audit(o.userId, "links.secrets", null, { bing: Boolean(bingKey), dataforseo: Boolean(login) });
+  return { ok: true };
+}
+
+/** Activa o apaga DataForSEO para una marca (solo lo usa si su plan lo incluye). */
+export async function setLinksEnabled(slug: string, enabled: boolean): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { error } = await db.from("tenant_accounts").upsert({ tenant_id: t.id, links_enabled: enabled, updated_at: new Date().toISOString(), updated_by: o.userId }, { onConflict: "tenant_id" });
+  if (error) return { ok: false, message: /links_enabled/.test(error.message) ? "Falta correr la migración 0041_seo_links.sql." : error.message };
+  await audit(o.userId, "links.enabled", t.id, { enabled });
+  return { ok: true };
+}
+
+/** Mide ya los enlaces de una marca: Bing (gratis) y DataForSEO (sin tarifa para la marca, con el tope del mes). */
+export async function linksNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const parts: string[] = [];
+  const [bing] = await syncLinks({ slug, bingOnly: true });
+  if (bing?.bing) parts.push(`Bing: ${bing.bing}`);
+  const { data: dfs } = await db.from("platform_secrets").select("key").eq("key", "dataforseo").maybeSingle();
+  if (dfs) {
+    const r = await refreshLinks(t.id, a.userId, null, { shopin: true });
+    parts.push(r.ok ? "DataForSEO: medido" : `DataForSEO: ${r.message}`);
+  } else parts.push("DataForSEO: sin llaves (no se midió)");
+  return { ok: true, text: parts.join(" · ") };
 }

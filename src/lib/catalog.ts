@@ -1,4 +1,4 @@
-import type { Catalog, Product, ProductKind, ProductSection, SaleMode, Variant } from "./types";
+import type { BuyQuestion, Catalog, LineDetail, Product, ProductKind, ProductSection, SaleMode, Variant } from "./types";
 import { formatPrice } from "./format";
 
 export const LOW_STOCK = 3;
@@ -29,6 +29,48 @@ export function variantImage(p: Product, v: Variant): string {
 export const SALE_MODES: SaleMode[] = ["buy", "quote", "book"];
 export const MAX_QUOTE_QUESTIONS = 5;
 export const MAX_SECTIONS = 8;
+/** Preguntas al comprar por producto, opciones por pregunta y largo de una respuesta escrita (la base usa los mismos topes). */
+export const MAX_BUY_QUESTIONS = 3;
+export const MAX_BUY_OPTIONS = 8;
+export const MAX_BUY_ANSWER = 120;
+
+/** Lee las preguntas al comprar guardadas (base o JSON): solo las válidas. */
+export function buyQuestionsFrom(raw: unknown): BuyQuestion[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  return raw
+    .map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {}))
+    .map((x): BuyQuestion => ({
+      id: typeof x.id === "string" ? x.id.trim().slice(0, 40) : "",
+      label: typeof x.label === "string" ? x.label.trim().slice(0, 80) : "",
+      options: Array.isArray(x.options)
+        ? [...new Set((x.options as unknown[]).filter((o): o is string => typeof o === "string").map((o) => o.trim().slice(0, 40)).filter(Boolean))].slice(0, MAX_BUY_OPTIONS)
+        : [],
+      required: x.required !== false,
+    }))
+    .filter((q) => q.id && q.label && !seen.has(q.id) && (seen.add(q.id), true))
+    .map((q) => (q.options.length === 1 ? { ...q, options: [] } : q))
+    .slice(0, MAX_BUY_QUESTIONS);
+}
+
+/** «¿Para niño o niña? Niña» / «Talla: M» (sin «?:» cuando la pregunta ya termina en signo). */
+export const detailLabel = (q: string) => (/[?:]$/.test(q.trim()) ? q.trim() : `${q.trim()}:`);
+
+/** Respuestas de una línea del carrito → texto para mostrar, en el orden de las preguntas. */
+export function lineDetails(p: Pick<Product, "buyQuestions">, answers: Record<string, string> | undefined): LineDetail[] {
+  if (!answers) return [];
+  return (p.buyQuestions ?? []).flatMap((q) => (answers[q.id]?.trim() ? [{ q: q.label, a: answers[q.id].trim() }] : []));
+}
+
+/** Falta responder alguna pregunta obligatoria (o la respuesta no es una de las opciones). Devuelve la primera. */
+export function missingAnswer(p: Pick<Product, "buyQuestions">, answers: Record<string, string>): BuyQuestion | null {
+  for (const q of p.buyQuestions ?? []) {
+    const a = (answers[q.id] ?? "").trim();
+    if (q.options.length && a && !q.options.includes(a)) return q;
+    if (q.required && !a) return q;
+  }
+  return null;
+}
 
 export function saleModes(p: Pick<Product, "saleModes">): SaleMode[] {
   const m = (p.saleModes ?? []).filter((x) => SALE_MODES.includes(x));
@@ -47,7 +89,7 @@ export function quotePriceLabel(p: Pick<Product, "priceFrom">, currency: string)
 }
 
 /** Lee lo guardado en products.extra (base) o en el JSON del catálogo: solo campos válidos. */
-export function saleFieldsFrom(raw: Record<string, unknown> | null | undefined): Pick<Product, "saleModes" | "priceFrom" | "sections" | "quoteQuestions" | "bookAgenda"> {
+export function saleFieldsFrom(raw: Record<string, unknown> | null | undefined): Pick<Product, "saleModes" | "priceFrom" | "sections" | "quoteQuestions" | "bookAgenda" | "buyQuestions"> {
   const r = raw ?? {};
   const modes = Array.isArray(r.saleModes) ? (r.saleModes as unknown[]).filter((x): x is SaleMode => SALE_MODES.includes(x as SaleMode)) : [];
   const from = Number(r.priceFrom);
@@ -65,6 +107,7 @@ export function saleFieldsFrom(raw: Record<string, unknown> | null | undefined):
     ...(sections.length ? { sections } : {}),
     ...(qs.length ? { quoteQuestions: qs } : {}),
     ...(modes.includes("book") && typeof r.bookAgenda === "string" && r.bookAgenda ? { bookAgenda: r.bookAgenda } : {}),
+    ...(buyQuestionsFrom(r.buyQuestions).length ? { buyQuestions: buyQuestionsFrom(r.buyQuestions) } : {}),
   };
 }
 

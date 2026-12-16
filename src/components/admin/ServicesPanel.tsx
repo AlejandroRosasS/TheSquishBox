@@ -24,7 +24,7 @@ import {
 
 const fmt = (ymd: string | null) => (ymd ? ymd.slice(0, 10).split("-").reverse().join("/") : "—");
 
-/** Catálogo de servicios de su plan + sus servicios (función tenant_services, migración 0038). */
+/** Catálogo de servicios de su plan + sus servicios (función tenant_services, migración 0043). */
 function useTenantServices(): { data: TenantServices | null; month: string; state: "loading" | "ok" | "missing" | "nodb"; reload: () => void } {
   const { bundle } = useAdmin();
   const db = useDb();

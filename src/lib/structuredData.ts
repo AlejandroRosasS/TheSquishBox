@@ -8,6 +8,10 @@ import { businessOf, isPlaceholder, isShown, LEGAL_ROUTES } from "./legal";
 import { absoluteUrl, linePath, lineSeo, productPath, productSeo } from "./seo";
 import { policiesOf, returnFeesOf, type ReturnFeeKind } from "./policies";
 import { closuresLd, directionsUrl, fullAddress, localPath, openingHoursLd, publicLocales, type Local } from "./locales";
+import { areaServedLd, deliveryDistricts, presenceOf, sellsOnline } from "./presence";
+
+/** Zonas que atiende la marca (Shopin › Presencia comercial + distritos de delivery). */
+const areaServed = (bundle: TenantBundle) => areaServedLd(presenceOf(bundle.tenant), deliveryDistricts(bundle.storefront.checkout?.deliveryRates));
 
 /**
  * Datos estructurados (schema.org, JSON-LD) para Google. Todo sale del tenant: sirven para cualquier marca.
@@ -200,7 +204,6 @@ export function productLd(bundle: TenantBundle, p: Product): Ld | null {
  */
 function serviceLd(bundle: TenantBundle, p: Product, url: string, description: string): Ld {
   const { tenant } = bundle;
-  const country = tenant.locale.split("-")[1] ?? "PE";
   const home = abs(bundle, "/");
   return {
     "@context": "https://schema.org",
@@ -211,7 +214,7 @@ function serviceLd(bundle: TenantBundle, p: Product, url: string, description: s
     image: images(bundle, googlePhotos(bundle, p)),
     url,
     provider: home ? { "@id": `${home}#store` } : { "@type": "Organization", name: tenant.name },
-    areaServed: { "@type": "Country", name: country },
+    areaServed: areaServed(bundle),
     ...(p.priceFrom && p.priceFrom > 0
       ? { offers: { "@type": "Offer", url, priceCurrency: tenant.currency, priceSpecification: { "@type": "PriceSpecification", minPrice: price(p.priceFrom), priceCurrency: tenant.currency } } }
       : {}),
@@ -278,9 +281,12 @@ export function storeLd(bundle: TenantBundle): Ld | null {
   const instagram = real(tenant.instagram) && isShown(b, "instagram") ? `https://www.instagram.com/${tenant.instagram}/` : undefined;
   const address = isShown(b, "address") ? real(b.address) : undefined;
   const country = tenant.locale.split("-")[1];
+  // Solo online, online y física, o a domicilio: OnlineStore con sus zonas. Solo local o showroom: la marca
+  // (Organization); cada local va aparte como Store con su dirección y horario (localesLd).
+  const online = sellsOnline(presenceOf(tenant).mode);
   const ld: Ld = {
     "@context": "https://schema.org",
-    "@type": "OnlineStore",
+    "@type": online ? "OnlineStore" : "Organization",
     "@id": `${url}#store`,
     name: tenant.name,
     url,
@@ -293,7 +299,8 @@ export function storeLd(bundle: TenantBundle): Ld | null {
     telephone: isShown(b, "phone") ? real(b.phone) : undefined,
     email: isShown(b, "email") ? real(b.email) : undefined,
     address: address ? { "@type": "PostalAddress", streetAddress: address, addressLocality: real(tenant.city), addressCountry: country } : undefined,
-    currenciesAccepted: tenant.currency,
+    currenciesAccepted: online ? tenant.currency : undefined,
+    areaServed: online ? areaServed(bundle) : undefined,
     // Política de cambios de toda la tienda (Google la muestra en el panel de la marca y la usa si un producto no trae la suya).
     hasMerchantReturnPolicy: returnPolicyLd(bundle),
     hasOfferCatalog: {

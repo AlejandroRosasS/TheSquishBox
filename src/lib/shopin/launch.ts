@@ -3,6 +3,7 @@ import type { Brand } from "./data";
 import { brandDns, type DnsState } from "./dns";
 import { LOCALES_ROUTE, localPath, publicLocales } from "@/lib/locales";
 import type { Tenant } from "@/lib/types";
+import { coverageText, deliveryDistricts, hasVenue, MODE_LABEL, presenceOf } from "@/lib/presence";
 
 /**
  * Lista de lanzamiento de una marca (Ficha en Shopin): cada paso del plan «Alta de una marca nueva»
@@ -82,7 +83,7 @@ const hostOf = (url: string | null) => {
 
 export async function launchState(b: Brand): Promise<Launch> {
   const db = serviceClient();
-  const [acct, docs, secret, orders, crons, cronSecret, marksRow, lastSent] = await Promise.all([
+  const [acct, docs, secret, orders, crons, cronSecret, marksRow, indexNowRow, lastSent] = await Promise.all([
     db.from("tenant_accounts").select("base_domain").eq("tenant_id", b.id).maybeSingle(),
     db.from("site_docs").select("kind, body").eq("tenant_id", b.id).eq("stage", "published").in("kind", ["tenant", "storefront", "seo", "notifications", "appearance"]),
     db.from("analytics_secrets").select("tenant_id").eq("tenant_id", b.id).maybeSingle(),
@@ -90,6 +91,7 @@ export async function launchState(b: Brand): Promise<Launch> {
     db.rpc("shopin_alert_crons"),
     db.rpc("shopin_cron_secret", { p_slug: b.slug }),
     db.from("platform_settings").select("value").eq("key", launchMarksKey(b.slug)).maybeSingle(),
+    db.from("platform_settings").select("value").eq("key", `indexnow:${b.slug}`).maybeSingle(),
     // Último aviso que salió bien: prueba que el cron y su CRON_SECRET funcionan (marcas creadas antes de Shopin no guardan el secreto aquí).
     db.from("alert_outbox").select("created_at").eq("tenant_id", b.id).eq("status", "sent").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
@@ -104,12 +106,15 @@ export async function launchState(b: Brand): Promise<Launch> {
   const doc = Object.fromEntries((docs.data ?? []).map((d) => [d.kind, d.body as Record<string, unknown>]));
   const tenant = (doc.tenant ?? {}) as { payments?: { yape?: { phone?: string; qr?: string } }; logo?: { type?: string; image?: string } };
   const storefront = (doc.storefront ?? {}) as { business?: { ruc?: string; legalName?: string } };
-  const seo = (doc.seo ?? {}) as { googleVerification?: string; analyticsId?: string; tagManagerId?: string; merchantId?: string; indexing?: boolean };
+  const seo = (doc.seo ?? {}) as { bingVerification?: string; googleVerification?: string; analyticsId?: string; tagManagerId?: string; merchantId?: string; indexing?: boolean };
   // El logo que sube la marca en Admin › Apariencia vive en el doc «appearance» y pisa al del doc «tenant».
   const brandLogo = ((doc.appearance ?? {}) as { brand?: { logo?: { type?: string; image?: string } } }).brand?.logo;
   const hasLogo = brandLogo ? brandLogo.type === "image" && !!(brandLogo.image || tenant.logo?.image) : tenant.logo?.type === "image" && !!tenant.logo.image;
   // Tiendas físicas publicadas (Admin › Tiendas físicas): cada una necesita su Perfil de Empresa en Google.
   const locales = publicLocales((doc.tenant ?? {}) as Pick<Tenant, "locales">);
+  const tdoc = (doc.tenant ?? {}) as Partial<Pick<Tenant, "presence" | "locales" | "city" | "locale">>;
+  const presence = presenceOf({ presence: tdoc.presence, locales: tdoc.locales, city: tdoc.city ?? "", locale: tdoc.locale ?? "es-PE" });
+  const districts = deliveryDistricts(((doc.storefront ?? {}) as { checkout?: { deliveryRates?: Record<string, number | null> } }).checkout?.deliveryRates);
   const notif = (doc.notifications ?? {}) as { channels?: { telegram?: { recipients?: unknown[] } } };
 
   // Marcas lanzadas antes de Shopin (Squish) no tienen base_domain: sale del dominio que usa la tienda.
@@ -150,6 +155,13 @@ export async function launchState(b: Brand): Promise<Launch> {
       title: "Demo",
       steps: [
         { id: "brand", label: "Marca creada en la base con textos base", state: "done", who: "shopin" },
+        {
+          id: "presence",
+          label: "Presencia comercial (online, física, showroom, a domicilio)",
+          state: presence.set ? "done" : "todo",
+          detail: presence.set ? `${MODE_LABEL[presence.mode]} · ${coverageText(presence, districts)}` : "Elígela en la tarjeta «Presencia comercial» de esta ficha: decide los datos para Google y los pasos de abajo",
+          who: "shopin",
+        },
         { id: "domain", label: "Dominio de la marca", state: st(!!base), detail: base ?? "Falta el dominio (ej. marca.com)", who: "alejandro" },
         {
           id: "demo",
@@ -372,11 +384,18 @@ export async function launchState(b: Brand): Promise<Launch> {
         },
         {
           id: "gbp",
-          label: "Perfil de Empresa en Google (tiendas físicas)",
-          ...(locales.length ? manual("gbp") : { state: "optional" as const, detail: "Solo si la marca tiene tienda física (Admin › Tiendas físicas)" }),
+          label: presence.mode === "home" ? "Perfil de Empresa en Google (atención a domicilio)" : "Perfil de Empresa en Google (tiendas físicas)",
+          ...(hasVenue(presence.mode) || presence.mode === "home" || locales.length
+            ? manual("gbp")
+            : { state: "optional" as const, detail: "Tienda solo online: no necesita Perfil de Empresa (se puede crear igual para salir en Maps sin dirección)" }),
           ...(locales.length && !marks.gbp ? { detail: `${locales.length} ${locales.length === 1 ? "local publicado" : "locales publicados"}: ${locales.map((l) => l.name).join(", ")}` } : {}),
+          ...(!locales.length && hasVenue(presence.mode) && !marks.gbp ? { detail: "Primero la marca publica su local en Admin › Tiendas físicas (misma dirección y horario que el perfil)" } : {}),
+          ...(presence.mode === "home" && !marks.gbp ? { detail: `Negocio de área de servicio: sin dirección pública, con zonas ${coverageText(presence, districts)}` } : {}),
           who: "alejandro",
           how: [
+            ...(presence.mode === "home"
+              ? [`Atención a domicilio: en business.google.com › Agregar empresa responde «No» a «¿Tienes una ubicación que los clientes pueden visitar?» y agrega como zonas de servicio: ${presence.coverage === "districts" && districts.length ? districts.slice(0, 20).join(", ") : presence.city || presence.country}. Google oculta la dirección.`]
+              : []),
             "business.google.com › Agregar empresa: el nombre de la marca tal cual, su categoría y «Sí, tengo una ubicación que los clientes pueden visitar» con la misma dirección que en Admin › Tiendas físicas. Un perfil por local.",
             "Verifica el perfil (Google elige: video del local, llamada o carta). Sin verificar no aparece en Maps.",
             `Sitio web: https://${W}${LOCALES_ROUTE}. Horario: el mismo del admin (en locales «solo con cita», el horario de citas).`,
@@ -396,6 +415,42 @@ export async function launchState(b: Brand): Promise<Launch> {
             "Enlaza Ads con Analytics y con Merchant Center desde cada consola.",
           ],
           link: { href: "https://ads.google.com/", label: "Abrir Google Ads" },
+        },
+      ],
+    },
+    {
+      title: "Bing (y ChatGPT, Copilot)",
+      steps: [
+        {
+          id: "bing",
+          label: "Bing Webmaster verificado",
+          state: marks.bing ? "done" : "todo",
+          detail: marks.bing ? undefined : isSet(seo.bingVerification) ? "Etiqueta puesta: falta que Bing la vea (vuelve a tocar el botón)" : "Botón «Configurar Bing automáticamente» abajo (usa la llave de Bing de Shopin › Planes › Enlaces)",
+          who: "shopin",
+          how: [
+            "El botón agrega el sitio en Bing Webmaster con la cuenta de la plataforma, pone la etiqueta msvalidate.01 en la tienda y la verifica.",
+            "A mano: bing.com/webmasters › Agregar sitio › Importar desde Google Search Console.",
+          ],
+          link: { href: "https://www.bing.com/webmasters", label: "Abrir Bing Webmaster" },
+        },
+        {
+          id: "bing-sitemap",
+          label: "Sitemap y páginas enviados a Bing",
+          state: marks["bing-sitemap"] ? "done" : "todo",
+          detail: marks["bing-sitemap"] ? undefined : "Con la marca en producción, el mismo botón envía el sitemap y todas las páginas",
+          who: "shopin",
+        },
+        {
+          id: "indexnow",
+          label: "IndexNow: avisos automáticos de páginas nuevas o cambiadas",
+          state: indexNowRow.data?.value && (indexNowRow.data.value as { at?: string }).at ? "done" : live ? "todo" : "optional",
+          detail: (() => {
+            const v = (indexNowRow.data?.value ?? null) as { at?: string; sent?: number; lastError?: string } | null;
+            if (v?.lastError) return `Último error: ${v.lastError}`;
+            if (v?.at) return `Último aviso ${new Date(v.at).toLocaleString("es-PE", { timeZone: "America/Lima", dateStyle: "short", timeStyle: "short" })} (${v.sent ?? 0} páginas). Corre solo cada hora.`;
+            return live ? "Corre solo cada hora en las marcas en producción" : "Empieza solo cuando la marca pase a producción";
+          })(),
+          who: "shopin",
         },
       ],
     },

@@ -17,7 +17,7 @@ async function ownerOnly(): Promise<{ ok: true; userId: string } | { ok: false; 
   return { ok: true, userId: a.userId };
 }
 
-const missing = (m: string) => (/service_|platform_services/.test(m) ? "Falta correr la migración 0038 en Supabase." : m);
+const missing = (m: string) => (/service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
 
 export type ServiceInput = {
   id?: string;

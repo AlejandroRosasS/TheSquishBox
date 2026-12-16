@@ -38,7 +38,7 @@ async function Servicios() {
         </div>
       </div>
       {!catalog.ready || !orders.ready ? (
-        <p className="shp-err">Falta correr la migración 0038_services.sql en Supabase.</p>
+        <p className="shp-err">Falta correr la migración 0043_services.sql en Supabase.</p>
       ) : (
         <>
           <section className="a-card stack g2" aria-labelledby="srv-req">
