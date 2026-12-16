@@ -29,6 +29,12 @@ const KIND: Record<string, string> = {
   pay_ok: "Recibo de pago",
   pay_failed: "Cobro fallido / sin tarjeta",
   pay_lapsed: "Volvió a Free por falta de pago",
+  srv_paid: "Recibo de servicio",
+  srv_ok: "Servicio aceptado",
+  srv_no: "Servicio no aceptado",
+  srv_done: "Servicio entregado",
+  srv_failed: "Renovación de servicio fallida",
+  srv_paused: "Servicio en pausa por falta de pago",
 };
 
 /** Precios, topes y reglas de los planes + qué marca está en cuál y los avisos enviados. */
