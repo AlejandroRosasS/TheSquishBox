@@ -157,7 +157,20 @@ export type Product = {
   quoteQuestions?: string[];
   /** Agenda donde se reserva (modo «book»). */
   bookAgenda?: string;
+  /**
+   * Datos que se piden al agregar al carrito (p. ej. «¿Para niño o niña?»). La respuesta viaja con la línea
+   * del pedido y sale en Pedidos y en los avisos. Máx. MAX_BUY_QUESTIONS.
+   */
+  buyQuestions?: BuyQuestion[];
 };
+
+/**
+ * Pregunta al comprar. `options` con 2 o más = el cliente elige una; vacío = escribe la respuesta.
+ * `id` no cambia al editar el texto: es lo que el carrito y la base usan para unir pregunta y respuesta.
+ */
+export type BuyQuestion = { id: string; label: string; options: string[]; required: boolean };
+/** Respuestas de una línea del pedido, ya con el texto de la pregunta (así quedan aunque luego se edite). */
+export type LineDetail = { q: string; a: string };
 
 export type SaleMode = "buy" | "quote" | "book";
 export type ProductSection = { title: string; body: string };

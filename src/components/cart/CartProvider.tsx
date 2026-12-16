@@ -1,14 +1,22 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Product, Variant } from "@/lib/types";
+import type { LineDetail, Product, Variant } from "@/lib/types";
 import { useStore } from "@/components/StoreContext";
-import { canBuy, minQty } from "@/lib/catalog";
+import { canBuy, lineDetails, minQty } from "@/lib/catalog";
 import { unitsTotal } from "@/lib/campaigns";
 import { gaItem, gaValue, track, trackViewCart, rememberAdClick } from "@/lib/analytics";
 
-export type CartItem = { productId: string; variantId: string; qty: number };
-export type CartLine = CartItem & { product: Product; variant: Variant; lineTotal: number };
+/** `answers`: respuestas a las preguntas al comprar del producto ({id de la pregunta: respuesta}). */
+export type CartItem = { productId: string; variantId: string; qty: number; answers?: Record<string, string> };
+/** `key`: identifica la línea (mismo producto y opción con otras respuestas = otra línea). `details`: respuestas para mostrar. */
+export type CartLine = CartItem & { key: string; product: Product; variant: Variant; lineTotal: number; details: LineDetail[] };
+
+/** Clave de una línea: producto/opción y, si las hay, las respuestas (ordenadas). */
+export function lineKey(it: Pick<CartItem, "productId" | "variantId" | "answers">): string {
+  const a = Object.entries(it.answers ?? {}).filter(([, v]) => v.trim()).sort(([x], [y]) => x.localeCompare(y));
+  return `${it.productId}/${it.variantId}${a.length ? `?${a.map(([k, v]) => `${k}=${v.trim()}`).join("&")}` : ""}`;
+}
 
 type CartState = {
   ready: boolean;
@@ -17,10 +25,11 @@ type CartState = {
   subtotal: number;
   drawerOpen: boolean;
   lastAdded: CartLine | null;
-  add: (productId: string, variantId: string, qty?: number) => void;
-  setQty: (productId: string, variantId: string, qty: number) => void;
-  setVariant: (productId: string, fromVariant: string, toVariant: string) => void;
-  remove: (productId: string, variantId: string) => void;
+  add: (productId: string, variantId: string, qty?: number, answers?: Record<string, string>) => void;
+  /** `key`: CartLine.key */
+  setQty: (key: string, qty: number) => void;
+  setVariant: (key: string, toVariant: string) => void;
+  remove: (key: string) => void;
   clear: () => void;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -70,15 +79,19 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
         // Un carrito guardado antes de que la marca pusiera un pedido mínimo se sube al mínimo.
         const qty = Math.max(minQty(product), it.qty);
         // Con tope de oferta, solo las unidades que quedan van a precio de oferta (igual que la base).
-        return [{ ...it, qty, product, variant, lineTotal: unitsTotal(variant, qty) }];
+        return [{ ...it, qty, key: lineKey(it), product, variant, lineTotal: unitsTotal(variant, qty), details: lineDetails(product, it.answers) }];
       }),
     [items, catalog],
   );
 
+  /** Unidades que aún se pueden poner en una línea: el stock menos lo que ya tienen las OTRAS líneas de la misma opción. */
   const maxQty = useCallback(
-    (productId: string, variantId: string) =>
-      catalog.products.find((p) => p.id === productId)?.variants.find((v) => v.id === variantId)?.stock ?? 0,
-    [catalog],
+    (productId: string, variantId: string, exceptKey?: string) => {
+      const stock = catalog.products.find((p) => p.id === productId)?.variants.find((v) => v.id === variantId)?.stock ?? 0;
+      const others = items.filter((x) => x.productId === productId && x.variantId === variantId && lineKey(x) !== exceptKey).reduce((n, x) => n + x.qty, 0);
+      return Math.max(0, stock - others);
+    },
+    [catalog, items],
   );
   const minOf = useCallback(
     (productId: string) => {
@@ -89,8 +102,10 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
   );
 
   const add = useCallback(
-    (productId: string, variantId: string, qty = 1) => {
-      const max = maxQty(productId, variantId);
+    (productId: string, variantId: string, qty = 1, answers?: Record<string, string>) => {
+      const clean = Object.fromEntries(Object.entries(answers ?? {}).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+      const k = lineKey({ productId, variantId, answers: clean });
+      const max = maxQty(productId, variantId, k);
       const min = minOf(productId);
       if (max < min) return;
       if (!demo) {
@@ -102,12 +117,12 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
         }
       }
       setItems((prev) => {
-        const found = prev.find((x) => x.productId === productId && x.variantId === variantId);
+        const found = prev.find((x) => lineKey(x) === k);
         if (found)
           return prev.map((x) => (x === found ? { ...x, qty: Math.min(max, Math.max(min, x.qty + qty)) } : x));
-        return [...prev, { productId, variantId, qty: Math.min(max, Math.max(min, qty)) }];
+        return [...prev, { productId, variantId, qty: Math.min(max, Math.max(min, qty)), ...(Object.keys(clean).length ? { answers: clean } : {}) }];
       });
-      setLastKey(`${productId}/${variantId}`);
+      setLastKey(k);
       setDrawerOpen(true);
     },
     [maxQty, minOf, demo, catalog, tenant.currency],
@@ -131,25 +146,23 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
   );
 
   const setQty = useCallback(
-    (productId: string, variantId: string, qty: number) => {
-      const max = maxQty(productId, variantId);
-      const min = minOf(productId);
-      const cur = lines.find((x) => x.productId === productId && x.variantId === variantId);
-      if (cur) trackDelta(productId, variantId, Math.max(min, Math.min(max, qty)) - cur.qty);
-      setItems((prev) =>
-        prev.map((x) =>
-          x.productId === productId && x.variantId === variantId ? { ...x, qty: Math.max(min, Math.min(max, qty)) } : x,
-        ),
-      );
+    (key: string, qty: number) => {
+      const cur = lines.find((x) => x.key === key);
+      if (!cur) return;
+      const max = maxQty(cur.productId, cur.variantId, key);
+      const min = minOf(cur.productId);
+      const next = Math.max(min, Math.min(max, qty));
+      trackDelta(cur.productId, cur.variantId, next - cur.qty);
+      setItems((prev) => prev.map((x) => (lineKey(x) === key ? { ...x, qty: next } : x)));
     },
     [maxQty, minOf, lines, trackDelta],
   );
 
-  const setVariant = useCallback((productId: string, fromVariant: string, toVariant: string) => {
+  const setVariant = useCallback((key: string, toVariant: string) => {
     setItems((prev) => {
-      const target = prev.find((x) => x.productId === productId && x.variantId === toVariant);
-      const source = prev.find((x) => x.productId === productId && x.variantId === fromVariant);
+      const source = prev.find((x) => lineKey(x) === key);
       if (!source) return prev;
+      const target = prev.find((x) => x !== source && lineKey(x) === lineKey({ ...source, variantId: toVariant }));
       if (target) {
         return prev
           .filter((x) => x !== source)
@@ -160,10 +173,10 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
   }, []);
 
   const remove = useCallback(
-    (productId: string, variantId: string) => {
-      const cur = lines.find((x) => x.productId === productId && x.variantId === variantId);
-      if (cur) trackDelta(productId, variantId, -cur.qty);
-      setItems((prev) => prev.filter((x) => !(x.productId === productId && x.variantId === variantId)));
+    (key: string) => {
+      const cur = lines.find((x) => x.key === key);
+      if (cur) trackDelta(cur.productId, cur.variantId, -cur.qty);
+      setItems((prev) => prev.filter((x) => lineKey(x) !== key));
     },
     [lines, trackDelta],
   );
@@ -174,7 +187,7 @@ export function CartProvider({ children, demo }: { children: ReactNode; demo?: C
     count: lines.reduce((s, l) => s + l.qty, 0),
     subtotal: lines.reduce((s, l) => s + l.lineTotal, 0),
     drawerOpen,
-    lastAdded: lines.find((l) => `${l.productId}/${l.variantId}` === lastKey) ?? null,
+    lastAdded: lines.find((l) => l.key === lastKey) ?? null,
     add,
     setQty,
     setVariant,

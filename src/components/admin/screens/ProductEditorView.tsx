@@ -19,6 +19,7 @@ import { ProductPhotos } from "../ProductPhotos";
 import { Thumb } from "../PhotoPicker";
 import { AIDown, AIInstagram, AIPlus, AITrash, AIUp } from "../AdminIcons";
 import { HelpLink } from "../HelpLink";
+import { BuyQuestionsEditor, cleanBuyQuestions } from "../BuyQuestionsEditor";
 
 const LOW = 5;
 /** Títulos sugeridos para la descripción larga (se puede escribir cualquiera). */
@@ -132,6 +133,9 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
     next.quoteQuestions = (p.quoteQuestions ?? []).map((q) => q.trim()).filter(Boolean);
     if (!next.quoteQuestions.length || !canQuote(p)) next.quoteQuestions = undefined;
     if (!canQuote(p) || canBuy(p) || !(p.priceFrom && p.priceFrom > 0)) next.priceFrom = undefined;
+    const asks = cleanBuyQuestions(p.buyQuestions);
+    if (asks.error) return toast(asks.error);
+    next.buyQuestions = canBuy(p) ? asks.value : undefined;
     if (next.status !== "draft" && canBuy(next)) {
       const free = next.variants.find((v) => !(v.price > 0));
       if (free) return toast(options ? `Ponle precio a «${free.label}» para publicar` : "Ponle precio al producto para publicar");
@@ -418,6 +422,8 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
               </div>
             )}
           </section>
+
+          {buy && <BuyQuestionsEditor value={p.buyQuestions ?? []} onChange={(v) => edit({ buyQuestions: v })} others={catalog.products.filter((x) => x.id !== p.id)} />}
 
           <section className="a-card" aria-labelledby="ed-sec">
             <h2 className="a-h2" id="ed-sec">Descripción larga <span className="a-cap">(opcional)</span></h2>

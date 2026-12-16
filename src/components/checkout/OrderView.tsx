@@ -1,5 +1,6 @@
 "use client";
 
+import { detailLabel } from "@/lib/catalog";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useStore } from "@/components/StoreContext";
@@ -118,10 +119,10 @@ export function OrderView({ id, demo }: { id: string; demo?: Order }) {
 
           <aside className="summary" aria-label="Resumen del pedido">
             <p className="h4">Resumen</p>
-            {order.lines.map((l) => (
-              <div className="row g3" key={`${l.productId}/${l.variantLabel}`}>
+            {order.lines.map((l, i) => (
+              <div className="row g3" key={i}>
                 <div className="ph r45" style={{ width: 56, flex: "none", borderRadius: 10 }}><img src={asset(tenant.slug, l.image)} alt={l.name} /></div>
-                <div className="grow"><b style={{ fontSize: 14 }}>{l.name}</b><p className="small muted">{l.variantLabel ? `${l.variantLabel} · ` : ""}x{l.qty}</p></div>
+                <div className="grow"><b style={{ fontSize: 14 }}>{l.name}</b><p className="small muted">{l.variantLabel ? `${l.variantLabel} · ` : ""}x{l.qty}</p>{l.details?.length ? <p className="small muted">{l.details.map((d) => `${detailLabel(d.q)} ${d.a}`).join(" · ")}</p> : null}</div>
                 <span className="small strong">{formatPrice(l.price * l.qty, cur)}</span>
               </div>
             ))}

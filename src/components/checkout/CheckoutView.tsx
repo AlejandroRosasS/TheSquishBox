@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/components/StoreContext";
 import { useCart } from "@/components/cart/CartProvider";
-import { OfferSplitNote } from "@/components/cart/CartLineControls";
+import { LineDetails, OfferSplitNote } from "@/components/cart/CartLineControls";
 import { Rich } from "@/components/Rich";
 import { asset } from "@/lib/assets";
-import { hasOptions, variantImage } from "@/lib/catalog";
+import { hasOptions, missingAnswer, variantImage } from "@/lib/catalog";
 import { formatPrice, plural } from "@/lib/format";
 import { saveOrder } from "@/lib/orders";
 import { kickAlerts, orderCode, placeOrder } from "@/lib/db/orders";
@@ -152,7 +152,9 @@ export function CheckoutView() {
   const docData = () => (doc === "boleta" ? { type: "boleta" as const, dni: digits(f.dni) } : { type: "factura" as const, ruc: digits(f.ruc), razon: f.razon.trim() });
 
   const orderErrorText = (msg: string) =>
-    /stock|disponible|mínimo/i.test(msg)
+    /responder|respuesta/i.test(msg)
+      ? `${msg}. Quita ese producto del carrito y agrégalo otra vez desde su página respondiendo la pregunta.`
+      : /stock|disponible|mínimo/i.test(msg)
       ? `${msg}. Revisa tu carrito: puede que alguien se haya llevado las últimas unidades.`
       : "No pudimos registrar tu pedido. Revisa tu conexión e inténtalo otra vez. No se realizó ningún cobro.";
 
@@ -182,6 +184,7 @@ export function CheckoutView() {
         productId: l.productId,
         name: l.product.name,
         variantLabel: hasOptions(l.product) ? l.variant.label : "",
+        ...(l.details.length ? { details: l.details } : {}),
         qty: l.qty,
         // Con tope de oferta la línea mezcla precios: se guarda el promedio para que el total cuadre.
         price: l.lineTotal / l.qty,
@@ -207,7 +210,7 @@ export function CheckoutView() {
   const payWithCard = async () => {
     let order = pending;
     if (!order) {
-      const items = cart.lines.map((l) => ({ variant_id: l.variant.dbId ?? "", qty: l.qty }));
+      const items = cart.lines.map((l) => ({ variant_id: l.variant.dbId ?? "", qty: l.qty, ...(l.answers ? { answers: l.answers } : {}) }));
       const shipping = shippingInfo();
       try {
         if (items.some((i) => !i.variant_id)) throw new Error("Producto no disponible");
@@ -275,6 +278,13 @@ export function CheckoutView() {
       first?.focus();
       return;
     }
+    // Una línea guardada antes de que el producto pidiera un dato (p. ej. «¿Para niño o niña?») no se puede enviar.
+    const unanswered = cart.lines.find((l) => missingAnswer(l.product, l.answers ?? {}));
+    if (unanswered) {
+      const q = missingAnswer(unanswered.product, unanswered.answers ?? {});
+      setOrderError(orderErrorText(`Falta responder «${q?.label}» en ${unanswered.product.name}`));
+      return;
+    }
     setSending(true);
     setOrderError(null);
     if (cardLive && pay === "tarjeta") {
@@ -288,7 +298,7 @@ export function CheckoutView() {
       let finalTotal = total;
       // Con la base: el pedido se guarda allá (precio, stock y delivery los calcula la base).
       if (source === "db") {
-        const items = cart.lines.map((l) => ({ variant_id: l.variant.dbId ?? "", qty: l.qty }));
+        const items = cart.lines.map((l) => ({ variant_id: l.variant.dbId ?? "", qty: l.qty, ...(l.answers ? { answers: l.answers } : {}) }));
         const shipping = shippingInfo();
         try {
           if (items.some((i) => !i.variant_id)) throw new Error("Producto no disponible");
@@ -491,9 +501,9 @@ export function CheckoutView() {
           <aside className="summary" aria-label="Resumen del pedido" style={{ position: "sticky", top: 24 }}>
             <p className="h4">Tu pedido</p>
             {cart.lines.map((l) => (
-              <div className="row g3" key={`${l.productId}/${l.variantId}`}>
+              <div className="row g3" key={l.key}>
                 <div className="ph r45" style={{ width: 56, flex: "none", borderRadius: 10 }}><img src={asset(tenant.slug, variantImage(l.product, l.variant))} alt={l.product.name} /></div>
-                <div className="grow"><b style={{ fontSize: 14 }}>{l.product.name}</b><p className="small muted">{hasOptions(l.product) ? `${l.variant.label} · ` : ""}x{l.qty}</p><OfferSplitNote line={l} currency={cur} /></div>
+                <div className="grow"><b style={{ fontSize: 14 }}>{l.product.name}</b><p className="small muted">{hasOptions(l.product) ? `${l.variant.label} · ` : ""}x{l.qty}</p><LineDetails line={l} /><OfferSplitNote line={l} currency={cur} /></div>
                 <span className="small strong">{formatPrice(l.lineTotal, cur)}</span>
               </div>
             ))}

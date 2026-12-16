@@ -19,7 +19,8 @@ export const isContactParty = (party: unknown) => !!party && typeof party === "o
 // ─────────── Tienda: crear pedidos (sin sesión, vía RPC) ───────────
 
 export type PlaceOrderInput = {
-  items: { variant_id: string; qty: number }[];
+  /** `answers`: respuestas a las preguntas al comprar ({id: respuesta}); la base las valida y guarda con el texto de la pregunta (migración 0042). */
+  items: { variant_id: string; qty: number; answers?: Record<string, string> }[];
   customer: { name: string; phone: string; email: string; doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string } };
   delivery:
     | { mode: "delivery"; address: string; district: string; reference: string; date: string; recipient: string }
@@ -99,7 +100,7 @@ export type OrderRow = {
   payment_status: string;
   customer: Record<string, unknown>;
   delivery: Record<string, unknown>;
-  items: { variant_id?: string; product?: string; name?: string; variant?: string; price?: number; qty?: number; list_price?: number; campaign_id?: string; campaign?: string }[];
+  items: { variant_id?: string; product?: string; name?: string; variant?: string; price?: number; qty?: number; list_price?: number; campaign_id?: string; campaign?: string; details?: { q?: string; a?: string }[] }[];
   party: Record<string, unknown> | null;
   proposal: string | null;
   subtotal: number;
@@ -183,6 +184,12 @@ function eventsOf(events: EventRow[], orderId: string) {
 
 export type DbOrder = DemoOrder & { link: string; refund: string; dbId: string; paymentStatus: string; createdIso: string };
 
+/** Respuestas a las preguntas al comprar guardadas en una línea del pedido (migración 0042). */
+export function itemDetails(it: { details?: unknown }): { q: string; a: string }[] {
+  if (!Array.isArray(it.details)) return [];
+  return (it.details as Record<string, unknown>[]).map((d) => ({ q: str(d?.q), a: str(d?.a) })).filter((d) => d.q && d.a);
+}
+
 /** Local de recojo elegido en el checkout (delivery.local), si lo hay. */
 export function pickupLocalOf(d: Record<string, unknown>): PickupLocal | null {
   const l = d.local as Record<string, unknown> | undefined;
@@ -213,6 +220,7 @@ export function toAdminOrder(r: OrderRow, events: EventRow[], catalog: { product
       const v = p?.variants.find((x) => x.dbId === it.variant_id);
       return {
         productId: str(it.product), variantId: v?.id ?? "", qty: Number(it.qty ?? 1), price: Number(it.price ?? 0), name: str(it.name), variantLabel: str(it.variant),
+        ...(itemDetails(it).length ? { details: itemDetails(it) } : {}),
         ...(it.campaign_id ? { campaignId: it.campaign_id, campaign: str(it.campaign), listPrice: Number(it.list_price ?? it.price ?? 0) } : {}),
       };
     }),

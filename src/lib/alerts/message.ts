@@ -1,6 +1,7 @@
 import { formatPrice } from "@/lib/format";
+import { detailLabel } from "@/lib/catalog";
 import { fmtWhen, MODALITY_LABEL, type Modality } from "@/lib/agendas";
-import { dayLabel, isAppointmentParty, isArrangementParty, isContactParty, isQuoteParty, orderCode, partyCode, pickupLocalOf, type OrderRow } from "@/lib/db/orders";
+import { dayLabel, isAppointmentParty, isArrangementParty, isContactParty, isQuoteParty, itemDetails, orderCode, partyCode, pickupLocalOf, type OrderRow } from "@/lib/db/orders";
 
 export type AlertMessage = {
   /** Primera línea, también asunto del correo. */
@@ -146,17 +147,20 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
   const pickup = d.mode === "pickup";
   const local = pickup ? pickupLocalOf(d) : null;
   const where = pickup ? `Recojo${local ? ` en ${local.name}` : ""}${date ? ` · ${date}` : ""}` : [`Delivery a ${str(d.district)}`, date].filter(Boolean).join(" · ");
-  const items = (o.items ?? []).map((it) => `• ${it.qty ?? 1} × ${str(it.name)}${it.variant ? ` (${str(it.variant)})` : ""}`);
+  // Respuestas a las preguntas al comprar («Para: Niña») en la misma línea del producto.
+  const items = (o.items ?? []).map((it) => `• ${it.qty ?? 1} × ${str(it.name)}${it.variant ? ` (${str(it.variant)})` : ""}${itemDetails(it).map((x) => ` · ${detailLabel(x.q)} ${x.a}`).join("")}`);
   const pay = o.payment_status === "paid" ? `Pagado con ${PAY[o.payment_method ?? ""] ?? o.payment_method}` : `Pago por confirmar · ${PAY[o.payment_method ?? ""] ?? o.payment_method ?? ""}`;
   // Delivery con previa coordinación: el total va sin delivery y el costo se acuerda por WhatsApp.
   const coordinate = !pickup && o.delivery_fee == null;
   const total = formatPrice(Number(o.total)) + (coordinate ? " + delivery" : "");
   const lines = [who, where, coordinate ? `Delivery A COORDINAR${str(d.courier) ? ` (${str(d.courier)})` : ""}: acuerda el costo por WhatsApp` : "", ...items, o.gift_message ? `Mensaje de regalo: ${o.gift_message}` : "", pay].filter(Boolean);
   const units = (o.items ?? []).reduce((n, it) => n + Number(it.qty ?? 1), 0);
+  // WhatsApp (una sola línea): las respuestas en corto, p. ej. «Niño, Niña».
+  const answers = [...new Set((o.items ?? []).flatMap((it) => itemDetails(it).map((x) => x.a)))].join(", ").slice(0, 80);
   return {
     title: `Nuevo pedido #${code} · ${total}`,
     lines,
-    oneLine: [`#${code}`, total, str(c.name), where, coordinate ? `delivery a coordinar${str(d.courier) ? ` (${str(d.courier)})` : ""}` : "", `${units} ${units === 1 ? "producto" : "productos"}`].filter(Boolean).join(" · "),
+    oneLine: [`#${code}`, total, str(c.name), where, coordinate ? `delivery a coordinar${str(d.courier) ? ` (${str(d.courier)})` : ""}` : "", `${units} ${units === 1 ? "producto" : "productos"}`, answers].filter(Boolean).join(" · "),
     url: `${origin}/admin/pedidos/${code}`,
   };
 }

@@ -6,7 +6,7 @@ import { SLOTS } from "@/lib/media";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { useCart } from "./CartProvider";
-import { MinQtyNote, OfferSplitNote, QtyControl, RemoveButton, VariantSelect } from "./CartLineControls";
+import { LineDetails, MinQtyNote, OfferSplitNote, QtyControl, RemoveButton, VariantSelect } from "./CartLineControls";
 import { useStore } from "@/components/StoreContext";
 import { hasOptions, variantImage } from "@/lib/catalog";
 import { formatPrice, plural } from "@/lib/format";
@@ -50,6 +50,7 @@ export function CartDrawer() {
               <b>
                 {cart.lastAdded.product.name}
                 {hasOptions(cart.lastAdded.product) ? ` · ${cart.lastAdded.variant.label}` : ""}
+                {cart.lastAdded.details.map((d) => ` · ${d.a}`).join("")}
               </b>
             </span>
           </div>
@@ -69,7 +70,7 @@ export function CartDrawer() {
           <>
             <div className="drawer-b">
               {cart.lines.map((it) => (
-                <div className="line" key={`${it.productId}/${it.variantId}`} style={{ gridTemplateColumns: "80px minmax(0, 1fr)" }}>
+                <div className="line" key={it.key} style={{ gridTemplateColumns: "80px minmax(0, 1fr)" }}>
                   <div className="ph r45" style={{ width: 80 }}>
                     <Photo src={variantImage(it.product, it.variant)} alt={it.product.name} slot={SLOTS.product} />
                   </div>
@@ -78,6 +79,7 @@ export function CartDrawer() {
                       <p className="t" style={{ fontSize: 18 }}>{it.product.name}</p>
                       <span className="price" style={{ fontSize: 14 }}>{formatPrice(it.lineTotal, cur)}</span>
                     </div>
+                    <LineDetails line={it} />
                     <VariantSelect line={it} currency={cur} />
                     <OfferSplitNote line={it} currency={cur} />
                     <div className="row between" style={{ marginTop: 4 }}>
