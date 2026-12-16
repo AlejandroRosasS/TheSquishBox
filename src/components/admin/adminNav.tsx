@@ -59,6 +59,7 @@ export function adminNav({ counts, inventory, custom }: NavInput): NavGroup[] {
             { href: "/admin/seo/palabras", label: "Palabras clave" },
             { href: "/admin/seo/cambios", label: "Cambios" },
             { href: "/admin/seo/ventas", label: "Ventas desde Google" },
+            { href: "/admin/seo/enlaces", label: "Enlaces" },
           ],
         },
       ],

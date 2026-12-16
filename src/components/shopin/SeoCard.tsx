@@ -3,6 +3,8 @@ import { serviceClient } from "@/lib/db/service";
 import { ctr, fmtDay, fmtInt, fmtPct, fmtPos, fmtWhen, reportFrom, topBuckets } from "@/lib/seo/report";
 import { SeoSyncButton } from "./SeoSyncButton";
 import { SpeedButton } from "./SpeedButton";
+import { LinksControls } from "./LinksControls";
+import { monthUsage, fmtUsd, type UsageRow } from "@/lib/seo/links";
 import { FoldCard } from "./FoldCard";
 import { SeoAccessControls } from "./SeoAccessControls";
 import { accessFrom, inTrial } from "@/lib/seo/access";
@@ -20,6 +22,7 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
   const g = r?.google ?? null;
   const a = acc.error || !acc.data ? null : accessFrom(acc.data);
   const speed = await brandSpeed(slug);
+  const links = await linksState(slug);
   const audit = await brandAudit(slug, g ? g.status === "ok" : null, homeScore(speed)).catch(() => null);
   const opps = r && a && g?.status === "ok" ? seoInsights(r, a.rules).length : null;
   return (
@@ -56,6 +59,7 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
         </div>
       )}
       {a ? <SeoAccessControls slug={slug} preview={a.preview ?? (a.previewFree ? "free" : null)} trialUntil={inTrial(a, todayLima()) ? a.trialUntil : null} plan={a.plan} trialDays={a.rules.trialDays} /> : r && <p className="a-cap">Para candados por plan, prueba de Pro y «Ver como», corre la migración 0038_seo_intel.sql.</p>}
+      {links && <LinksControls slug={slug} enabled={links.enabled} summary={links.summary} />}
       <div className="row g2 wrap-row" style={{ alignItems: "flex-start" }}>
         <SeoSyncButton slug={slug} />
         <SpeedButton slug={slug} />
@@ -63,4 +67,28 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
 
     </FoldCard>
   );
+}
+
+/** Enlaces de la marca: DataForSEO activado, uso del mes y última medición (null = falta la migración 0041). */
+async function linksState(slug: string): Promise<{ enabled: boolean; summary: string } | null> {
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return null;
+  const month = todayLima().slice(0, 7);
+  const [acct, usage, last] = await Promise.all([
+    db.from("tenant_accounts").select("links_enabled").eq("tenant_id", t.id).maybeSingle(),
+    db.from("seo_links_usage").select("at, kind, cost_usd, fee_pen, billed_at").eq("tenant_id", t.id).gte("at", `${month}-01`),
+    db.from("seo_links").select("source, checked_at, backlinks, referring_domains, error").eq("tenant_id", t.id).order("checked_at", { ascending: false }).limit(10),
+  ]);
+  if (acct.error || usage.error) return null;
+  const m = monthUsage((usage.data ?? []) as UsageRow[], month);
+  const latest = (src: string) => (last.data ?? []).find((r) => r.source === src);
+  const b = latest("bing");
+  const d = latest("dataforseo");
+  const parts = [
+    b ? (b.error ? `Bing: ${b.error}` : `Bing: ${b.backlinks ?? 0} enlaces`) : "Bing: sin medir",
+    d ? (d.error && d.referring_domains == null ? `DataForSEO: ${d.error}` : `DataForSEO: ${d.referring_domains ?? 0} webs`) : "DataForSEO: sin medir",
+    `Este mes: ${m.count} ${m.count === 1 ? "medición" : "mediciones"}, ${fmtUsd(m.costUsd)}${m.extras ? `, ${m.extras} extra (S/ ${m.feePen.toFixed(2)})` : ""}`,
+  ];
+  return { enabled: Boolean(acct.data?.links_enabled), summary: parts.join(" · ") };
 }

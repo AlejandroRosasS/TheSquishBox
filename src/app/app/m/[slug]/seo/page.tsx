@@ -9,6 +9,8 @@ import { isPeriod, reportFrom } from "@/lib/seo/report";
 import { KeywordTable, SeoSummary } from "@/components/seo/SeoReport";
 import { RecoItem, ScoreCard } from "@/components/seo/SeoReco";
 import { SpeedTable } from "@/components/seo/SeoSpeed";
+import { BingLinks, DataForSeoLinks } from "@/components/seo/SeoLinks";
+import type { LinkRow } from "@/lib/seo/links";
 import { SpeedButton } from "@/components/shopin/SpeedButton";
 import { accessFrom } from "@/lib/seo/access";
 import { brandAudit } from "@/lib/seo/brandAudit";
@@ -52,6 +54,7 @@ async function SeoAnalysis({ params, searchParams }: { params: Params; searchPar
   const r28 = base.error ? null : reportFrom(base.data);
   const a = accessFrom(acc.error ? null : acc.data);
   const speed = await brandSpeed(slug);
+  const links = await brandLinks(slug);
   const audit = await brandAudit(slug, r?.google ? r.google.status === "ok" : null, homeScore(speed)).catch(() => null);
   const opps = r28 && r28.google?.status === "ok" ? seoInsights(r28, a.rules) : [];
   return (
@@ -83,6 +86,11 @@ async function SeoAnalysis({ params, searchParams }: { params: Params; searchPar
               {audit.checks.map((c) => <RecoItem key={c.key} full r={{ key: c.key, tag: "Puntaje SEO", level: c.level, title: c.title, fact: c.fact, why: c.why, action: c.action }} />)}
             </section>
           )}
+          <section className="a-card flush" id="enlaces">
+            <div className="a-card-h"><h2 className="a-h2">Enlaces hacia la tienda</h2></div>
+            {links.dfs ? <DataForSeoLinks row={links.dfs} /> : <p className="a-cap" style={{ padding: "0 20px" }}>DataForSEO: sin mediciones (actívalo y mide desde la Ficha).</p>}
+            {links.bing[0] ? <BingLinks row={links.bing[0]} prev={links.bing[1] ?? null} /> : <p className="a-cap" style={{ padding: "12px 20px" }}>Bing: sin mediciones (falta la llave o la tienda en Bing Webmaster Tools).</p>}
+          </section>
           <section className="a-card flush" id="velocidad">
             <div className="a-card-h row between g2 wrap-row"><h2 className="a-h2">Velocidad en celular</h2><SpeedButton slug={slug} /></div>
             <SpeedTable rows={speed} full />
@@ -112,4 +120,13 @@ async function SeoAnalysis({ params, searchParams }: { params: Params; searchPar
       )}
     </ShopinShell>
   );
+}
+
+async function brandLinks(slug: string): Promise<{ bing: LinkRow[]; dfs: LinkRow | null }> {
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { bing: [], dfs: null };
+  const { data, error } = await db.from("seo_links").select("*").eq("tenant_id", t.id).order("checked_at", { ascending: false }).limit(20);
+  const rows = error ? [] : ((data ?? []) as LinkRow[]);
+  return { bing: rows.filter((r) => r.source === "bing"), dfs: rows.find((r) => r.source === "dataforseo") ?? null };
 }

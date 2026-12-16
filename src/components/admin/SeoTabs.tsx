@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-// Barra común de las páginas de SEO: Ajustes, Qué mejorar, Resumen de Google, Palabras clave, Cambios y Ventas desde Google.
+// Barra común de las páginas de SEO: Ajustes, Qué mejorar, Resumen de Google, Palabras clave, Cambios, Ventas desde Google y Enlaces.
 const TABS = [
   { href: "/admin/seo", label: "Ajustes" },
   { href: "/admin/seo/mejorar", label: "Qué mejorar" },
@@ -8,6 +8,7 @@ const TABS = [
   { href: "/admin/seo/palabras", label: "Palabras clave" },
   { href: "/admin/seo/cambios", label: "Cambios" },
   { href: "/admin/seo/ventas", label: "Ventas desde Google" },
+  { href: "/admin/seo/enlaces", label: "Enlaces" },
 ] as const;
 
 export function SeoTabs({ current }: { current: (typeof TABS)[number]["href"] }) {

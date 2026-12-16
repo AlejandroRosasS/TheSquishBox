@@ -17,6 +17,8 @@ import { setupMerchant } from "@/lib/shopin/merchant";
 import type { PlanId } from "@/lib/plans";
 import { cleanPresence, MODE_LABEL } from "@/lib/presence";
 import { syncSpeed } from "@/lib/seo/speedSync";
+import { refreshLinks, syncLinks } from "@/lib/seo/linksSync";
+import { linksSettingsFrom } from "@/lib/seo/links";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -798,4 +800,67 @@ export async function speedNow(slug: string): Promise<{ ok: true; text: string }
   if (l.skipped) return { ok: false, message: `No se midió: ${l.skipped}.` };
   if (!l.measured) return { ok: false, message: l.error ?? "PageSpeed no devolvió datos." };
   return { ok: true, text: `Listo: ${l.measured} ${l.measured === 1 ? "página medida" : "páginas medidas"}.${l.error ? ` Alguna falló: ${l.error}` : ""}` };
+}
+
+/* ── Autoridad: enlaces (Bing y DataForSEO) ── */
+
+/** Precios, incluidas, exceso y tope de DataForSEO (platform_settings 'links'). */
+export async function saveLinksSettings(raw: Record<string, string>): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const value = linksSettingsFrom(raw);
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "links", value, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: error.message };
+  await audit(o.userId, "links.settings", null, value);
+  return { ok: true };
+}
+
+/** Llaves: Bing Webmaster (apiKey) y DataForSEO (login y password). Vacío = no cambia. Solo el servidor las lee. */
+export async function saveLinksSecrets(raw: { bingKey?: string; dfsLogin?: string; dfsPassword?: string }): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const now = new Date().toISOString();
+  const bingKey = (raw.bingKey ?? "").trim();
+  const login = (raw.dfsLogin ?? "").trim();
+  const password = (raw.dfsPassword ?? "").trim();
+  if (bingKey) {
+    const { error } = await db.from("platform_secrets").upsert({ key: "bing", value: { apiKey: bingKey }, updated_at: now });
+    if (error) return { ok: false, message: error.message };
+  }
+  if (login || password) {
+    if (!login || !password) return { ok: false, message: "DataForSEO necesita el login (correo) y el password de la API juntos." };
+    const { error } = await db.from("platform_secrets").upsert({ key: "dataforseo", value: { login, password }, updated_at: now });
+    if (error) return { ok: false, message: error.message };
+  }
+  await audit(o.userId, "links.secrets", null, { bing: Boolean(bingKey), dataforseo: Boolean(login) });
+  return { ok: true };
+}
+
+/** Activa o apaga DataForSEO para una marca (solo lo usa si su plan lo incluye). */
+export async function setLinksEnabled(slug: string, enabled: boolean): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { error } = await db.from("tenant_accounts").upsert({ tenant_id: t.id, links_enabled: enabled, updated_at: new Date().toISOString(), updated_by: o.userId }, { onConflict: "tenant_id" });
+  if (error) return { ok: false, message: /links_enabled/.test(error.message) ? "Falta correr la migración 0041_seo_links.sql." : error.message };
+  await audit(o.userId, "links.enabled", t.id, { enabled });
+  return { ok: true };
+}
+
+/** Mide ya los enlaces de una marca: Bing (gratis) y DataForSEO (sin tarifa para la marca, con el tope del mes). */
+export async function linksNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const parts: string[] = [];
+  const [bing] = await syncLinks({ slug, bingOnly: true });
+  if (bing?.bing) parts.push(`Bing: ${bing.bing}`);
+  const r = await refreshLinks(t.id, a.userId, null, { shopin: true });
+  parts.push(r.ok ? "DataForSEO: medido" : `DataForSEO: ${r.message}`);
+  return { ok: true, text: parts.join(" · ") };
 }
