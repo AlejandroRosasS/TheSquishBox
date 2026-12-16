@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle } from "./AdminIcons";
+import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle, AIHeart } from "./AdminIcons";
 
 /**
  * Menú lateral del admin, estándar para todas las marcas.
@@ -24,6 +24,7 @@ export function adminNav({ counts, inventory, custom }: NavInput): NavGroup[] {
       label: "Ventas",
       items: [
         { href: "/admin/pedidos", label: "Pedidos", icon: <AIOrders />, count: counts.orders },
+        { href: "/admin/clientes", label: "Clientes", icon: <AIHeart /> },
         { href: "/admin/citas", label: "Citas", icon: <AICalendar /> },
         { href: "/admin/resenas", label: "Reseñas", icon: <AIStar /> },
         { href: "/admin/reclamaciones", label: "Reclamaciones", icon: <AIBook /> },

@@ -56,6 +56,9 @@ export function CheckoutView() {
   const [pickupId, setPickupId] = useState<string>(pickups.length === 1 ? pickups[0].id : "");
   const pickupAt = pickups.find((l) => l.id === pickupId) ?? null;
   const [doc, setDoc] = useState<Doc>("boleta");
+  // Permiso para promociones (Ley 29733): sin marcar por defecto, lo decide el cliente.
+  const [promo, setPromo] = useState(false);
+  const promoLabel = (sf.checkout.marketingLabel ?? "").trim();
   const [pay, setPay] = useState<Pay>(methods[0] ?? "yape");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [payError, setPayError] = useState(false);
@@ -144,7 +147,7 @@ export function CheckoutView() {
     return e;
   };
 
-  const customerInfo = () => ({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim() });
+  const customerInfo = () => ({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(), ...(promoLabel ? { marketing: promo } : {}) });
   const shippingInfo = () =>
     isDelivery
       ? { type: "delivery" as const, address: f.address.trim(), district: f.district, reference: f.reference.trim(), date: f.date, recipient: f.recipient.trim(), gift: f.gift.trim(), ...(courier ? { courier } : {}) }
@@ -346,6 +349,12 @@ export function CheckoutView() {
                 <div className={fieldCls("phone")}><label htmlFor="c-phone">Celular</label><input className="input" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="9XX XXX XXX" value={f.phone} onChange={set("phone")} {...aria("phone")} /><span className="hint">Te escribiremos por WhatsApp a este número.</span>{err("phone")}</div>
                 <div className={fieldCls("email")}><label htmlFor="c-email">Correo</label><input className="input" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" value={f.email} onChange={set("email")} {...aria("email")} />{err("email")}</div>
               </div>
+              {promoLabel && (
+                <label className="quote-check co-promo">
+                  <input type="checkbox" checked={promo} onChange={(e) => setPromo(e.target.checked)} />
+                  <span className="small">{promoLabel} <a href="/privacidad" target="_blank" rel="noopener">Privacidad</a></span>
+                </label>
+              )}
             </section>
 
             <section className="co-block" aria-labelledby="co-2">

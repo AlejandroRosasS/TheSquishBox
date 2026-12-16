@@ -12,6 +12,8 @@ export type DemoOrder = {
   client: string;
   phone: string;
   email: string;
+  /** Marcó en el checkout «quiero recibir promociones» (undefined = pedido anterior a la casilla). */
+  marketing?: boolean;
   createdAt: string;
   payment: string;
   /** Medio de pago tal como lo guarda la base (`tarjeta`, `yape`…), para IGV y comisiones. */

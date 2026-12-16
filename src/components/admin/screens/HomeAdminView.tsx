@@ -15,6 +15,7 @@ import { useWeekSales } from "../useWeekSales";
 import { useOrdersFromDb } from "../AdminOrders";
 import { PlanBanner } from "../SubscriptionPanel";
 import { SeoHomeBanner } from "../SeoHomeBanner";
+import { CrmHomeBanner } from "../CrmHomeBanner";
 
 export function HomeAdminView() {
   const { bundle, demo } = useAdmin();
@@ -55,6 +56,7 @@ export function HomeAdminView() {
     <AdminPage title="Inicio" topRight={<Link className="a-btn ghost sm" href="/admin/notificaciones" aria-label="Notificaciones"><AIBell /></Link>}>
       <PlanBanner />
       <SeoHomeBanner />
+      <CrmHomeBanner />
       <div className="a-head">
         <div className="stack g1">
           <h1 className="a-h1">Hola, equipo</h1>

@@ -21,7 +21,8 @@ export const isContactParty = (party: unknown) => !!party && typeof party === "o
 export type PlaceOrderInput = {
   /** `answers`: respuestas a las preguntas al comprar ({id: respuesta}); la base las valida y guarda con el texto de la pregunta (migración 0042). */
   items: { variant_id: string; qty: number; answers?: Record<string, string> }[];
-  customer: { name: string; phone: string; email: string; doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string } };
+  /** `marketing`: el cliente marcó «quiero recibir promociones» (sin la casilla, no va). */
+  customer: { name: string; phone: string; email: string; marketing?: boolean; doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string } };
   delivery:
     | { mode: "delivery"; address: string; district: string; reference: string; date: string; recipient: string }
     | { mode: "pickup"; date: string; local?: PickupLocal };
@@ -210,6 +211,7 @@ export function toAdminOrder(r: OrderRow, events: EventRow[], catalog: { product
     client: str(c.name),
     phone: str(c.phone),
     email: str(c.email),
+    ...(typeof c.marketing === "boolean" ? { marketing: c.marketing } : {}),
     createdAt: whenLong(r.created_at),
     createdIso: r.created_at,
     payment: paymentLabel(r),

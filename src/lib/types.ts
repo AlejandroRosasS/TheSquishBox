@@ -305,6 +305,8 @@ export type Storefront = {
     pickupLabel: string;
     pickupNote: string;
     giftHint: string;
+    /** Casilla «quiero recibir promociones» (Ley 29733: sin marcar por defecto). Vacío = no se muestra. */
+    marketingLabel?: string;
     deliveryRates: Record<string, number | null>;
     /** Courier por distrito o zona (ej. «Olva»), sobre todo en los de delivery «a coordinar». */
     deliveryCouriers?: Record<string, string>;

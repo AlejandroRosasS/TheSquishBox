@@ -210,6 +210,7 @@ export function OrderView({ id }: { id: string }) {
               <dt>Cliente</dt><dd>{o.client}</dd>
               <dt>Celular</dt><dd>{o.phone}</dd>
               {o.email && <><dt>Correo</dt><dd>{o.email}</dd></>}
+              {o.marketing !== undefined && <><dt>Promociones</dt><dd>{o.marketing ? "Acepta recibirlas" : "No las pidió"}</dd></>}
               {o.address && <><dt>Dirección</dt><dd>{o.address}</dd></>}
               {o.reference && <><dt>Referencia</dt><dd>{o.reference}</dd></>}
               <dt>{isPickup ? "Entrega" : "Fecha preferida"}</dt><dd>{isPickup ? `${o.district} · ${o.date}` : o.date}</dd>

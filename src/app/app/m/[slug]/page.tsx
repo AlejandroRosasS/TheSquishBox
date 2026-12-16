@@ -28,6 +28,7 @@ import { BrandPlanForm } from "@/components/shopin/BrandPlanForm";
 import { SeoCard } from "@/components/shopin/SeoCard";
 import { PresenceCard } from "@/components/shopin/PresenceCard";
 import { FoldCard } from "@/components/shopin/FoldCard";
+import { CrmCard } from "@/components/shopin/CrmCard";
 
 type Search = Promise<{ creada?: string; cron?: string }>;
 
@@ -347,6 +348,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
             <p className="a-cap">Falta correr la migración 0028 en Supabase.</p>
           )}
         </FoldCard>
+        <CrmCard slug={b.slug} canEdit={access.role === "owner"} />
       </div>
 
       <FoldCard id="avisos-que-fallaron" title="Avisos que fallaron" summary={sumAvisos}>

@@ -769,6 +769,8 @@ body.no-scroll { overflow: hidden; }
 .quote-ok { width: 56px; height: 56px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center; }
 .quote-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-height: 44px; }
 .quote-check input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--primary); flex: none; }
+.co-promo { margin-top: 4px; color: var(--text-2); }
+.co-promo a { color: var(--text); }
 .pdp-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 
 /* ─────────── Reservar cita (/reservar/<agenda>) y gestión (/cita/<link>) ─────────── */
