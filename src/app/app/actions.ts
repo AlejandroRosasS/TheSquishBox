@@ -860,7 +860,10 @@ export async function linksNow(slug: string): Promise<{ ok: true; text: string }
   const parts: string[] = [];
   const [bing] = await syncLinks({ slug, bingOnly: true });
   if (bing?.bing) parts.push(`Bing: ${bing.bing}`);
-  const r = await refreshLinks(t.id, a.userId, null, { shopin: true });
-  parts.push(r.ok ? "DataForSEO: medido" : `DataForSEO: ${r.message}`);
+  const { data: dfs } = await db.from("platform_secrets").select("key").eq("key", "dataforseo").maybeSingle();
+  if (dfs) {
+    const r = await refreshLinks(t.id, a.userId, null, { shopin: true });
+    parts.push(r.ok ? "DataForSEO: medido" : `DataForSEO: ${r.message}`);
+  } else parts.push("DataForSEO: sin llaves (no se midió)");
   return { ok: true, text: parts.join(" · ") };
 }
