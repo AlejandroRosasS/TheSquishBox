@@ -52,7 +52,7 @@ Solo cuando el contador confirme que el RUC puede enviar directo a SUNAT (sin OS
 series propias (p. ej. F001/B001) con correlativo asignado en la base antes del primer envío, XML y CDR guardados,
 estados aceptado/rechazado/incierto, probado contra el entorno beta de SUNAT. La reserva `auto` ya existe en la base.
 
-## Hub de cobros: Qoti y otros productos de Prep4Sales (migración 0037)
+## Hub de cobros: Qoti y otros productos de Prep4Sales (migración 0044)
 
 Decisión (Alejandro, 2026-12-10): el mismo cobro con la cuenta Culqi de la empresa y la misma cola de comprobantes
 sirven a cualquier producto de Prep4Sales. **Solo las suscripciones que cobra Prep4Sales** (un único RUC emisor);

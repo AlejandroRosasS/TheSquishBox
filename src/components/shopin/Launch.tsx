@@ -1,20 +1,21 @@
+import { FoldCard } from "./FoldCard";
 import type { Brand } from "@/lib/shopin/data";
 import type { Launch, Step } from "@/lib/shopin/launch";
 import { vercelEnv } from "@/lib/shopin/newBrand";
 import { BaseDomainForm, ConfirmAction, CronButton, EnvBlock, MarkStep, RecheckButton } from "./LaunchActions";
+import { GoogleButton } from "./VercelActions";
 
 const WHO: Record<Step["who"], string> = { shopin: "Shopin", alejandro: "Tú", marca: "La marca" };
 const ICON: Record<Step["state"], string> = { done: "✓", todo: "○", unknown: "?", optional: "–" };
 const SR: Record<Step["state"], string> = { done: "Hecho", todo: "Falta", unknown: "No se pudo comprobar", optional: "Opcional" };
 
 /** Lista de lanzamiento: los pasos del plan con su estado detectado y los botones que reemplazan a los SQL. */
-export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: boolean }) {
+export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady = false }: { b: Brand; l: Launch; canEdit: boolean; vercelLinked?: boolean; merchantReady?: boolean }) {
   if (!l.ready) {
     return (
-      <section className="a-card">
-        <h2 className="a-label">Lanzamiento</h2>
+      <FoldCard id="lanzamiento" title="Lanzamiento">
         <p className="a-sub">Falta correr la migración <code>0025_shopin_onboarding.sql</code> en Supabase.</p>
-      </section>
+      </FoldCard>
     );
   }
   const env = vercelEnv({
@@ -29,17 +30,22 @@ export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: bo
   // Los opcionales no cuentan: no hacen falta para operar.
   const total = l.phases.flatMap((p) => p.steps).filter((s) => s.state !== "optional").length;
   const cronHost = l.cron?.url ? new URL(l.cron.url).host : null;
+  const state = (id: string) => l.phases.flatMap((p) => p.steps).find((s) => s.id === id)?.state;
 
   return (
-    <section className="a-card" aria-labelledby="launch-h">
-      <div className="shp-launch-h">
-        <h2 className="a-label" id="launch-h">Lanzamiento</h2>
-        <span className="a-cap">
-          {done} de {total} pasos
-        </span>
-        <span className="grow" />
-        <RecheckButton checkedAt={l.checkedAt} />
-      </div>
+    <FoldCard
+      id="lanzamiento"
+      title="Lanzamiento"
+      meta={
+        <>
+          <span className="a-cap">
+            {done} de {total} pasos
+          </span>
+          <span className="grow" />
+          <RecheckButton checkedAt={l.checkedAt} />
+        </>
+      }
+    >
       <div className="shp-launch">
         {l.phases.map((p) => (
           <div key={p.title} className="stack g2">
@@ -85,6 +91,19 @@ export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: bo
       {canEdit && (
         <div className="shp-launch-acts">
           {!l.baseDomain && pilot && <BaseDomainForm slug={b.slug} />}
+          {l.baseDomain && state("ga4") !== "done" && <GoogleButton slug={b.slug} kind="ga" />}
+          {l.baseDomain && state("gsc") !== "done" && <GoogleButton slug={b.slug} kind="gsc" />}
+          {l.baseDomain && b.status === "active" && state("gsc-sitemap") !== "done" && state("gsc") === "done" && <GoogleButton slug={b.slug} kind="sitemap" />}
+          {l.baseDomain && merchantReady && (
+            <GoogleButton
+              slug={b.slug}
+              kind="merchant"
+              label={state("merchant") === "done" ? "Completar o revisar Merchant Center" : undefined}
+            />
+          )}
+          {l.baseDomain && (state("bing") !== "done" || (b.status === "active" && state("bing-sitemap") !== "done")) && (
+            <GoogleButton slug={b.slug} kind="bing" label={state("bing") === "done" ? "Enviar sitemap y páginas a Bing" : undefined} />
+          )}
           {l.demoHost && !l.cron && pilot && <CronButton slug={b.slug} host={l.demoHost} hasSecret={l.hasCronSecret} label="Crear cron de avisos" />}
           {l.cron && l.hasCronSecret && l.wwwHost && b.status === "active" && cronHost !== l.wwwHost && (
             <CronButton slug={b.slug} host={l.wwwHost} hasSecret label="Mover el cron de avisos a www" />
@@ -102,13 +121,17 @@ export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: bo
               slug={b.slug}
               kind="golive"
               label="Pasar a producción"
-              warning={`La marca pasa a usar ${l.wwwHost} en sus enlaces, queda «Activa» y su cron de avisos apunta a www. Después cambia STORE_LIVE=1 y SITE_URL en Vercel y haz Redeploy.`}
+              warning={
+                vercelLinked
+                  ? `La marca pasa a usar ${l.wwwHost} en sus enlaces, queda «Activa», su cron de avisos apunta a www y Shopin pone STORE_LIVE=1 y SITE_URL en Vercel y vuelve a desplegar.`
+                  : `La marca pasa a usar ${l.wwwHost} en sus enlaces, queda «Activa» y su cron de avisos apunta a www. Después cambia STORE_LIVE=1 y SITE_URL en Vercel y haz Redeploy.`
+              }
             />
           )}
         </div>
       )}
 
-      {canEdit && (pilot || !l.hasCronSecret) && (
+      {canEdit && !vercelLinked && (pilot || !l.hasCronSecret) && (
         <details className="shp-env-d">
           <summary>Variables para el proyecto de Vercel</summary>
           <p className="a-cap">
@@ -118,6 +141,6 @@ export function LaunchCard({ b, l, canEdit }: { b: Brand; l: Launch; canEdit: bo
           <EnvBlock slug={b.slug} text={env} hasSecret={l.hasCronSecret} />
         </details>
       )}
-    </section>
+    </FoldCard>
   );
 }

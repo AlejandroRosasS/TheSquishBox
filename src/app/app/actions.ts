@@ -10,6 +10,16 @@ import { GA_PROPERTY_RE, forgetGa } from "@/lib/shopin/ga";
 import { randomBytes } from "node:crypto";
 import { newBrandDocs, normalizeDomain, validateNewBrand, type NewBrandInput } from "@/lib/shopin/newBrand";
 import { launchMarksKey } from "@/lib/shopin/launch";
+import { addDomain, createProject, getProject, linkShared, projectEnvValue, redeploy, vercelConfigured } from "@/lib/shopin/vercel";
+import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
+import { prepareSearchConsole, refreshStoreAt, setSeoField, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
+import { setupMerchant } from "@/lib/shopin/merchant";
+import { bingAddSite, bingKey, bingSubmitAll, bingVerify } from "@/lib/seo/bing";
+import type { PlanId } from "@/lib/plans";
+import { cleanPresence, MODE_LABEL } from "@/lib/presence";
+import { syncSpeed } from "@/lib/seo/speedSync";
+import { refreshLinks, syncLinks } from "@/lib/seo/linksSync";
+import { linksSettingsFrom } from "@/lib/seo/links";
 
 /** Deja en el registro que alguien entró a Shopin (después del segundo factor). */
 export async function recordLogin(): Promise<void> {
@@ -167,17 +177,23 @@ export async function createBrand(raw: NewBrandInput): Promise<{ ok: true; slug:
   return cron.ok ? { ok: true, slug: input.slug, cron: true } : { ok: true, slug: input.slug, cron: false, cronError: cron.message };
 }
 
-async function scheduleCron(actor: string, tenantId: string, slug: string, host: string, newSecret: boolean): Promise<Result> {
+async function scheduleCron(actor: string, tenantId: string, slug: string, host: string, newSecret: boolean): Promise<Result & { pushed?: boolean }> {
   const secret = newSecret ? randomBytes(32).toString("hex") : null;
   const url = `https://${host}/api/alerts/dispatch`;
   const { error } = await serviceClient().rpc("shopin_set_alert_cron", { p_slug: slug, p_url: url, p_secret: secret });
   if (error) return { ok: false, message: needs0025(error.message) };
   await audit(actor, "cron.scheduled", tenantId, { url, new_secret: newSecret });
+  // Con el proyecto de Vercel vinculado, el secreto nuevo se pone solo (y se vuelve a desplegar).
+  if (secret) {
+    const p = await pushBrandEnv(slug, [{ key: "CRON_SECRET", value: secret, secret: true }]);
+    if (!p.ok) return { ok: false, message: `Cron creado, pero ${p.message}` };
+    return { ok: true, pushed: p.pushed };
+  }
   return { ok: true };
 }
 
 /** Crea (o mueve) el cron de avisos de una marca. Con `newSecret`, genera un CRON_SECRET nuevo (hay que pegarlo en Vercel). */
-export async function setAlertCron(slug: string, host: string, newSecret: boolean): Promise<Result> {
+export async function setAlertCron(slug: string, host: string, newSecret: boolean): Promise<Result & { pushed?: boolean }> {
   const o = await ownerOnly();
   if (!o.ok) return o;
   if (!/^[a-z0-9.-]+$/.test(host)) return { ok: false, message: "Dominio inválido." };
@@ -241,7 +257,7 @@ export async function resetTestOrders(slug: string, confirm: string): Promise<{ 
 }
 
 /** Pasa la marca a producción: dominio www en sus documentos, estado «activa» y cron de avisos a www. Pide escribir el identificador. */
-export async function goLive(slug: string, confirm: string): Promise<{ ok: true; host: string } | { ok: false; message: string }> {
+export async function goLive(slug: string, confirm: string): Promise<{ ok: true; host: string; vercel: boolean; vercelError?: string } | { ok: false; message: string }> {
   const o = await ownerOnly();
   if (!o.ok) return o;
   if (confirm.trim() !== slug) return { ok: false, message: `Escribe «${slug}» para confirmar.` };
@@ -251,10 +267,13 @@ export async function goLive(slug: string, confirm: string): Promise<{ ok: true;
   const { data, error } = await db.rpc("shopin_go_live", { p_slug: slug });
   if (error) return { ok: false, message: needs0025(error.message) };
   await audit(o.userId, "tenant.go_live", t.id, { host: data });
-  return { ok: true, host: data as string };
+  // Con el proyecto de Vercel vinculado: STORE_LIVE=1, SITE_URL con www y redeploy, sin entrar a Vercel.
+  const p = await pushBrandEnv(slug, brandEnv(slug, data as string, { live: true }));
+  if (p.ok && p.pushed) await audit(o.userId, "vercel.go_live", t.id, { host: data });
+  return { ok: true, host: data as string, vercel: p.ok ? p.pushed : false, vercelError: p.ok ? undefined : p.message };
 }
 
-const MANUAL_STEPS = new Set(["gsc-sitemap", "ga-gsc", "ads"]);
+const MANUAL_STEPS = new Set(["gsc-sitemap", "ga-gsc", "ads", "meta-app"]);
 
 /** «Ya lo hice» / «Desmarcar» en los pasos de la lista de lanzamiento que Shopin no puede detectar solo. */
 export async function markLaunchStep(slug: string, step: string, done: boolean): Promise<Result> {
@@ -421,4 +440,505 @@ export async function saveCulqiKeys(publicKey: string, secretKey: string): Promi
   if (error) return { ok: false, message: /platform_secrets/.test(error.message) ? "Falta correr la migración 0032 en Supabase." : error.message };
   await audit(o.userId, "billing.keys", null, { mode: pk.startsWith("pk_live_") ? "live" : "test" });
   return { ok: true };
+}
+
+/* ── Vercel: el proyecto de cada marca ── */
+
+type BrandCtx = { id: string; slug: string; name: string; base: string | null; live: boolean; host: string | null; www: string | null };
+
+/** Marca, dominio base y el host que usa hoy (demo.<dominio> en piloto, www.<dominio> en producción). */
+async function brandCtx(slug: string): Promise<BrandCtx | null> {
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id, slug, name, domains").eq("slug", slug).maybeSingle();
+  if (!t) return null;
+  const [{ data: acct }, { data: doc }] = await Promise.all([
+    db.from("tenant_accounts").select("status, base_domain").eq("tenant_id", t.id).maybeSingle(),
+    db.from("site_docs").select("domain:body->>domain").eq("tenant_id", t.id).eq("kind", "tenant").eq("stage", "published").maybeSingle(),
+  ]);
+  // Marcas creadas antes de Shopin (Squish, Bloom) no tienen base_domain: sale del dominio que usa la tienda, como en la lista de lanzamiento.
+  const fallback = [(doc as { domain?: string | null } | null)?.domain, ...((t.domains as string[] | null) ?? [])]
+    .map((d) => (d ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^(www|demo)\./, ""))
+    .find((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d));
+  const base = (acct?.base_domain as string | null) ?? fallback ?? null;
+  const live = acct?.status === "active";
+  const www = base ? `www.${base}` : null;
+  return { id: t.id, slug: t.slug, name: t.name, base, live, www, host: base ? (live ? www : `demo.${base}`) : null };
+}
+
+async function cronSecretOf(slug: string): Promise<string | null> {
+  const { data } = await serviceClient().rpc("shopin_cron_secret", { p_slug: slug });
+  return (data as string | null) ?? null;
+}
+
+const needsVercel = (): Result | null => (vercelConfigured() ? null : { ok: false, message: "Falta VERCEL_TOKEN (y VERCEL_TEAM_ID) en el proyecto de Shopin en Vercel." });
+
+/** Dominios de la marca en su proyecto: demo y www (en piloto) y el dominio pelado redirigiendo a www. */
+async function addBrandDomains(projectId: string, c: BrandCtx): Promise<string[]> {
+  if (!c.base) return ["Falta el dominio de la marca: agrega los dominios después."];
+  const warnings: string[] = [];
+  const list: [string, string | undefined][] = [
+    ...(c.live ? [] : ([[`demo.${c.base}`, undefined]] as [string, undefined][])),
+    [c.www!, undefined],
+    [c.base, c.www!],
+  ];
+  for (const [name, redirect] of list) {
+    const r = await addDomain(projectId, name, redirect);
+    if (!r.ok) warnings.push(`${name}: ${r.error}`);
+  }
+  return warnings;
+}
+
+/**
+ * Crea el proyecto de Vercel de la marca: conectado al repo, con TENANT y sus variables propias,
+ * las variables compartidas del team enlazadas, sus dominios y el primer despliegue.
+ */
+export async function vercelCreateProject(slug: string): Promise<{ ok: true; warnings: string[] } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (await brandVercelLink(slug)) return { ok: false, message: "Esta marca ya tiene un proyecto de Vercel vinculado." };
+
+  const env = brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live });
+  const p = await createProject(slug, env);
+  if (!p.ok) return { ok: false, message: p.error };
+  await saveVercelLink(slug, { projectId: p.data.id, name: p.data.name, at: new Date().toISOString() });
+  await audit(o.userId, "vercel.project_created", c.id, { project: p.data.name, project_id: p.data.id });
+
+  const warnings: string[] = [];
+  const sh = await linkShared(p.data.id);
+  if (!sh.ok) warnings.push(`Variables compartidas: ${sh.error}`);
+  else if (sh.data.missing.length) warnings.push(`Faltan en el team estas variables compartidas: ${sh.data.missing.join(", ")}. Créalas y toca «Enlazar compartidas».`);
+  warnings.push(...(await addBrandDomains(p.data.id, c)));
+  const d = await redeploy(p.data.id);
+  if (!d.ok) warnings.push(`Primer despliegue: ${d.error}`);
+  return { ok: true, warnings };
+}
+
+/** Vincula un proyecto que ya existe (las marcas creadas antes de este botón). Revisa que su TENANT sea esta marca. */
+export async function vercelLinkProject(slug: string, rawName: string): Promise<{ ok: true; warnings: string[] } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  const name = rawName.trim();
+  if (!name) return { ok: false, message: "Escribe el nombre del proyecto tal como sale en Vercel." };
+  const p = await getProject(name);
+  if (!p.ok) return { ok: false, message: p.code === 404 ? `No hay un proyecto «${name}» en el team.` : p.error };
+  const tenant = await projectEnvValue(p.data.id, "TENANT");
+  // Squish es la marca por defecto del código: su proyecto puede no tener TENANT.
+  if (tenant !== null && tenant !== slug) return { ok: false, message: `Ese proyecto tiene TENANT=${tenant}, no ${slug}.` };
+  await saveVercelLink(slug, { projectId: p.data.id, name: p.data.name, at: new Date().toISOString() });
+  await audit(o.userId, "vercel.project_linked", c.id, { project: p.data.name, project_id: p.data.id });
+  const warnings: string[] = [];
+  if (tenant === null) warnings.push("No se pudo leer TENANT del proyecto (¿es sensible o no existe?): revisa que sea el proyecto correcto.");
+  const sh = await linkShared(p.data.id);
+  if (!sh.ok) warnings.push(`Variables compartidas: ${sh.error}`);
+  return { ok: true, warnings };
+}
+
+/** Quita el vínculo (no borra nada en Vercel). */
+export async function vercelUnlinkProject(slug: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  await saveVercelLink(slug, null);
+  await audit(o.userId, "vercel.project_unlinked", c.id, {});
+  return { ok: true };
+}
+
+/** Botones sueltos del proyecto vinculado: enlazar compartidas, agregar dominios, poner variables propias o redeploy. */
+export async function vercelAction(slug: string, kind: "shared" | "domains" | "env" | "redeploy"): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  const link = await brandVercelLink(slug);
+  if (!link) return { ok: false, message: "Primero crea o vincula el proyecto de Vercel." };
+  if (kind === "shared") {
+    const r = await linkShared(link.projectId);
+    if (!r.ok) return { ok: false, message: r.error };
+    await audit(o.userId, "vercel.shared_linked", c.id, { linked: r.data.linked });
+    const miss = r.data.missing.length ? ` Faltan en el team: ${r.data.missing.join(", ")}.` : "";
+    return { ok: true, text: `${r.data.linked.length ? `Enlazadas: ${r.data.linked.join(", ")}.` : "Ya estaban todas enlazadas."}${miss} Haz Redeploy para que tomen efecto.` };
+  }
+  if (kind === "domains") {
+    const w = await addBrandDomains(link.projectId, c);
+    await audit(o.userId, "vercel.domains_added", c.id, { warnings: w });
+    return w.length ? { ok: false, message: w.join(" · ") } : { ok: true, text: "Dominios agregados. Falta que el DNS apunte a Vercel (abajo están los valores)." };
+  }
+  if (kind === "env") {
+    const p = await pushBrandEnv(slug, brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live }));
+    if (!p.ok) return { ok: false, message: p.message };
+    await audit(o.userId, "vercel.env_synced", c.id, { host: c.host, live: c.live });
+    return { ok: true, text: "Variables puestas y redeploy en curso (tarda 2 a 4 minutos)." };
+  }
+  const d = await redeploy(link.projectId);
+  if (!d.ok) return { ok: false, message: d.error };
+  await audit(o.userId, "vercel.redeploy", c.id, {});
+  return { ok: true, text: "Redeploy en curso (tarda 2 a 4 minutos)." };
+}
+
+/** Token del bot de Telegram de la marca: se revisa con Telegram y se pone en su proyecto de Vercel. */
+export async function setBrandTelegramToken(slug: string, raw: string): Promise<{ ok: true; bot: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const nv = needsVercel();
+  if (nv) return nv as { ok: false; message: string };
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  const value = raw.trim();
+  if (!/^\d{5,15}:[A-Za-z0-9_-]{30,}$/.test(value)) return { ok: false, message: "El token se ve como 123456789:AAE… (lo da @BotFather)." };
+  let bot = "";
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${value}/getMe`, { signal: AbortSignal.timeout(8000), cache: "no-store" });
+    const j = (await res.json()) as { ok?: boolean; result?: { username?: string } };
+    if (!j.ok || !j.result?.username) return { ok: false, message: "Telegram no reconoce ese token." };
+    bot = j.result.username;
+  } catch {
+    return { ok: false, message: "No se pudo consultar a Telegram. Prueba otra vez." };
+  }
+  if (!(await brandVercelLink(slug))) return { ok: false, message: "Primero crea o vincula el proyecto de Vercel." };
+  const p = await pushBrandEnv(slug, [{ key: "TELEGRAM_BOT_TOKEN", value, secret: true }]);
+  if (!p.ok) return { ok: false, message: p.message };
+  await audit(o.userId, "vercel.telegram_token", c.id, { bot });
+  return { ok: true, bot };
+}
+
+/* ── Google: Analytics y Search Console automáticos ── */
+
+/** Crea (o completa) la propiedad de Analytics de la marca y deja el G-, el secreto y los eventos clave puestos. */
+export async function googleAnalyticsSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const r = await setupAnalytics(c, c.www);
+  if (!r.ok) return { ok: false, message: r.message };
+  forgetGa(r.propertyId);
+  await audit(o.userId, "google.analytics_setup", c.id, { property: r.propertyId, measurement_id: r.measurementId, created: r.created, warnings: r.warnings });
+  const refreshed = c.host ? await refreshStoreAt(c.host, await cronSecretOf(slug)) : false;
+  const parts = [`Listo: ${r.measurementId} (propiedad ${r.propertyId}).`];
+  if (r.created.length) parts.push(`Creado: ${r.created.join(", ")}.`);
+  if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
+  if (!refreshed) parts.push("La tienda lo toma en la próxima hora, o al instante con Redeploy.");
+  return { ok: true, text: parts.join(" ") };
+}
+
+/**
+ * Search Console: pone la etiqueta de verificación en la tienda, la refresca y verifica https://www.<dominio>/.
+ * Quien toca el botón queda como propietario. Si www todavía no responde, la etiqueta queda puesta y se reintenta después.
+ */
+export async function searchConsoleSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const a = await shopinAccess();
+  const email = a.state === "ok" ? a.email : "";
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const prep = await prepareSearchConsole(c.id, c.www);
+  if (!prep.ok) return { ok: false, message: prep.message };
+  const secret = await cronSecretOf(slug);
+  // La etiqueta sale en todas las páginas (también en «en construcción»): se refresca la tienda en www y en demo.
+  const refreshed = (await refreshStoreAt(c.www, secret)) || (c.base ? await refreshStoreAt(`demo.${c.base}`, secret) : false);
+  if (!refreshed) {
+    const link = await brandVercelLink(slug);
+    if (link) await redeploy(link.projectId);
+    await audit(o.userId, "google.search_console_tag", c.id, { host: c.www });
+    return { ok: true, text: "Etiqueta puesta. La tienda se está volviendo a desplegar: en 3 a 5 minutos toca otra vez este botón para verificar." };
+  }
+  const v = await verifySearchConsole(c.www, [email]);
+  await audit(o.userId, v.ok ? "google.search_console_verified" : "google.search_console_tag", c.id, { host: c.www, error: v.ok ? null : v.message });
+  if (!v.ok) return { ok: false, message: v.message };
+  return { ok: true, text: `Search Console verificado para https://${c.www}/${email ? ` y ${email} quedó como propietario` : ""}.` };
+}
+
+/** Envía el sitemap a Search Console y marca el paso como hecho. Solo con la tienda en producción. */
+export async function searchConsoleSitemap(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.live || !c.www) return { ok: false, message: "Primero pasa la marca a producción: el sitemap se envía cuando www ya es la tienda." };
+  const r = await submitSitemap(c.www);
+  if (!r.ok) return { ok: false, message: r.message };
+  const db = serviceClient();
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), "gsc-sitemap": new Date().toISOString() }, updated_at: new Date().toISOString() });
+  await audit(o.userId, "google.sitemap_submitted", c.id, { host: c.www });
+  return { ok: true, text: "Sitemap enviado." };
+}
+
+/** ¿La portada de la tienda ya trae <meta name="msvalidate.01" content="<code>">? */
+async function showsBingTag(host: string, code: string): Promise<boolean> {
+  try {
+    const res = await fetch(`https://${host}/`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return false;
+    const html = await res.text();
+    return new RegExp(`name="msvalidate\\.01"[^>]*content="${code}"`, "i").test(html);
+  } catch {
+    return false;
+  }
+}
+
+/** Guarda marcas de la lista de lanzamiento (fecha ISO por paso). */
+async function markLaunch(slug: string, patch: Record<string, string>) {
+  const db = serviceClient();
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), ...patch }, updated_at: new Date().toISOString() });
+}
+
+/**
+ * Bing en un botón, como Google: agrega https://www.<dominio>/ en Bing Webmaster, pone la etiqueta msvalidate.01
+ * en la tienda y la verifica; con la marca en producción envía el sitemap, todas las páginas y avisa por IndexNow.
+ * Se puede repetir: lo hecho no se rehace.
+ */
+export async function bingSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const apiKey = await bingKey();
+  if (!apiKey) return { ok: false, message: "Falta la llave de Bing en Shopin › Planes › Enlaces." };
+  const add = await bingAddSite(apiKey, c.www);
+  if (!add.ok) return { ok: false, message: add.message };
+  let verified = add.site.verified;
+  const parts: string[] = [];
+  if (!verified) {
+    if (!add.site.code) return { ok: false, message: "Bing no devolvió el código de verificación del sitio." };
+    await setSeoField(c.id, { bingVerification: add.site.code });
+    // Si la tienda ya muestra la etiqueta (p. ej. tras un toque anterior), se verifica directo, sin refrescar ni desplegar.
+    const shown = await showsBingTag(c.www, add.site.code);
+    const secret = shown ? null : await cronSecretOf(slug);
+    const refreshed = shown || (await refreshStoreAt(c.www, secret)) || (c.base ? await refreshStoreAt(`demo.${c.base}`, secret) : false);
+    if (!refreshed) {
+      const link = await brandVercelLink(slug);
+      if (link) await redeploy(link.projectId);
+      await audit(o.userId, "bing.site_tag", c.id, { host: c.www });
+      return { ok: true, text: "Sitio agregado en Bing y etiqueta puesta. La tienda se está volviendo a desplegar: en 3 a 5 minutos toca otra vez este botón para verificar." };
+    }
+    verified = await bingVerify(apiKey, c.www);
+    if (!verified) {
+      await audit(o.userId, "bing.site_tag", c.id, { host: c.www });
+      return { ok: false, message: `Bing todavía no ve la etiqueta en https://${c.www}/. Revisa que el dominio ya apunte a Vercel y vuelve a intentar en unos minutos.` };
+    }
+    parts.push("Bing verificado.");
+  } else parts.push("Ya estaba verificado en Bing.");
+  const now = new Date().toISOString();
+  await markLaunch(slug, { bing: now });
+  if (!c.live) {
+    await audit(o.userId, "bing.verified", c.id, { host: c.www });
+    parts.push("El sitemap y las páginas se envían cuando la marca pase a producción (vuelve a tocar este botón).");
+    return { ok: true, text: parts.join(" ") };
+  }
+  const r = await bingSubmitAll(apiKey, c.www);
+  if (r.done.length) {
+    await markLaunch(slug, { "bing-sitemap": now });
+    parts.push(`Listo: ${r.done.join(", ")}.`);
+  }
+  if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
+  await audit(o.userId, "bing.submitted", c.id, { host: c.www, done: r.done, warnings: r.warnings });
+  return { ok: true, text: parts.join(" ") };
+}
+
+/** Crea (o completa) la subcuenta de Merchant Center de la marca en la cuenta avanzada de Shopin. */
+export async function merchantSetup(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const a = await shopinAccess();
+  const email = a.state === "ok" ? a.email : "";
+  const c = await brandCtx(slug);
+  if (!c) return { ok: false, message: "No existe esa marca." };
+  if (!c.www) return { ok: false, message: "Primero pon el dominio de la marca." };
+  const r = await setupMerchant({ id: c.id, slug: c.slug, name: c.name, www: c.www, live: c.live }, email);
+  if (!r.ok) return { ok: false, message: r.message };
+  const db = serviceClient();
+  const key = launchMarksKey(slug);
+  const { data: row } = await db.from("platform_settings").select("value").eq("key", key).maybeSingle();
+  await db.from("platform_settings").upsert({ key, value: { ...((row?.value ?? {}) as object), merchant: new Date().toISOString() }, updated_at: new Date().toISOString() });
+  await audit(o.userId, "google.merchant_setup", c.id, { account: r.accountId, created: r.created, warnings: r.warnings });
+  const parts = [`Listo: subcuenta ${r.accountId}.`];
+  if (r.created.length) parts.push(`Creado: ${r.created.join(", ")}.`);
+  if (r.warnings.length) parts.push(`Ojo: ${r.warnings.join(" · ")}`);
+  return { ok: true, text: parts.join(" ") };
+}
+
+/** Inteligencia SEO: sincroniza ya los datos de Search Console de una marca (sin esperar el cron de la mañana). */
+export async function seoSyncNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (!serviceConfigured()) return { ok: false, message: "Falta SUPABASE_SECRET_KEY en el proyecto de Shopin." };
+  const { syncSeo } = await import("@/lib/seo/gscSync");
+  const start = Date.now();
+  const [line] = await syncSeo({ slug, budgetMs: 40_000 });
+  if (!line) return { ok: false, message: "No existe esa marca." };
+  const { syncDeluxe } = await import("@/lib/seo/deluxeSync");
+  const [d] = await syncDeluxe({ slug, deadline: start + 55_000 }).catch(() => []);
+  const extra = d ? ` · ${d.inspected} páginas revisadas en Google${d.inspectError ? ` (${d.inspectError})` : ""} · GA4: ${d.ga}` : "";
+  if (line.status === "ok") return { ok: true, text: `Listo: ${line.line}${extra}` };
+  return { ok: false, message: line.line };
+}
+
+/** Inteligencia SEO: «Ver como Free» y prueba de Pro de una marca (Ficha › Search Console). Solo Dueño o Soporte. */
+export async function seoAccessSet(slug: string, change: { previewFree?: boolean; preview?: PlanId | null; trialDays?: number | null }): Promise<Result> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  if (a.role === "accountant") return { ok: false, message: "Tu perfil no puede cambiar esto." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const patch: Record<string, unknown> = {};
+  if (typeof change.previewFree === "boolean") patch.seo_preview_free = change.previewFree;
+  if (change.preview !== undefined) {
+    if (change.preview !== null && !["free", "pro", "deluxe"].includes(change.preview)) return { ok: false, message: "Plan no válido." };
+    patch.seo_preview = change.preview;
+    patch.seo_preview_free = false;
+  }
+  if (change.trialDays !== undefined) {
+    const { todayLima } = await import("@/lib/news");
+    if (change.trialDays == null) patch.seo_trial_until = null;
+    else {
+      const d = new Date(`${todayLima()}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + Math.max(1, Math.min(90, Math.round(change.trialDays))));
+      patch.seo_trial_until = d.toISOString().slice(0, 10);
+    }
+  }
+  const { data, error } = await db.from("tenant_accounts").update(patch).eq("tenant_id", t.id).select("tenant_id");
+  if (error) return { ok: false, message: /seo_/.test(error.message) ? (/seo_preview\b/.test(error.message) ? "Falta correr la migración 0039_seo_deluxe.sql." : "Falta correr la migración 0043_seo_intel.sql.") : error.message };
+  if (!data?.length) return { ok: false, message: "La marca no tiene cuenta en Shopin (tenant_accounts)." };
+  await audit(a.userId, "seo.access", t.id as string, patch);
+  return { ok: true };
+}
+
+/** Shopin › Planes › Inteligencia SEO: qué ve cada plan y umbrales de las reglas. */
+export async function saveSeoRules(raw: unknown): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const { seoRulesFrom } = await import("@/lib/seo/access");
+  const rules = seoRulesFrom(raw);
+  if (rules.page2From > rules.page2To) return { ok: false, message: "En «Página 2», el «desde» no puede ser mayor que el «hasta»." };
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "seo_rules", value: rules, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: missing(error.message) };
+  await audit(o.userId, "seo.rules", null, { rules });
+  return { ok: true };
+}
+
+/**
+ * Presencia comercial de la marca (online, física, showroom, a domicilio, online y física) y sus zonas.
+ * Se guarda en el doc «tenant» (borrador y publicado) y la tienda se refresca: cambia sus datos estructurados.
+ */
+export async function setPresence(slug: string, raw: unknown): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const presence = cleanPresence(raw);
+  if (!presence) return { ok: false, message: "Revisa el tipo de negocio, el país (2 letras, como PE) y la cobertura." };
+  if (presence.coverage !== "country" && !presence.city) return { ok: false, message: "Escribe la ciudad objetivo (o elige «Todo el país»)." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data: docs, error } = await db.from("site_docs").select("stage, body").eq("tenant_id", t.id).eq("kind", "tenant");
+  if (error) return { ok: false, message: error.message };
+  if (!docs?.length) return { ok: false, message: "La marca no tiene sus datos en la base todavía." };
+  for (const d of docs) {
+    const { error: e } = await db
+      .from("site_docs")
+      .update({ body: { ...(d.body as object), presence }, updated_at: new Date().toISOString() })
+      .eq("tenant_id", t.id)
+      .eq("kind", "tenant")
+      .eq("stage", d.stage);
+    if (e) return { ok: false, message: e.message };
+  }
+  await audit(o.userId, "tenant.presence", t.id, presence);
+  const c = await brandCtx(slug);
+  const refreshed = c?.host ? await refreshStoreAt(c.host, await cronSecretOf(slug)) : false;
+  return { ok: true, text: `Guardado: ${MODE_LABEL[presence.mode]}.${refreshed ? " La tienda ya lo usa." : " La tienda lo toma en la próxima hora."}` };
+}
+
+/** Mide ya la velocidad en celular de una marca (PageSpeed Insights), sin esperar al lunes. */
+export async function speedNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  const [l] = await syncSpeed({ slug, force: true });
+  if (!l) return { ok: false, message: "No existe esa marca." };
+  if (l.skipped) return { ok: false, message: `No se midió: ${l.skipped}.` };
+  if (!l.measured) return { ok: false, message: l.error ?? "PageSpeed no devolvió datos." };
+  return { ok: true, text: `Listo: ${l.measured} ${l.measured === 1 ? "página medida" : "páginas medidas"}.${l.error ? ` Alguna falló: ${l.error}` : ""}` };
+}
+
+/* ── Autoridad: enlaces (Bing y DataForSEO) ── */
+
+/** Precios, incluidas, exceso y tope de DataForSEO (platform_settings 'links'). */
+export async function saveLinksSettings(raw: Record<string, string>): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const value = linksSettingsFrom(raw);
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "links", value, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: error.message };
+  await audit(o.userId, "links.settings", null, value);
+  return { ok: true };
+}
+
+/** Llaves: Bing Webmaster (apiKey) y DataForSEO (login y password). Vacío = no cambia. Solo el servidor las lee. */
+export async function saveLinksSecrets(raw: { bingKey?: string; dfsLogin?: string; dfsPassword?: string }): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const now = new Date().toISOString();
+  const bingKey = (raw.bingKey ?? "").trim();
+  const login = (raw.dfsLogin ?? "").trim();
+  const password = (raw.dfsPassword ?? "").trim();
+  if (bingKey) {
+    const { error } = await db.from("platform_secrets").upsert({ key: "bing", value: { apiKey: bingKey }, updated_at: now });
+    if (error) return { ok: false, message: error.message };
+  }
+  if (login || password) {
+    if (!login || !password) return { ok: false, message: "DataForSEO necesita el login (correo) y el password de la API juntos." };
+    const { error } = await db.from("platform_secrets").upsert({ key: "dataforseo", value: { login, password }, updated_at: now });
+    if (error) return { ok: false, message: error.message };
+  }
+  await audit(o.userId, "links.secrets", null, { bing: Boolean(bingKey), dataforseo: Boolean(login) });
+  return { ok: true };
+}
+
+/** Activa o apaga DataForSEO para una marca (solo lo usa si su plan lo incluye). */
+export async function setLinksEnabled(slug: string, enabled: boolean): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { error } = await db.from("tenant_accounts").upsert({ tenant_id: t.id, links_enabled: enabled, updated_at: new Date().toISOString(), updated_by: o.userId }, { onConflict: "tenant_id" });
+  if (error) return { ok: false, message: /links_enabled/.test(error.message) ? "Falta correr la migración 0041_seo_links.sql." : error.message };
+  await audit(o.userId, "links.enabled", t.id, { enabled });
+  return { ok: true };
+}
+
+/** Mide ya los enlaces de una marca: Bing (gratis) y DataForSEO (sin tarifa para la marca, con el tope del mes). */
+export async function linksNow(slug: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const a = await shopinAccess();
+  if (a.state !== "ok") return { ok: false, message: "Tu sesión de Shopin venció. Vuelve a entrar." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const parts: string[] = [];
+  const [bing] = await syncLinks({ slug, bingOnly: true });
+  if (bing?.bing) parts.push(`Bing: ${bing.bing}`);
+  const { data: dfs } = await db.from("platform_secrets").select("key").eq("key", "dataforseo").maybeSingle();
+  if (dfs) {
+    const r = await refreshLinks(t.id, a.userId, null, { shopin: true });
+    parts.push(r.ok ? "DataForSEO: medido" : `DataForSEO: ${r.message}`);
+  } else parts.push("DataForSEO: sin llaves (no se midió)");
+  return { ok: true, text: parts.join(" · ") };
 }

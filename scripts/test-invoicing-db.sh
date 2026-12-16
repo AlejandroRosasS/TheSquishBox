@@ -11,9 +11,11 @@ q -f scripts/sql/invoicing-stub.sql >/dev/null
 q -f supabase/migrations/0032_billing.sql >/dev/null 2>&1 || q -f supabase/migrations/0032_billing.sql
 q -f supabase/migrations/0035_invoices.sql >/dev/null 2>&1 || q -f supabase/migrations/0035_invoices.sql
 q -f supabase/migrations/0035_invoices.sql >/dev/null   # se puede correr dos veces
-# 0037 (hub de cobros): todo lo de abajo para Shopin debe seguir igual con el hub encima.
-q -f supabase/migrations/0037_billing_hub.sql >/dev/null 2>&1 || q -f supabase/migrations/0037_billing_hub.sql
-q -f supabase/migrations/0037_billing_hub.sql >/dev/null   # se puede correr dos veces
+# 0043 (servicios) redefine billing_charge_paid(); 0044 (hub de cobros) la redefine encima.
+# Todo lo de abajo para Shopin debe seguir igual con el hub encima.
+q -f supabase/migrations/0043_services.sql >/dev/null 2>&1 || q -f supabase/migrations/0043_services.sql
+q -f supabase/migrations/0044_billing_hub.sql >/dev/null 2>&1 || q -f supabase/migrations/0044_billing_hub.sql
+q -f supabase/migrations/0044_billing_hub.sql >/dev/null   # se puede correr dos veces
 
 fail=0
 ok()   { echo "  ✓ $1"; }
@@ -129,6 +131,13 @@ QI=$(q -c "select id from public.billing_invoices where charge_id = 'chr_test_qo
 q -c "select public.billing_invoice_claim($QI, null, 'sol')" >/dev/null
 eq "el número de Shopin no se repite en Qoti (mismo RUC y serie)" "$(q -c "select public.billing_invoice_issue($QI, null, '20999999999', 'factura', 'E001', 7, '2026-12-10')")" "duplicate_number"
 eq "otro número sí entra" "$(q -c "select public.billing_invoice_issue($QI, null, '20999999999', 'factura', 'E001', 9, '2026-12-10')")" "ok"
+T3=33333333-3333-3333-3333-333333333333
+q -c "insert into public.tenants (id, slug, name) values ('$T3', 'tres', 'Marca Tres')" >/dev/null
+SO=$(q -c "insert into public.service_orders (tenant_id, name, price, billing) values ('$T3', 'Fotos de producto', 59.00, 'once') returning id")
+S1=$(q -c "insert into public.billing_charges (tenant_id, kind, plan, service_order_id, period_start, period_end, amount, status, live) values ('$T3', 'service', null, $SO, '2026-12-10', '2026-12-10', 59.00, 'processing', false) returning id")
+q -c "select public.billing_charge_paid($S1, 'chr_test_servicio1', 59.00)" >/dev/null
+eq "los servicios de Shopin siguen con su descripción (0043)" "$(q -c "select product || ' · ' || description from public.billing_invoices where charge_id = 'chr_test_servicio1'")" "shopin · Servicio Shopin · Fotos de producto"
+eq "otro producto no cobra servicios de Shopin" "$(q -c "insert into public.billing_charges (product, account_id, kind, plan, service_order_id, period_start, period_end, amount, status) values ('qoti', $AC2, 'service', null, $SO, '2026-12-01', '2026-12-01', 10, 'failed')" 2>&1 | grep -c plan_check)" 1
 eq "anon no ve cuentas de otros productos" "$(q -c "set role anon; select count(*) from public.billing_accounts" 2>&1 | grep -c 'permission denied')" 1
 
 psql -q -d postgres -c "drop database $DB" >/dev/null

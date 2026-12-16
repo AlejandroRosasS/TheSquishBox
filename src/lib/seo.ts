@@ -53,7 +53,10 @@ export function siteMetadata(bundle: TenantBundle): Metadata {
     openGraph: { type: "website", siteName: tenant.name, locale: tenant.locale.replace("-", "_"), title: seo.siteTitle, description: seo.description, images },
     twitter: { card: images ? "summary_large_image" : "summary", title: seo.siteTitle, description: seo.description },
     robots: seo.indexing ? undefined : { index: false, follow: false },
-    verification: seo.googleVerification ? { google: seo.googleVerification } : undefined,
+    verification:
+      seo.googleVerification || seo.bingVerification
+        ? { ...(seo.googleVerification ? { google: seo.googleVerification } : {}), ...(seo.bingVerification ? { other: { "msvalidate.01": seo.bingVerification } } : {}) }
+        : undefined,
   };
 }
 

@@ -42,9 +42,11 @@ export type Paid = {
   tenant_id: string | null;
   product?: string;
   account_id?: number | null;
-  kind: "start" | "upgrade" | "renewal";
-  /** pro | deluxe en Shopin; en otros productos, el id de plan que mande el producto. */
-  plan: string;
+  kind: "start" | "upgrade" | "renewal" | "service";
+  /** pro | deluxe en Shopin; null en los servicios adicionales; en otros productos, el id de plan que mande el producto. */
+  plan: string | null;
+  /** Solo servicios adicionales (migración 0043). */
+  service_order_id?: number | null;
   period_start: string;
   period_end: string;
   amount: number;

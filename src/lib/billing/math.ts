@@ -60,3 +60,11 @@ export function retryToday(o: { today: string; graceStart: string; retryDays: nu
   const n = daysBetween(o.graceStart, o.today);
   return n === 0 || o.retryDays.includes(n);
 }
+
+/** Fin del periodo de un servicio adicional que empieza en `start`: pago único = mismo día; mensual = +1 mes; anual = +12 meses. */
+export function servicePeriodEnd(start: string, billing: "once" | "monthly" | "yearly"): string {
+  if (billing === "once") return start;
+  let d = addMonth(start);
+  if (billing === "yearly") for (let i = 1; i < 12; i++) d = addMonth(d);
+  return d;
+}

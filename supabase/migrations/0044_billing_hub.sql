@@ -1,4 +1,4 @@
--- 0037 · Hub de cobros de Prep4Sales: los cobros y comprobantes de Shopin sirven también a otros productos (Qoti, …).
+-- 0044 · Hub de cobros de Prep4Sales: los cobros y comprobantes de Shopin sirven también a otros productos (Qoti, …).
 --
 -- Decisión (Alejandro, 2026-12-10): se facturan solo las suscripciones que cobra Prep4Sales (un único RUC emisor,
 -- la misma cuenta Culqi de la empresa). Nada cambia para Shopin: sus filas quedan con product = 'shopin' y siguen
@@ -12,6 +12,7 @@
 --   de otro producto (account_id), nunca de las dos.
 -- · La numeración sigue única por (RUC emisor, tipo, serie, correlativo), sin importar el producto.
 -- · billing_api_nonces: cada pedido firmado se acepta una sola vez (contra repeticiones).
+-- Va DESPUÉS de 0043 (servicios): redefine billing_charge_paid() con los servicios de Shopin intactos.
 -- Se puede correr más de una vez.
 
 -- ─── Productos clientes del hub ───
@@ -60,10 +61,11 @@ alter table public.billing_charges drop constraint if exists billing_charges_own
 alter table public.billing_charges add constraint billing_charges_owner_check check (
   (product = 'shopin' and tenant_id is not null and account_id is null)
   or (product <> 'shopin' and tenant_id is null and account_id is not null));
--- Los planes de Shopin siguen siendo pro y deluxe; los de otros productos los define cada producto.
+-- Shopin igual que en 0043 (planes pro y deluxe, o servicio sin plan); otro producto cobra planes con su propio id.
 alter table public.billing_charges drop constraint if exists billing_charges_plan_check;
 alter table public.billing_charges add constraint billing_charges_plan_check check (
-  (product = 'shopin' and plan in ('pro', 'deluxe')) or (product <> 'shopin' and plan ~ '^[a-z0-9-]{1,30}$'));
+  (product = 'shopin' and ((kind = 'service' and plan is null and service_order_id is not null) or (kind <> 'service' and plan in ('pro', 'deluxe'))))
+  or (product <> 'shopin' and kind <> 'service' and service_order_id is null and plan ~ '^[a-z0-9-]{1,30}$'));
 create unique index if not exists billing_charges_one_open_account on public.billing_charges (account_id) where status = 'processing' and account_id is not null;
 create unique index if not exists billing_charges_once_account on public.billing_charges (account_id, kind, period_start) where status = 'paid' and kind = 'renewal' and account_id is not null;
 create index if not exists billing_charges_account on public.billing_charges (account_id, created_at desc) where account_id is not null;
@@ -89,7 +91,7 @@ alter table public.billing_api_nonces enable row level security;
 revoke all on public.billing_api_nonces from anon, authenticated;
 
 -- ─── Cobro confirmado → fila pagada + comprobante pendiente (idempotente) ───
--- Igual que en 0035 para Shopin. Para otro producto, el receptor sale de billing_accounts y la descripción
+-- Igual que en 0043 para Shopin (planes y servicios adicionales). Para otro producto, el receptor sale de billing_accounts y la descripción
 -- lleva el nombre del producto.
 create or replace function public.billing_charge_paid(p_attempt bigint, p_charge_id text, p_amount numeric, p_actor uuid default null, p_note text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -148,11 +150,16 @@ begin
     'email', coalesce(r_email, '')
   );
   base := round(c.amount / 1.18, 2);
-  plan_label := initcap(replace(c.plan, '-', ' '));
+  plan_label := initcap(replace(coalesce(c.plan, ''), '-', ' '));
 
   insert into public.billing_invoices (charge_row_id, charge_id, tenant_id, account_id, product, live, doc_type, customer, description, amount, base, igv)
   values (c.id, p_charge_id, c.tenant_id, c.account_id, c.product, c.live, dtype, cust,
-          format('Suscripción %s · Plan %s · del %s al %s', coalesce(product_name, c.product), plan_label, to_char(c.period_start, 'DD/MM/YYYY'), to_char(c.period_end, 'DD/MM/YYYY')),
+          case when c.kind = 'service' then
+            format('Servicio Shopin · %s%s', coalesce((select o.name from public.service_orders o where o.id = c.service_order_id), 'Servicio adicional'),
+                   case when c.period_end > c.period_start then format(' · del %s al %s', to_char(c.period_start, 'DD/MM/YYYY'), to_char(c.period_end, 'DD/MM/YYYY')) else '' end)
+          else
+            format('Suscripción %s · Plan %s · del %s al %s', coalesce(product_name, c.product), plan_label, to_char(c.period_start, 'DD/MM/YYYY'), to_char(c.period_end, 'DD/MM/YYYY'))
+          end,
           c.amount, base, c.amount - base)
   on conflict (charge_id) do nothing
   returning id into inv_id;
@@ -164,7 +171,7 @@ begin
   end if;
   return jsonb_build_object('transitioned', transitioned, 'invoice_id', inv_id, 'invoice_new', inv_new, 'tenant_id', c.tenant_id,
                             'product', c.product, 'account_id', c.account_id,
-                            'kind', c.kind, 'plan', c.plan, 'period_start', c.period_start, 'period_end', c.period_end, 'amount', c.amount, 'live', c.live);
+                            'kind', c.kind, 'plan', c.plan, 'service_order_id', c.service_order_id, 'period_start', c.period_start, 'period_end', c.period_end, 'amount', c.amount, 'live', c.live);
 end;
 $$;
 revoke execute on function public.billing_charge_paid(bigint, text, numeric, uuid, text) from public, anon, authenticated;

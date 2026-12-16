@@ -11,6 +11,7 @@ export const AVISO_KINDS = [
   "store_down", "alerts_failing", "cron_down", "instagram",
   "plan_notice", "usage_near",
   "brand_new", "first_order", "no_orders",
+  "service_request",
   "complaint_late",
   "security",
   "digest",
@@ -43,6 +44,12 @@ export const AVISO_GROUPS: { title: string; kinds: { key: AvisoKind; label: stri
       { key: "brand_new", label: "Marca nueva", desc: "Alguien creó una marca en Shopin.", when: "al momento" },
       { key: "first_order", label: "Primer pedido", desc: "Una marca lanzada recibió su primer pedido web.", when: "al momento" },
       { key: "no_orders", label: "Sin pedidos en 14 días", desc: "Una marca lanzada lleva 14 días sin pedidos web: oportunidad de ayudarla.", when: "en el resumen" },
+    ],
+  },
+  {
+    title: "Servicios adicionales",
+    kinds: [
+      { key: "service_request", label: "Pedido de servicio", desc: "Una marca pidió un servicio adicional desde su admin (Ajustes › Suscripción).", when: "al momento" },
     ],
   },
   {

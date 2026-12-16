@@ -12,7 +12,7 @@ import { SLOTS } from "@/lib/media";
 import { formatPrice } from "@/lib/format";
 import { campaignDate, offerUnits, unitsTotal } from "@/lib/campaigns";
 import { bookPath } from "@/lib/agendas";
-import { canBook, canBuy, canQuote, hasOptions, isSoldOut, LOW_STOCK, minQty, quotePriceLabel, unitsLeft, variantStockLabel } from "@/lib/catalog";
+import { canBook, canBuy, canQuote, hasOptions, isSoldOut, LOW_STOCK, MAX_BUY_ANSWER, minQty, missingAnswer, quotePriceLabel, unitsLeft, variantStockLabel } from "@/lib/catalog";
 import { IconCalendar, IconInstagram, IconMinus, IconPlus, IconTruck } from "@/components/Icons";
 import { Stars } from "@/components/reviews/Stars";
 import { countText, ratingText } from "@/lib/reviews";
@@ -44,6 +44,14 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
   const [qty, setQty] = useState(min);
   const [notify, setNotify] = useState<"idle" | "error" | "done">("idle");
   const [email, setEmail] = useState("");
+  // Datos que pide el producto al comprar (p. ej. «¿Para niño o niña?»): {id de la pregunta: respuesta}.
+  const asks = p.buyQuestions ?? [];
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [askError, setAskError] = useState<string | null>(null);
+  const answer = (id: string, a: string) => {
+    setAnswers((x) => ({ ...x, [id]: a }));
+    if (askError === id) setAskError(null);
+  };
   const slider = useRef<HTMLDivElement>(null);
 
   const v = p.variants.find((x) => x.id === vid) ?? firstAvailable;
@@ -85,7 +93,18 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir el producto
   }, [p.id]);
 
-  const add = () => cart.add(p.id, v.id, qty);
+  const add = () => {
+    const miss = missingAnswer(p, answers);
+    if (miss) {
+      setAskError(miss.id);
+      const el = document.getElementById(`ask-${miss.id}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      (el?.querySelector("button, input") as HTMLElement | null)?.focus({ preventScroll: true });
+      return;
+    }
+    setAskError(null);
+    cart.add(p.id, v.id, qty, answers);
+  };
   const openQuote = () => {
     setQuoting(true);
     requestAnimationFrame(() => document.getElementById("cotizar")?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -209,6 +228,30 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
               </div>
             </div>
           )}
+
+          {buy && !curOut && asks.map((q) => {
+            const err = askError === q.id;
+            const errId = `ask-${q.id}-err`;
+            return q.options.length ? (
+              <div className="stack g3" key={q.id} id={`ask-${q.id}`} style={{ scrollMarginTop: 90 }}>
+                <span className="label" id={`ask-${q.id}-l`}>{q.label}{!q.required && <span className="muted"> (opcional)</span>}</span>
+                <div className="seg" role="radiogroup" aria-labelledby={`ask-${q.id}-l`} aria-required={q.required} aria-invalid={err} aria-describedby={err ? errId : undefined}>
+                  {q.options.map((o) => (
+                    <button key={o} className={`seg-opt ${answers[q.id] === o ? "on" : ""}`} type="button" role="radio" aria-checked={answers[q.id] === o} onClick={() => answer(q.id, answers[q.id] === o && !q.required ? "" : o)}>
+                      <span className="t">{o}</span>
+                    </button>
+                  ))}
+                </div>
+                {err && <p className="err-msg" id={errId} role="alert">Elige una opción para continuar.</p>}
+              </div>
+            ) : (
+              <div className={`field ${err ? "error" : ""}`} key={q.id} id={`ask-${q.id}`} style={{ scrollMarginTop: 90 }}>
+                <label htmlFor={`ask-${q.id}-i`}>{q.label}{!q.required && <span className="muted"> (opcional)</span>}</label>
+                <input id={`ask-${q.id}-i`} className="input" maxLength={MAX_BUY_ANSWER} value={answers[q.id] ?? ""} onChange={(e) => answer(q.id, e.target.value)} aria-required={q.required} aria-invalid={err} aria-describedby={err ? errId : undefined} />
+                {err && <p className="err-msg" id={errId} role="alert">Completa este dato para continuar.</p>}
+              </div>
+            );
+          })}
 
           {!buy ? null : !curOut ? (
             <div className="stack g3">

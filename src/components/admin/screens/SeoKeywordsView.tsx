@@ -1,0 +1,237 @@
+"use client";
+
+import { useId, useMemo, useState } from "react";
+import { SeoTabs } from "../SeoTabs";
+import { gateOf, useSeoAccess } from "../useSeoAccess";
+import { AdminPage, Switch } from "../AdminPage";
+import { useAdmin, useAdminCatalog } from "../AdminContext";
+import { useDb } from "../DbContext";
+import { useRole } from "../useRole";
+import { useSeoReport } from "../useSeoReport";
+import { KeywordTable, PeriodPicker, SyncStatus } from "@/components/seo/SeoReport";
+import { isManager } from "@/lib/team/roles";
+import { linePath, productPath } from "@/lib/seo";
+import { normPhrase, PRIORITY_LABEL, type KeywordRow } from "@/lib/seo/report";
+
+type Form = { id: string | null; phrase: string; groupId: string; priority: 1 | 2 | 3; match: "exact" | "contains"; target: string };
+const EMPTY: Form = { id: null, phrase: "", groupId: "", priority: 2, match: "contains", target: "" };
+
+/** Admin › SEO › Palabras clave: las búsquedas por las que la marca quiere aparecer, en grupos, y cómo les va. */
+export function SeoKeywordsView() {
+  const [days, setDays] = useState(28);
+  const { report, state, reload } = useSeoReport(days);
+  const access = useSeoAccess();
+  const gate = gateOf(access);
+  const activeCount = (report?.keywords ?? []).filter((k) => k.active).length;
+  const kwLimit = access?.can.keywords ?? null;
+  const db = useDb();
+  const ready = db?.state.phase === "ready" ? db.state : null;
+  const canEdit = isManager(useRole());
+  const { bundle } = useAdmin();
+  const { catalog } = useAdminCatalog();
+  const [form, setForm] = useState<Form>(EMPTY);
+  const [groupName, setGroupName] = useState("");
+  const [groupBrand, setGroupBrand] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const ids = { phrase: useId(), group: useId(), prio: useId(), match: useId(), target: useId(), gname: useId() };
+
+  const groups = report?.groups ?? [];
+  const taken = useMemo(() => new Set((report?.keywords ?? []).map((k) => normPhrase(k.phrase))), [report]);
+
+  // Páginas de la tienda para «URL objetivo».
+  const pages = useMemo(() => {
+    const live = catalog.products.filter((p) => p.status !== "draft");
+    const lines = catalog.lines.filter((l) => live.some((p) => p.line === l.id));
+    return [
+      { path: "/", label: "Portada" },
+      { path: "/tienda", label: "Tienda (todos los productos)" },
+      ...lines.map((l) => ({ path: linePath(l), label: `Línea: ${l.name}` })),
+      ...live.map((p) => ({ path: productPath(p), label: `Producto: ${p.name}` })),
+    ];
+  }, [catalog]);
+
+  // Sugerencias: nombre de la marca, líneas, productos y búsquedas reales que aún no son objetivo. Se agregan solo si el equipo las elige.
+  const suggestions = useMemo(() => {
+    const out: { phrase: string; why: string; target?: string }[] = [];
+    const add = (phrase: string, why: string, target?: string) => {
+      const n = normPhrase(phrase);
+      if (n.length < 3 || taken.has(n) || out.some((o) => normPhrase(o.phrase) === n)) return;
+      out.push({ phrase: n, why, target });
+    };
+    add(bundle.tenant.name, "Tu marca");
+    for (const l of catalog.lines.filter((l) => catalog.products.some((p) => p.status !== "draft" && p.line === l.id))) add(l.name, "Línea de productos", linePath(l));
+    for (const p of catalog.products.filter((p) => p.status !== "draft").slice(0, 12)) add(p.name, "Producto", productPath(p));
+    for (const q of (report?.queries ?? []).filter((q) => !q.targeted).slice(0, 15)) add(q.query, `Búsqueda real · ${q.impressions} veces`);
+    return out.slice(0, 30);
+  }, [bundle.tenant.name, catalog, report, taken]);
+
+  async function run(label: string, fn: () => PromiseLike<{ error: { message: string; code?: string } | null }>) {
+    setBusy(true);
+    setMsg(null);
+    const { error } = await fn();
+    setBusy(false);
+    if (error) {
+      setMsg({ ok: false, text: error.code === "23505" ? "Esa palabra clave ya está en tu lista." : error.code === "P0001" ? error.message : `No se pudo ${label}: ${error.message}` });
+      return false;
+    }
+    reload();
+    return true;
+  }
+
+  async function saveKeyword(f: Form, source: "manual" | "suggested" = "manual") {
+    if (!ready || !db) return;
+    const phrase = f.phrase.trim();
+    if (!phrase) return setMsg({ ok: false, text: "Escribe la palabra o frase." });
+    const row = { tenant_id: ready.tenantId, phrase, group_id: f.groupId || null, priority: f.priority, match: f.match, target_url: f.target || null };
+    const ok = f.id
+      ? await run("guardar", () => db.client.from("seo_keywords").update(row).eq("id", f.id!))
+      : await run("agregar", () => db.client.from("seo_keywords").insert({ ...row, source }));
+    if (ok) {
+      setMsg({ ok: true, text: f.id ? "Palabra clave guardada." : `«${phrase}» agregada.` });
+      if (source === "manual") setForm({ ...EMPTY, groupId: f.groupId });
+    }
+  }
+
+  async function addGroup() {
+    if (!ready || !db) return;
+    const name = groupName.trim();
+    if (!name) return;
+    const ok = await run("crear el grupo", () => db.client.from("seo_keyword_groups").insert({ tenant_id: ready.tenantId, name, is_brand: groupBrand, sort: groups.length }));
+    if (ok) {
+      setGroupName("");
+      setGroupBrand(false);
+      setMsg({ ok: true, text: `Grupo «${name}» creado.` });
+    }
+  }
+
+  const edit = (k: KeywordRow) => {
+    setForm({ id: k.id, phrase: k.phrase, groupId: k.group_id ?? "", priority: k.priority, match: k.match, target: k.target_url ?? "" });
+    document.getElementById(ids.phrase)?.focus();
+  };
+
+  return (
+    <AdminPage title="Palabras clave" back={{ href: "/admin/seo", label: "SEO" }}>
+      <div className="a-head">
+        <div className="stack g1">
+          <h1 className="a-h1">Palabras clave</h1>
+          <p className="a-sub">Las búsquedas por las que quieres que Google muestre tu tienda. Agrúpalas para ver qué estrategia funciona. No son la etiqueta «keywords» del HTML: Google no la usa.</p>
+        </div>
+      </div>
+      <SeoTabs current="/admin/seo/palabras" />
+
+      {state === "nodb" && <p className="a-banner warn">Disponible cuando la tienda está conectada a la base de datos.</p>}
+      {state === "loading" && <p className="a-cap" role="status">Cargando…</p>}
+      {state === "missing" && <p className="a-banner warn">Esta sección todavía no está activa para tu tienda.</p>}
+      {msg && <p className={msg.ok ? "a-cap" : "a-banner err"} role="status">{msg.text}</p>}
+
+      {report && (
+        <div className="stack g5">
+          {canEdit && (
+            <div className="a-cols">
+              <section className="a-card stack g3" aria-labelledby="kw-add">
+                <h2 className="a-h2" id="kw-add">{form.id ? "Editar palabra clave" : "Agregar palabra clave"}</h2>
+                <div className="a-field">
+                  <label htmlFor={ids.phrase}>Palabra o frase</label>
+                  <input id={ids.phrase} className="a-input" value={form.phrase} maxLength={120} placeholder="Ej.: regalos de cumpleaños" onChange={(e) => setForm({ ...form, phrase: e.target.value })} />
+                </div>
+                <div className="a-grid2">
+                  <div className="a-field">
+                    <label htmlFor={ids.group}>Grupo</label>
+                    <select id={ids.group} className="a-select" value={form.groupId} onChange={(e) => setForm({ ...form, groupId: e.target.value })}>
+                      <option value="">Sin grupo</option>
+                      {groups.map((g) => <option key={g.id} value={g.id}>{g.name}{g.is_brand ? " (marca)" : ""}</option>)}
+                    </select>
+                  </div>
+                  <div className="a-field">
+                    <label htmlFor={ids.prio}>Prioridad</label>
+                    <select id={ids.prio} className="a-select" value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) as 1 | 2 | 3 })}>
+                      {([1, 2, 3] as const).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+                    </select>
+                  </div>
+                  <div className="a-field">
+                    <label htmlFor={ids.match}>Cómo contar</label>
+                    <select id={ids.match} className="a-select" value={form.match} onChange={(e) => setForm({ ...form, match: e.target.value as Form["match"] })}>
+                      <option value="contains">Contiene (también «comprar squishies lima»)</option>
+                      <option value="exact">Exacta (solo esa búsqueda)</option>
+                    </select>
+                  </div>
+                  <div className="a-field">
+                    <label htmlFor={ids.target}>Página que debería salir</label>
+                    <select id={ids.target} className="a-select" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })}>
+                      <option value="">Cualquiera</option>
+                      {pages.map((p) => <option key={p.path} value={p.path}>{p.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="row g2 wrap-row">
+                  <button type="button" className="a-btn primary" disabled={busy} onClick={() => saveKeyword(form)}>{form.id ? "Guardar" : "Agregar"}</button>
+                  {form.id && <button type="button" className="a-btn ghost" onClick={() => setForm(EMPTY)}>Cancelar</button>}
+                </div>
+              </section>
+
+              <section className="a-card stack g3" aria-labelledby="kw-groups">
+                <h2 className="a-h2" id="kw-groups">Grupos</h2>
+                {groups.length ? (
+                  <ul className="stack g2" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                    {groups.map((g) => (
+                      <li key={g.id} className="row between g2">
+                        <span>{g.name}{g.is_brand && <span className="st nuevo" style={{ marginLeft: 8 }}>Marca</span>}</span>
+                        <button type="button" className="a-btn sm ghost" disabled={busy} onClick={() => run("quitar el grupo", () => db!.client.from("seo_keyword_groups").delete().eq("id", g.id))}>Quitar</button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="a-cap">Ej.: «Marca», «Productos», «Regalos». Quitar un grupo no borra sus palabras.</p>
+                )}
+                <div className="a-field">
+                  <label htmlFor={ids.gname}>Nuevo grupo</label>
+                  <input id={ids.gname} className="a-input" value={groupName} maxLength={60} onChange={(e) => setGroupName(e.target.value)} />
+                </div>
+                <div className="row between g2">
+                  <span className="a-cap">Búsquedas de mi marca (para separar a quien ya te conoce)</span>
+                  <Switch on={groupBrand} onChange={setGroupBrand} label="Grupo de búsquedas de mi marca" />
+                </div>
+                <button type="button" className="a-btn" disabled={busy || !groupName.trim()} onClick={addGroup}>Crear grupo</button>
+              </section>
+            </div>
+          )}
+
+          {canEdit && suggestions.length > 0 && (
+            <section className="a-card stack g2" aria-labelledby="kw-sug">
+              <h2 className="a-h2" id="kw-sug">Sugerencias</h2>
+              <p className="a-cap">Salen de tu marca, tus productos y búsquedas reales en Google. Toca una para agregarla{form.groupId ? ` al grupo «${groups.find((g) => g.id === form.groupId)?.name ?? ""}»` : ""}; elige antes el grupo arriba.</p>
+              <div className="row g2 wrap-row">
+                {suggestions.map((s) => (
+                  <button key={s.phrase} type="button" className="a-btn sm" disabled={busy} title={s.why} onClick={() => saveKeyword({ ...EMPTY, phrase: s.phrase, groupId: form.groupId, target: s.target ?? "" }, "suggested")}>
+                    + {s.phrase} <span className="a-cap">· {s.why}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="a-card flush stack g3" aria-labelledby="kw-table">
+            <div className="a-card-h" style={{ flexWrap: "wrap", gap: 8 }}>
+              <h2 className="a-h2" id="kw-table">Cómo les va</h2>
+              <PeriodPicker period={days} onPeriod={setDays} allowed={gate?.can.periods} />
+            </div>
+            <div style={{ padding: "0 20px" }}><SyncStatus r={report} /></div>
+            <p className="a-cap" style={{ padding: "0 20px" }}>{activeCount} palabras clave activas{kwLimit != null ? ` de ${kwLimit} que permite tu plan` : ""}.</p>
+            <KeywordTable
+              r={report}
+              gate={gate}
+              actions={canEdit ? (k) => (
+                <>
+                  <button type="button" className="a-btn sm ghost" onClick={() => edit(k)}>Editar</button>
+                  <button type="button" className="a-btn sm ghost" disabled={busy} onClick={() => run("cambiar", () => db!.client.from("seo_keywords").update({ active: !k.active }).eq("id", k.id))}>{k.active ? "Pausar" : "Activar"}</button>
+                  <button type="button" className="a-btn sm ghost" disabled={busy} onClick={() => run("quitar", () => db!.client.from("seo_keywords").delete().eq("id", k.id))}>Quitar</button>
+                </>
+              ) : undefined}
+            />
+          </section>
+        </div>
+      )}
+    </AdminPage>
+  );
+}

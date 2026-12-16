@@ -1,4 +1,4 @@
-import { createSign } from "node:crypto";
+import { SCOPES, googleToken, serviceAccount } from "./google";
 
 /**
  * Google Analytics 4 para Shopin (solo servidor): tráfico, embudo de compra y fuentes.
@@ -6,58 +6,13 @@ import { createSign } from "node:crypto";
  * acceso de «Lector» en la propiedad GA4 de cada marca. Usa la Data API por REST: sin librerías extra.
  */
 
-type ServiceAccount = { client_email: string; private_key: string };
-
 export type GaWindow = { sessions: number; users: number; views: number };
 export type GaTraffic = { ok: true; d7: GaWindow; d30: GaWindow } | { ok: false; error: string };
 
-function account(): ServiceAccount | null {
-  const raw = process.env.GA_SERVICE_ACCOUNT;
-  if (!raw) return null;
-  try {
-    const j = JSON.parse(raw) as Partial<ServiceAccount>;
-    if (!j.client_email || !j.private_key) return null;
-    return { client_email: j.client_email, private_key: j.private_key.replace(/\\n/g, "\n") };
-  } catch {
-    return null;
-  }
-}
-
-export const gaConfigured = () => account() !== null;
+export const gaConfigured = () => serviceAccount() !== null;
 
 /** Correo de la cuenta de servicio, para decir a quién darle acceso en GA. */
-export const gaServiceEmail = () => account()?.client_email ?? null;
-
-const b64url = (s: string | Buffer) => Buffer.from(s).toString("base64url");
-
-let token: { value: string; exp: number } | null = null;
-
-async function accessToken(sa: ServiceAccount): Promise<string> {
-  if (token && token.exp > Date.now() + 60_000) return token.value;
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64url(
-    JSON.stringify({
-      iss: sa.client_email,
-      scope: "https://www.googleapis.com/auth/analytics.readonly",
-      aud: "https://oauth2.googleapis.com/token",
-      iat: now,
-      exp: now + 3600,
-    }),
-  );
-  const sig = createSign("RSA-SHA256").update(`${head}.${claims}`).sign(sa.private_key);
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${claims}.${b64url(sig)}` }),
-    signal: AbortSignal.timeout(8000),
-    cache: "no-store",
-  });
-  const j = (await res.json()) as { access_token?: string; expires_in?: number; error_description?: string };
-  if (!res.ok || !j.access_token) throw new Error(j.error_description ?? "Google no aceptó la cuenta de servicio.");
-  token = { value: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
-  return token.value;
-}
+export const gaServiceEmail = () => serviceAccount()?.client_email ?? null;
 
 type ReportRow = { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] };
 type Report = { rows?: ReportRow[] };
@@ -70,7 +25,7 @@ const ERR_TTL = 300_000;
 
 /** Llama a la Data API de GA4 (runReport o batchRunReports) con caché. */
 async function gaCall<T>(kind: string, propertyId: string, method: "runReport" | "batchRunReports", body: unknown): Promise<Call<T>> {
-  const sa = account();
+  const sa = serviceAccount();
   if (!sa) return { ok: false, error: "Falta GA_SERVICE_ACCOUNT en el proyecto de Shopin." };
   const key = `${kind}:${propertyId}`;
   const hit = cache.get(key);
@@ -80,7 +35,7 @@ async function gaCall<T>(kind: string, propertyId: string, method: "runReport" |
   try {
     const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:${method}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${await accessToken(sa)}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${await googleToken(sa, [SCOPES.analyticsRead])}`, "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
       cache: "no-store",

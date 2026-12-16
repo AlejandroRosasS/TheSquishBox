@@ -3,7 +3,7 @@
 import type { CartLine } from "./CartProvider";
 import { useCart } from "./CartProvider";
 import { formatPrice } from "@/lib/format";
-import { hasOptions, minQty } from "@/lib/catalog";
+import { detailLabel, hasOptions, minQty } from "@/lib/catalog";
 import { offerUnits } from "@/lib/campaigns";
 import { IconMinus, IconPlus } from "@/components/Icons";
 
@@ -16,7 +16,7 @@ export function VariantSelect({ line, currency }: { line: CartLine; currency: st
       className="select mini-select"
       aria-label={`${line.product.optionsLabel || "Opción"} de ${line.product.name}`}
       value={line.variantId}
-      onChange={(e) => setVariant(line.productId, line.variantId, e.target.value)}
+      onChange={(e) => setVariant(line.key, e.target.value)}
       style={{ alignSelf: "flex-start" }}
     >
       {line.product.variants.map((v) => (
@@ -39,7 +39,7 @@ export function QtyControl({ line, compact }: { line: CartLine; compact?: boolea
       <button
         type="button"
         style={btn}
-        onClick={() => setQty(line.productId, line.variantId, line.qty - 1)}
+        onClick={() => setQty(line.key, line.qty - 1)}
         disabled={line.qty <= min}
         aria-label={`Quitar uno de ${line.product.name}`}
         title={min > 1 && line.qty <= min ? `Pedido mínimo: ${min} unidades` : undefined}
@@ -50,13 +50,23 @@ export function QtyControl({ line, compact }: { line: CartLine; compact?: boolea
       <button
         type="button"
         style={btn}
-        onClick={() => setQty(line.productId, line.variantId, line.qty + 1)}
+        onClick={() => setQty(line.key, line.qty + 1)}
         disabled={atMax}
         aria-label={`Agregar uno de ${line.product.name}`}
       >
         <IconPlus size={compact ? "xs" : "sm"} />
       </button>
     </div>
+  );
+}
+
+/** Respuestas a las preguntas al comprar («Para: Niña»), debajo del nombre. */
+export function LineDetails({ line, style }: { line: { details?: { q: string; a: string }[] }; style?: React.CSSProperties }) {
+  if (!line.details?.length) return null;
+  return (
+    <p className="small muted" style={{ fontSize: 13, ...style }}>
+      {line.details.map((d, i) => <span key={i}>{i > 0 && " · "}{detailLabel(d.q)} <b>{d.a}</b></span>)}
+    </p>
   );
 }
 
@@ -85,7 +95,7 @@ export function RemoveButton({ line }: { line: CartLine }) {
     <button
       className="link small"
       type="button"
-      onClick={() => remove(line.productId, line.variantId)}
+      onClick={() => remove(line.key)}
       style={{ fontSize: 13, minHeight: 44 }}
     >
       Quitar<span className="visually-hidden"> {line.product.name}</span>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { useAdmin, useAdminCatalog, useOrders, useParty } from "./AdminContext";
 import { AuthGate, SignOutButton } from "./AuthGate";
@@ -13,15 +13,11 @@ import { useToday } from "@/lib/useToday";
 import { useRole } from "./useRole";
 import { useDb } from "./DbContext";
 import { canSee, isManager } from "@/lib/team/roles";
-import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIMore, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle } from "./AdminIcons";
+import { AIMore, AISidebar, AIExternal, AIDown } from "./AdminIcons";
+import { adminNav, filterNav, flatNav, isOn, isOnTree, type NavGroup, type NavItem } from "./adminNav";
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
 
-type Item = { href: string; label: string; icon: ReactNode; count?: number; exact?: boolean };
-
-function isOn(path: string, item: { href: string; exact?: boolean }) {
-  return item.exact ? path === item.href : path === item.href || path.startsWith(`${item.href}/`);
-}
 
 export function useAdminCounts() {
   const { demo } = useAdmin();
@@ -33,6 +29,49 @@ export function useAdminCounts() {
   const newPosts = demo.igPosts.filter((p) => p.kind === "new").length;
   const lowStock = catalog.products.filter((p) => p.status !== "draft" && (isSoldOut(p) || totalStock(p) <= LOW_STOCK || p.variants.some((v) => v.stock > 0 && v.stock <= 5))).length;
   return { newOrders, newParty, newPosts, lowStock };
+}
+
+/* Menú lateral contraído (solo íconos): preferencia del navegador, igual en todas las marcas. */
+const SIDE_KEY = "admin:side";
+const sideListeners = new Set<() => void>();
+function subscribeSide(cb: () => void) {
+  sideListeners.add(cb);
+  const onStorage = (e: StorageEvent) => { if (e.key === SIDE_KEY) cb(); };
+  window.addEventListener("storage", onStorage);
+  return () => { sideListeners.delete(cb); window.removeEventListener("storage", onStorage); };
+}
+function readSide(): boolean {
+  try { return localStorage.getItem(SIDE_KEY) === "mini"; } catch { return false; }
+}
+function setSide(mini: boolean) {
+  try { if (mini) localStorage.setItem(SIDE_KEY, "mini"); else localStorage.removeItem(SIDE_KEY); } catch { /* modo privado */ }
+  sideListeners.forEach((cb) => cb());
+}
+/* Grupos del menú cerrados por la persona (key de cada grupo). Por defecto todos abiertos. */
+const GROUPS_KEY = "admin:navgroups";
+const groupListeners = new Set<() => void>();
+function subscribeGroups(cb: () => void) {
+  groupListeners.add(cb);
+  const onStorage = (e: StorageEvent) => { if (e.key === GROUPS_KEY) cb(); };
+  window.addEventListener("storage", onStorage);
+  return () => { groupListeners.delete(cb); window.removeEventListener("storage", onStorage); };
+}
+function readGroups(): string {
+  try { return localStorage.getItem(GROUPS_KEY) ?? ""; } catch { return ""; }
+}
+function useClosedGroups(): [string[], (key: string, open: boolean) => void] {
+  const raw = useSyncExternalStore(subscribeGroups, readGroups, () => "");
+  const closed = raw ? raw.split(",") : [];
+  const toggle = (key: string, open: boolean) => {
+    const next = open ? [...closed.filter((k) => k !== key), key] : closed.filter((k) => k !== key);
+    try { if (next.length) localStorage.setItem(GROUPS_KEY, next.join(",")); else localStorage.removeItem(GROUPS_KEY); } catch { /* modo privado */ }
+    groupListeners.forEach((cb) => cb());
+  };
+  return [closed, toggle];
+}
+
+export function useSideCollapsed(): [boolean, (mini: boolean) => void] {
+  return [useSyncExternalStore(subscribeSide, readSide, () => false), setSide];
 }
 
 /** El menú marca la sección activa con usePathname, que en rutas dinámicas debe ir dentro de Suspense. */
@@ -64,53 +103,78 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const role = useRole();
   const db = useDb();
   const meUser = db?.state.phase === "ready" ? db.state.user : null;
+  const [mini, setMini] = useSideCollapsed();
   const meName = String(meUser?.user_metadata?.full_name ?? "").trim() || meUser?.email || "Tu cuenta";
 
-  const main: Item[] = [
-    { href: "/admin", label: "Inicio", icon: <AIHome />, exact: true },
-    { href: "/admin/pedidos", label: "Pedidos", icon: <AIOrders />, count: c.newOrders + (party ? c.newParty : 0) },
-    { href: "/admin/citas", label: "Citas", icon: <AICalendar /> },
-    { href: "/admin/productos", label: "Productos", icon: <AIBox /> },
-    ...(inventory ? [{ href: "/admin/inventario", label: "Inventario", icon: <AILayers /> }] : []),
-    { href: "/admin/instagram", label: "Instagram", icon: <AIInstagram />, count: c.newPosts },
-    { href: "/admin/resenas", label: "Reseñas", icon: <AIStar /> },
-    { href: "/admin/ventas", label: "Ventas y márgenes", icon: <AIChart /> },
-  ];
-  const store: Item[] = [
-    { href: "/admin/apariencia", label: "Apariencia", icon: <AIPalette /> },
-    { href: "/admin/textos", label: "Textos", icon: <AIText /> },
-    { href: "/admin/novedades", label: "Novedades", icon: <AISparkle /> },
-    { href: "/admin/fotos", label: "Fotos", icon: <AIImage /> },
-    { href: "/admin/locales", label: "Tiendas físicas", icon: <AIStore /> },
-    { href: "/admin/seo", label: "SEO", icon: <AIGlobe /> },
-  ];
-  const config: Item[] = [
-    { href: "/admin/notificaciones", label: "Notificaciones", icon: <AIBell /> },
-    { href: "/admin/reclamaciones", label: "Reclamaciones", icon: <AIBook /> },
-    { href: "/admin/usuarios", label: "Usuarios", icon: <AIUsers /> },
-    { href: "/admin/ajustes", label: "Ajustes", icon: <AISettings /> },
-  ];
-  // Páginas a medida prendidas: su panel va aparte, en su propio grupo.
-  const custom: Item[] = enabledCustomPages(adminTenant).map((p) => ({ href: `${CUSTOM_ADMIN_ROUTE}/${p.key}`, label: p.title, icon: <AIWand /> }));
-  const allowed = (i: Item) => canSee(role, i.href);
-  const tabs: Item[] = [main[0], main[1], main.find((i) => i.href === "/admin/productos")!, main.find((i) => i.href === "/admin/instagram")!];
+  const allowed = (href: string) => canSee(role, href);
+  const groups = filterNav(
+    adminNav({
+      counts: { orders: c.newOrders + (party ? c.newParty : 0), newPosts: c.newPosts },
+      inventory,
+      custom: enabledCustomPages(adminTenant).map((p) => ({ href: `${CUSTOM_ADMIN_ROUTE}/${p.key}`, label: p.title })),
+    }),
+    allowed,
+  );
+  const all = flatNav(groups);
+  const byHref = (h: string) => all.find((i) => i.href === h);
+  const tabs = ["/admin", "/admin/pedidos", "/admin/productos", "/admin/instagram"].map(byHref).filter((i): i is NavItem => !!i);
   const moreOn = !tabs.some((t) => isOn(path, t));
   // El perfil Ventas no entra a Ajustes: su «Más» lleva a Mi perfil, que lista sus secciones.
   const moreHref = isManager(role) ? "/admin/ajustes" : "/admin/perfil";
-  const storeItems = store.filter(allowed);
-  const configItems = config.filter(allowed);
-  const customItems = custom.filter(allowed);
+  const [closed, toggleGroup] = useClosedGroups();
+  const activeGroup = groups.find((g) => g.label && g.items.some((i) => isOnTree(path, i)))?.key;
+  useEffect(() => {
+    if (activeGroup && readGroups().split(",").includes(activeGroup)) toggleGroup(activeGroup, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar de página
+  }, [path, activeGroup]);
 
-  const link = (i: Item) => (
-    <Link key={i.href} href={i.href} className={isOn(path, i) ? "on" : ""} aria-current={isOn(path, i) ? "page" : undefined}>
+  const link = (i: NavItem, sub = false) => (
+    <Link key={i.href + (sub ? ":sub" : "")} href={i.href} className={`${sub ? "a-sub " : ""}${isOn(path, i) ? "on" : ""}`} aria-current={isOn(path, i) ? "page" : undefined} title={mini ? i.label : undefined}>
       {i.icon}
-      {i.label}
+      <span className="a-lbl">{i.label}</span>
       {!!i.count && <span className="cnt">{i.count}</span>}
     </Link>
   );
+  // Ítem con subopciones: en el menú completo se despliega debajo; en solo íconos es un link al padre.
+  const entry = (i: NavItem) => {
+    if (mini || !i.children || i.children.length < 2) return link(i);
+    const on = isOnTree(path, i);
+    return (
+      <div key={i.href} className="stack g1">
+        <Link href={i.href} className={`a-parent${on ? " open" : ""}`}>
+          {i.icon}
+          <span className="a-lbl">{i.label}</span>
+          {!!i.count && <span className="cnt">{i.count}</span>}
+          <AIDown size="sm" className="a-caret" />
+        </Link>
+        {on && <div className="a-subnav stack g1">{i.children.map((ch) => link(ch, true))}</div>}
+      </div>
+    );
+  };
+  const group = (g: NavGroup) => {
+    if (!g.label) return <div key={g.key} className="stack g1">{g.items.map(entry)}</div>;
+    // En solo íconos se ven todos los íconos; al entrar a una página, su grupo se abre solo (efecto de abajo).
+    const open = mini || !closed.includes(g.key);
+    const pending = g.items.reduce((n, i) => n + (i.count ?? 0), 0);
+    const id = `nav-${g.key}`;
+    return (
+      <div key={g.key} className="a-navgroup stack g1">
+        {mini ? (
+          <p className="a-navlabel"><span className="a-lbl">{g.label}</span></p>
+        ) : (
+          <button type="button" className="a-navhead" aria-expanded={open} aria-controls={id} onClick={() => toggleGroup(g.key, open)}>
+            <span>{g.label}</span>
+            {!open && pending > 0 && <span className="cnt" aria-label={`${pending} pendientes`}>{pending}</span>}
+            <AIDown size="sm" className="a-caret" />
+          </button>
+        )}
+        {open && <div id={id} className="stack g1">{g.items.map(entry)}</div>}
+      </div>
+    );
+  };
 
   return (
-    <div className="a-shell">
+    <div className={`a-shell${mini ? " mini" : ""}`}>
       <a className="a-skip" href="#contenido">Saltar al contenido</a>
       <aside className="a-side" aria-label="Menú del panel">
         <div className="a-brand">
@@ -119,26 +183,33 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
             <b>{tenant.name}</b>
             <p className="a-cap">{tenant.panelSubtitle ?? PANEL_SUBTITLE}</p>
           </div>
+          <button
+            type="button"
+            className="a-side-toggle"
+            onClick={() => setMini(!mini)}
+            aria-expanded={!mini}
+            aria-label={mini ? "Expandir menú" : "Contraer menú"}
+            title={mini ? "Expandir menú" : "Contraer menú"}
+          >
+            <AISidebar />
+          </button>
         </div>
         <nav className="a-nav stack g1" aria-label="Secciones">
-          {main.filter(allowed).map(link)}
-          {storeItems.length > 0 && <p className="a-navlabel">Tu tienda</p>}
-          {storeItems.map(link)}
-          {customItems.length > 0 && <p className="a-navlabel">A medida</p>}
-          {customItems.map(link)}
-          {configItems.length > 0 && <p className="a-navlabel">Configuración</p>}
-          {configItems.map(link)}
+          {groups.map(group)}
         </nav>
-        <div className="stack g2" style={{ marginTop: "auto", paddingTop: 20 }}>
-          <Link className={`a-me ${isOn(path, { href: "/admin/perfil" }) ? "on" : ""}`} href="/admin/perfil" aria-current={isOn(path, { href: "/admin/perfil" }) ? "page" : undefined}>
+        <div className="a-side-foot stack g2">
+          <Link className={`a-me ${isOn(path, { href: "/admin/perfil" }) ? "on" : ""}`} href="/admin/perfil" aria-current={isOn(path, { href: "/admin/perfil" }) ? "page" : undefined} title={mini ? `${meName} · Mi perfil` : undefined}>
             <span className="a-me-av" aria-hidden="true">{initials(meName)}</span>
             <span className="a-me-txt">
               <b>{meName}</b>
               <span className="a-cap">Mi perfil</span>
             </span>
           </Link>
-          <a className="a-btn sm" href="/" target="_blank" rel="noreferrer">Ver tienda</a>
-          <SignOutButton />
+          <a className="a-btn sm" href="/" target="_blank" rel="noreferrer" title={mini ? "Ver tienda" : undefined}>
+            <AIExternal size="sm" />
+            <span className="a-lbl">Ver tienda</span>
+          </a>
+          <SignOutButton mini={mini} />
         </div>
       </aside>
       {canSee(role, path || "/admin") ? children : <NoPermission />}

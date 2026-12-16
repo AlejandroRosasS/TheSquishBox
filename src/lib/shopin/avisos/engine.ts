@@ -269,9 +269,17 @@ const ACTION: Record<string, string> = {
   "orders.test_deleted": "borró los pedidos de prueba",
   "tenant.go_live": "pasó la tienda a producción",
   "tenant.video_module": "cambió el módulo de videos",
+  "service.created": "creó un servicio adicional",
+  "service.saved": "editó un servicio adicional",
+  "service.deleted": "borró un servicio adicional",
+  "service.order_accept": "aceptó un pedido de servicio",
+  "service.order_reject": "rechazó un pedido de servicio",
+  "service.order_done": "marcó un servicio como entregado",
+  "service.order_cancel": "canceló un servicio",
+  "service.order_extend": "registró un pago manual de servicio",
 };
 /** Del registro no se avisa: la marca nueva tiene su propio aviso y marcar pasos de la lista es rutina. */
-const QUIET_ACTIONS = new Set(["tenant.created", "launch.step_marked", "launch.step_unmarked"]);
+const QUIET_ACTIONS = new Set(["tenant.created", "launch.step_marked", "launch.step_unmarked", "service.order_note"]);
 
 const PLAN_NOTICE: Record<string, string> = {
   near: "está cerca del tope de su plan",
@@ -280,6 +288,12 @@ const PLAN_NOTICE: Record<string, string> = {
   remind7: "cambia de plan en 7 días",
   remind1: "cambia de plan mañana",
   changed: "cambió de plan",
+  srv_paid: "pagó un servicio adicional",
+  srv_ok: "recibió la confirmación de un servicio",
+  srv_no: "recibió el rechazo de un servicio",
+  srv_done: "recibió un servicio terminado",
+  srv_failed: "no pudo renovar un servicio",
+  srv_paused: "tiene un servicio en pausa por falta de pago",
 };
 
 type Event = Finding & { actor?: string | null };
@@ -323,6 +337,20 @@ async function events(db: SupabaseClient, brands: BrandLite[]): Promise<{ list: 
         key: `audit:${a.id}`, kind: "security", tenantId: a.tenant_id, actor: a.actor, path: a.tenant_id ? `/app/m/${name.get(a.tenant_id)?.slug ?? ""}` : "/app",
         title: `${who} ${what}${brand ? ` · ${brand}` : ""}`,
         lines: [`${new Date(a.at).toLocaleString("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" })}.`, "Si no fuiste tú ni alguien de tu equipo, revisa los accesos de Shopin."],
+      });
+    }
+  }
+
+  // Pedidos de servicios adicionales (migración 0043): si la tabla todavía no existe, no pasa nada.
+  const reqs = await db.from("service_orders").select("id, tenant_id, name, price, note, requested_at").eq("status", "requested").gte("requested_at", since).order("id");
+  if (!reqs.error) {
+    checked.push("service_request");
+    for (const r of reqs.data ?? []) {
+      const b = name.get(r.tenant_id);
+      list.push({
+        key: `service_request:${r.id}`, kind: "service_request", tenantId: r.tenant_id, path: "/app/servicios",
+        title: `${b?.name ?? "Una marca"} pidió «${r.name}»`,
+        lines: [r.note ? `Nota: ${String(r.note).slice(0, 200)}` : "Sin nota.", "Acéptalo o recházalo en Shopin › Servicios."],
       });
     }
   }

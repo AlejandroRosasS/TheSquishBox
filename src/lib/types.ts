@@ -63,6 +63,8 @@ export type Tenant = {
   customPages?: Record<string, { enabled: boolean; label: string; path: string; /** Datos públicos del módulo (sin costos), los publica su panel. */ data?: unknown }>;
   /** Locales (tiendas físicas) de la marca: se editan en Admin › Tiendas físicas (ver src/lib/locales.ts). */
   locales?: Partial<LocalesConfig>;
+  /** Presencia comercial (online, física, showroom, a domicilio): se elige en Shopin (ver src/lib/presence.ts). */
+  presence?: { mode?: string; country?: string; city?: string; coverage?: string; areas?: string[] };
 };
 
 export type Variant = {
@@ -155,7 +157,20 @@ export type Product = {
   quoteQuestions?: string[];
   /** Agenda donde se reserva (modo «book»). */
   bookAgenda?: string;
+  /**
+   * Datos que se piden al agregar al carrito (p. ej. «¿Para niño o niña?»). La respuesta viaja con la línea
+   * del pedido y sale en Pedidos y en los avisos. Máx. MAX_BUY_QUESTIONS.
+   */
+  buyQuestions?: BuyQuestion[];
 };
+
+/**
+ * Pregunta al comprar. `options` con 2 o más = el cliente elige una; vacío = escribe la respuesta.
+ * `id` no cambia al editar el texto: es lo que el carrito y la base usan para unir pregunta y respuesta.
+ */
+export type BuyQuestion = { id: string; label: string; options: string[]; required: boolean };
+/** Respuestas de una línea del pedido, ya con el texto de la pregunta (así quedan aunque luego se edite). */
+export type LineDetail = { q: string; a: string };
 
 export type SaleMode = "buy" | "quote" | "book";
 export type ProductSection = { title: string; body: string };
@@ -372,6 +387,8 @@ export type Seo = {
   products: Record<string, Partial<SeoPage>>;
   indexing: boolean;
   googleVerification: string;
+  /** Código de la etiqueta «msvalidate.01» de Bing Webmaster Tools (lo pone Shopin). Vacío = sin etiqueta. */
+  bingVerification?: string;
   /** ID de medición de Google Analytics 4 («G-…»). Vacío = la tienda no carga Analytics. */
   analyticsId?: string;
   /** ID de contenedor de Google Tag Manager («GTM-…»). Vacío = la tienda no carga GTM. */
