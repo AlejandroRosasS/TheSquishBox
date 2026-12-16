@@ -679,6 +679,18 @@ export async function searchConsoleSitemap(slug: string): Promise<{ ok: true; te
   return { ok: true, text: "Sitemap enviado." };
 }
 
+/** ¿La portada de la tienda ya trae <meta name="msvalidate.01" content="<code>">? */
+async function showsBingTag(host: string, code: string): Promise<boolean> {
+  try {
+    const res = await fetch(`https://${host}/`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return false;
+    const html = await res.text();
+    return new RegExp(`name="msvalidate\\.01"[^>]*content="${code}"`, "i").test(html);
+  } catch {
+    return false;
+  }
+}
+
 /** Guarda marcas de la lista de lanzamiento (fecha ISO por paso). */
 async function markLaunch(slug: string, patch: Record<string, string>) {
   const db = serviceClient();
@@ -707,8 +719,10 @@ export async function bingSetup(slug: string): Promise<{ ok: true; text: string 
   if (!verified) {
     if (!add.site.code) return { ok: false, message: "Bing no devolvió el código de verificación del sitio." };
     await setSeoField(c.id, { bingVerification: add.site.code });
-    const secret = await cronSecretOf(slug);
-    const refreshed = (await refreshStoreAt(c.www, secret)) || (c.base ? await refreshStoreAt(`demo.${c.base}`, secret) : false);
+    // Si la tienda ya muestra la etiqueta (p. ej. tras un toque anterior), se verifica directo, sin refrescar ni desplegar.
+    const shown = await showsBingTag(c.www, add.site.code);
+    const secret = shown ? null : await cronSecretOf(slug);
+    const refreshed = shown || (await refreshStoreAt(c.www, secret)) || (c.base ? await refreshStoreAt(`demo.${c.base}`, secret) : false);
     if (!refreshed) {
       const link = await brandVercelLink(slug);
       if (link) await redeploy(link.projectId);
