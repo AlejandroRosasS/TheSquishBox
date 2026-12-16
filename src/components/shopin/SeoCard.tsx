@@ -25,8 +25,25 @@ export async function SeoCard({ slug, serviceEmail }: { slug: string; serviceEma
   const links = await linksState(slug);
   const audit = await brandAudit(slug, g ? g.status === "ok" : null, homeScore(speed)).catch(() => null);
   const opps = r && a && g?.status === "ok" ? seoInsights(r, a.rules).length : null;
+  const hs = homeScore(speed);
+  const summary = !r ? (
+    <span className="warn">Falta la migración 0037</span>
+  ) : !g || g.status === "pending" ? (
+    <span className="warn">Sin sincronizar</span>
+  ) : g.status === "no_access" ? (
+    <span className="bad">Sin acceso a Search Console</span>
+  ) : (
+    <>
+      {audit && <strong>Puntaje {audit.score}/100</strong>}
+      <span>· {fmtInt(r.totals.clicks)} clics en 28 días</span>
+      {hs != null && <span className={hs < 50 ? "bad" : hs < 90 ? "warn" : undefined}>· velocidad {hs}/100</span>}
+      {opps ? <span>· {opps} {opps === 1 ? "oportunidad" : "oportunidades"}</span> : null}
+      {a && <span>· la ve como {PLAN_LABEL[a.effective]}</span>}
+      {g.status === "error" && <span className="bad">· último sync con error</span>}
+    </>
+  );
   return (
-    <FoldCard id="search-console" title="Google Search Console (Inteligencia SEO)" meta={r && <><span className="grow" /><Link className="a-btn sm" href={`/app/m/${slug}/seo`}>Ver análisis completo</Link></>}>
+    <FoldCard id="search-console" title="Google Search Console (Inteligencia SEO)" summary={summary} meta={r && <><span className="grow" /><Link className="a-btn sm" href={`/app/m/${slug}/seo`}>Ver análisis completo</Link></>}>
       {!r ? (
         <p className="a-cap">Falta correr la migración 0037_seo_google.sql en Supabase.{error ? ` (${error.message})` : ""}</p>
       ) : !g || g.status === "pending" ? (

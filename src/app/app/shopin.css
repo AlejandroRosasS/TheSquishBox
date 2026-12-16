@@ -124,3 +124,6 @@
 .shp-fold-ico { font-size: 11px; width: 12px; }
 .shp-fold.closed { padding-top: 6px; padding-bottom: 6px; }
 .shp-fold > div[hidden] { display: none; }
+.shp-fold-sum { font-size: 13px; color: var(--a-text-2); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.shp-fold-sum .warn { color: var(--a-amber); }
+.shp-fold-sum .bad { color: var(--a-red); font-weight: 600; }
