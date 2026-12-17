@@ -55,6 +55,7 @@ export function adminNav({ counts, inventory, custom }: NavInput): NavGroup[] {
           icon: <AIGlobe />,
           children: [
             { href: "/admin/seo", label: "Ajustes", exact: true },
+            { href: "/admin/seo/asesor", label: "Asesor IA" },
             { href: "/admin/seo/mejorar", label: "Qué mejorar" },
             { href: "/admin/seo/google", label: "Resumen de Google" },
             { href: "/admin/seo/palabras", label: "Palabras clave" },
