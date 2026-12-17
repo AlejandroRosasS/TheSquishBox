@@ -3,6 +3,7 @@ import { serviceClient } from "@/lib/db/service";
 import { todayLima } from "@/lib/news";
 import { soles } from "@/lib/plans";
 import { addDays, servicePeriodEnd } from "@/lib/billing/math";
+import { aiRenewal, aiRenewed } from "@/lib/ai/billing";
 import { platformCulqi } from "@/lib/billing/culqi";
 import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, notifyBilling, settings } from "@/lib/billing/server";
 import { BILLING_LABEL, OPEN_STATUSES, SERVICE_COLS, priceText, serviceFromRow, type Delivery, type PayMethod, type Service, type ServiceBilling, type ServiceOrder } from "@/lib/services";
@@ -308,11 +309,14 @@ export async function runServiceRenewals(today = todayLima()): Promise<ServiceLi
   for (const o of (data ?? []) as OrderRow[]) {
     const until = o.paid_until!;
     const now = new Date().toISOString();
+    // Asesor IA: el monto incluye el exceso del mes que termina y el pack nuevo si bajó (null = otro servicio).
+    const ai = await aiRenewal(db, o.id, until);
     if (o.cancel_at_end) {
       await db.from("service_orders").update({ status: "cancelled", closed_at: now, updated_at: now }).eq("id", o.id);
-      out.push({ order: o.id, line: "no renovar: cerrado" });
+      out.push({ order: o.id, line: ai?.overage ? `no renovar: cerrado (exceso pendiente ${soles(ai.overage)}: cobrar a mano)` : "no renovar: cerrado" });
       continue;
     }
+    const amount = ai ? ai.amount : o.price;
     const graceEnd = addDays(until, billing.graceDays);
     const pause = async (why: string) => {
       await db.from("service_orders").update({ status: "paused", pay_state: "failed", updated_at: now }).eq("id", o.id);
@@ -344,13 +348,16 @@ export async function runServiceRenewals(today = todayLima()): Promise<ServiceLi
       const { r, paid } = await chargeAttempt(
         db,
         k,
-        { tenantId: o.tenant_id, kind: "service", plan: null, serviceOrderId: o.id, description: `Shopin · ${o.name}`, start: until, end, amount: o.price },
+        { tenantId: o.tenant_id, kind: "service", plan: null, serviceOrderId: o.id, description: `Shopin · ${ai ? ai.label : o.name}`, start: until, end, amount },
         { cardId: card, email: (p?.email as string) ?? "" },
       );
       if (r.kind === "paid") {
         if (paid) await applyServicePaid(db, paid, r.charge);
-        else await db.from("service_orders").update({ paid_until: end, pay_state: "ok", updated_at: now }).eq("id", o.id);
-        out.push({ order: o.id, line: `renovado ${soles(o.price)} hasta ${end}` });
+        else {
+          await db.from("service_orders").update({ paid_until: end, pay_state: "ok", updated_at: now }).eq("id", o.id);
+          if (ai) await aiRenewed(db, o.id, until);
+        }
+        out.push({ order: o.id, line: `renovado ${soles(amount)} hasta ${end}` });
         continue;
       }
       if (r.kind === "unknown") {
@@ -365,7 +372,7 @@ export async function runServiceRenewals(today = todayLima()): Promise<ServiceLi
     }
     await db.from("service_orders").update({ pay_state: "failed", updated_at: now }).eq("id", o.id);
     await notifyBilling(db, o.tenant_id, "srv_failed", `order-${o.id}-${until}`, `No pudimos renovar: ${o.name}`, [
-      `No pudimos cobrar ${soles(o.price)} por «${o.name}» (${BILLING_LABEL[o.billing].toLowerCase()}): ${error}.`,
+      `No pudimos cobrar ${soles(amount)} por «${o.name}» (${BILLING_LABEL[o.billing].toLowerCase()}): ${error}.`,
       `Tienes hasta el ${fmtDate(graceEnd)} para ${card ? "revisar o cambiar tu tarjeta" : "agregar una tarjeta"} en Ajustes › Suscripción. Volveremos a intentarlo cada día.`,
     ], "Ver mi suscripción");
     out.push({ order: o.id, line: `${card ? "rechazado" : "sin tarjeta"}: reintento hasta ${graceEnd}` });

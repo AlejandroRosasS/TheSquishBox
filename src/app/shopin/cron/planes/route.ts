@@ -4,6 +4,7 @@ import { serviceConfigured } from "@/lib/db/service";
 import { reviewPlans } from "@/lib/shopin/planReview";
 import { runBilling } from "@/lib/billing/server";
 import { runServiceRenewals } from "@/lib/shopin/services";
+import { rollIncluded } from "@/lib/ai/billing";
 
 /**
  * Revisión diaria de planes y cobros (vercel.json, 9:00 de Lima). Solo corre en el despliegue de Shopin;
@@ -24,5 +25,7 @@ export async function GET(req: NextRequest) {
   // Servicios adicionales mensuales o anuales vencidos (migración 0043).
   const services = await runServiceRenewals();
   if (services.length) console.info(`[servicios] ${services.map((l) => `#${l.order}: ${l.line}`).join(" | ")}`);
-  return NextResponse.json({ ok: true, lines, billing, services });
+  // Asesor IA sin costo (pilotos): nuevo mes de créditos (migración 0046).
+  const aiRolled = await rollIncluded().catch(() => 0);
+  return NextResponse.json({ ok: true, lines, billing, services, aiRolled });
 }
