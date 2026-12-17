@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { goLive, markLaunchStep, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain } from "@/app/app/actions";
+import { findBrandPlace, goLive, markLaunchStep, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain, setBrandReviewPlace } from "@/app/app/actions";
+import type { PlaceHit } from "@/lib/shopin/places";
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -220,5 +221,78 @@ export function MarkStep({ slug, step, done }: { slug: string; step: string; don
       </button>
       <Status msg={msg} />
     </span>
+  );
+}
+
+/** Reseñas en Google: busca la ficha de la marca en Google Maps y guarda su link de reseñas en Textos › Reseñas. */
+export function PlaceSearch({ slug, name, done }: { slug: string; name: string; done: boolean }) {
+  const [query, setQuery] = useState(name);
+  const [hits, setHits] = useState<PlaceHit[] | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <div className="stack g2" style={{ flexBasis: "100%" }}>
+      <form
+        className="shp-ga-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setMsg(null);
+          start(async () => {
+            const r = await findBrandPlace(slug, query);
+            if (r.ok) {
+              setHits(r.hits);
+              if (!r.hits.length) setMsg({ ok: false, text: "Google no encontró ese negocio. Prueba con el nombre exacto de la ficha y la ciudad, o revisa que el perfil ya esté verificado." });
+            } else {
+              setHits(null);
+              setMsg({ ok: false, text: r.message });
+            }
+          });
+        }}
+      >
+        <div className="a-field">
+          <label htmlFor="ln-place">{done ? "Cambiar la ficha de Google para reseñas" : "Reseñas en Google: busca la ficha de la marca"}</label>
+          <input id="ln-place" className="a-input" placeholder="Nombre como sale en Google Maps, ej. Marca Miraflores" value={query} onChange={(e) => setQuery(e.target.value)} disabled={pending} />
+        </div>
+        <button type="submit" className="a-btn" disabled={query.trim().length < 3 || pending}>
+          {pending ? "Buscando…" : "Buscar en Google Maps"}
+        </button>
+      </form>
+      {hits && hits.length > 0 && (
+        <ul className="stack g2" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Fichas encontradas en Google Maps">
+          {hits.map((h) => (
+            <li key={h.id} className="row g3 wrap-row" style={{ alignItems: "center" }}>
+              <span className="stack grow">
+                <b>{h.name}</b>
+                {h.address && <span className="a-cap">{h.address}</span>}
+              </span>
+              {h.mapsUrl && (
+                <a className="a-btn sm ghost" href={h.mapsUrl} target="_blank" rel="noreferrer">
+                  Ver en Maps<span className="sr-only"> {h.name} (se abre en otra pestaña)</span>
+                </a>
+              )}
+              <button
+                type="button"
+                className="a-btn sm primary"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const r = await setBrandReviewPlace(slug, h.id, h.name);
+                    setMsg(r.ok ? { ok: true, text: r.text } : { ok: false, text: r.message });
+                    if (r.ok) {
+                      setHits(null);
+                      router.refresh();
+                    }
+                  })
+                }
+              >
+                Usar esta ficha<span className="sr-only">: {h.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Status msg={msg} />
+    </div>
   );
 }

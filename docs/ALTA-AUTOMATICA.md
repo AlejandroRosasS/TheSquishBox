@@ -15,6 +15,10 @@ más de una cuenta de Analytics.
 **Google Cloud (proyecto de la cuenta de servicio `GA_SERVICE_ACCOUNT`):** activar Google Analytics Admin API, Google Analytics Data API,
 Site Verification API, Google Search Console API y Merchant API. En Analytics, la cuenta de servicio debe ser **Editor** a nivel de cuenta.
 
+**Reseñas en Google (Places API):** activar **Places API (New)** en el mismo proyecto (necesita facturación activa) y crear una
+llave restringida a esa API como `GOOGLE_PLACES_API_KEY` en el proyecto shopin. Sin llave, Shopin prueba con la cuenta de servicio.
+Con eso, la Ficha busca la ficha de la marca en Google Maps y guarda el link de reseñas en Textos › Reseñas (paso «gbp-reviews»).
+
 **Merchant Center:** una cuenta «Shopin» convertida a **cuenta avanzada** (store builder), con la cuenta de servicio como
 **Administrador**, y `MERCHANT_ACCOUNT_ID` (su ID) en el proyecto shopin. La primera vez, el botón registra el proyecto de Google Cloud
 en la Merchant API con el correo de quien lo toca (Google tarda ~5 min en activarlo). Squish sigue en su propia cuenta, aparte.
