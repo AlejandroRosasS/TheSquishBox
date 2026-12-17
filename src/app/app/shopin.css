@@ -134,3 +134,11 @@
 .srv-form { padding: 4px 0; }
 .srv-checks { border: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .srv-checks label { min-height: 44px; align-items: center; }
+/* Shopin › Asesor IA */
+.shp .a-tr.ai-packs { grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); align-items: center; }
+.shp .a-tr.ai-acts { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.8fr); align-items: center; }
+.shp .a-tr.ai-use { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; }
+@media (max-width: 760px) {
+  .shp .a-tr.ai-packs, .shp .a-tr.ai-acts, .shp .a-tr.ai-use { grid-template-columns: 1fr; }
+  .shp .a-tr.head.ai-packs, .shp .a-tr.head.ai-acts, .shp .a-tr.head.ai-use { display: none; }
+}
