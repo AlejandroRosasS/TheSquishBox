@@ -1,0 +1,227 @@
+/**
+ * Asesor IA de SEO y GEO (migración 0046): configuración, packs y cuentas de créditos.
+ * Sin dependencias de servidor: lo usan Shopin, el admin de la marca (navegador) y el servidor.
+ *
+ * · 1 crédito = US$ 0.01 de costo real en Claude. Cada llamada mide sus tokens reales y los convierte a créditos,
+ *   así el margen no depende de qué modelo use cada acción.
+ * · Packs tipo gaseosa de cine (chico, mediano, grande): el chico es el más caro por crédito.
+ * · Dos modalidades: mes a mes (más caro) y anual con pago mensual (compromiso de 12 meses, salida con N cuotas).
+ * · Exceso: bloques de créditos más caros que el pack chico, con un tope mensual que pone la marca.
+ * Todo editable en Shopin › Asesor IA (platform_settings 'ai_agent').
+ */
+
+export type AiPackId = "s" | "m" | "l";
+export const AI_PACK_IDS: AiPackId[] = ["s", "m", "l"];
+export type AiMode = "monthly" | "annual";
+export const AI_MODE_LABEL: Record<AiMode, string> = { monthly: "Mes a mes", annual: "Anual con pago mensual" };
+
+export type AiPack = { id: AiPackId; name: string; credits: number; monthly: number; annual: number };
+
+/** Acciones del asesor. `model` se elige en Shopin; `credits` es el estimado que se muestra antes de usarla. */
+export type AiActionId = "evaluate" | "profile" | "product" | "report";
+export const AI_ACTIONS: { id: AiActionId; label: string; hint: string }[] = [
+  { id: "evaluate", label: "Evaluación inicial", hint: "Lee toda la tienda y Google, y arma el diagnóstico con preguntas para el dueño." },
+  { id: "profile", label: "Perfil de la marca y plan de 30 días", hint: "Junta la evaluación con las respuestas del dueño." },
+  { id: "product", label: "Texto SEO de un producto", hint: "Título y descripción para Google, descripción larga y preguntas frecuentes." },
+  { id: "report", label: "Informe interpretado", hint: "Qué subió, qué bajó, por qué y las 3 cosas que conviene hacer." },
+];
+
+export type AiModelId = "claude-sonnet-5-5" | "claude-haiku-5-5" | "claude-opus-5-5";
+export const AI_MODELS: { id: AiModelId; label: string }[] = [
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (recomendado)" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (el más barato)" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (el doble que Sonnet)" },
+];
+
+/** Precio oficial en US$ por millón de tokens (platform.claude.com/docs/en/about-claude/pricing, diciembre 2026). */
+export type ModelPrice = { input: number; output: number; cacheWrite: number; cacheRead: number };
+export const MODEL_PRICES: Record<AiModelId, ModelPrice> = {
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
+  "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+};
+/** Haiku 5.5 cuesta más con prompts de más de 100,000 tokens. */
+const HAIKU_LONG: ModelPrice = { input: 0.5, output: 2.5, cacheWrite: 0.625, cacheRead: 0.05 };
+/** Búsqueda web: US$ 10 por cada 1,000. */
+export const WEB_SEARCH_USD = 0.01;
+
+export type AiConfig = {
+  /** Interruptor general: apagado, ninguna marca puede contratar (las que ya tienen siguen). */
+  enabled: boolean;
+  packs: AiPack[];
+  /** Exceso: bloque de créditos y su precio con IGV. */
+  overageBlock: number;
+  overagePrice: number;
+  /** Tope de exceso que se propone a la marca (soles). */
+  defaultOverageCap: number;
+  /** Salida anticipada del anual: cuotas que se cobran (o las que falten, si son menos). */
+  exitMonths: number;
+  /** Meses de compromiso del anual. */
+  commitmentMonths: number;
+  /** Bienvenida (evaluación y perfil) sin descontar créditos la primera vez. */
+  freeOnboarding: boolean;
+  /** Tipo de cambio para calcular (con colchón por comisión del banco e IGV de servicios del exterior). */
+  fx: number;
+  models: Record<AiActionId, AiModelId>;
+  /** Créditos estimados por acción (lo que se muestra antes de usarla; se cobra lo real). */
+  estimate: Record<AiActionId, number>;
+};
+
+export const DEFAULT_AI: AiConfig = {
+  enabled: false,
+  packs: [
+    { id: "s", name: "Chico", credits: 200, monthly: 39.9, annual: 32.9 },
+    { id: "m", name: "Mediano", credits: 500, monthly: 89.9, annual: 74.9 },
+    { id: "l", name: "Grande", credits: 1250, monthly: 179.9, annual: 149.9 },
+  ],
+  overageBlock: 50,
+  overagePrice: 14.9,
+  defaultOverageCap: 29.8,
+  exitMonths: 2,
+  commitmentMonths: 12,
+  freeOnboarding: true,
+  fx: 3.65,
+  models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5" },
+  estimate: { evaluate: 60, profile: 15, product: 4, report: 12 },
+};
+
+const num = (v: unknown, d: number, min: number, max: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : d;
+};
+const isModel = (v: unknown): v is AiModelId => AI_MODELS.some((m) => m.id === v);
+
+export function aiConfigFrom(raw: unknown): AiConfig {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const packsRaw = Array.isArray(r.packs) ? (r.packs as Record<string, unknown>[]) : [];
+  const packs = DEFAULT_AI.packs.map((d) => {
+    const p = packsRaw.find((x) => x?.id === d.id) ?? {};
+    return {
+      id: d.id,
+      name: typeof p.name === "string" && p.name.trim() ? p.name.trim().slice(0, 30) : d.name,
+      credits: Math.round(num(p.credits, d.credits, 10, 100000)),
+      monthly: num(p.monthly, d.monthly, 3, 10000),
+      annual: num(p.annual, d.annual, 3, 10000),
+    };
+  });
+  const m = (r.models && typeof r.models === "object" ? r.models : {}) as Record<string, unknown>;
+  const e = (r.estimate && typeof r.estimate === "object" ? r.estimate : {}) as Record<string, unknown>;
+  const ids = AI_ACTIONS.map((a) => a.id);
+  return {
+    enabled: r.enabled === true,
+    packs,
+    overageBlock: Math.round(num(r.overageBlock, DEFAULT_AI.overageBlock, 1, 10000)),
+    overagePrice: num(r.overagePrice, DEFAULT_AI.overagePrice, 3, 10000),
+    defaultOverageCap: num(r.defaultOverageCap, DEFAULT_AI.defaultOverageCap, 0, 10000),
+    exitMonths: Math.round(num(r.exitMonths, DEFAULT_AI.exitMonths, 0, 12)),
+    commitmentMonths: Math.round(num(r.commitmentMonths, DEFAULT_AI.commitmentMonths, 1, 36)),
+    freeOnboarding: r.freeOnboarding !== false,
+    fx: num(r.fx, DEFAULT_AI.fx, 1, 20),
+    models: Object.fromEntries(ids.map((id) => [id, isModel(m[id]) ? m[id] : DEFAULT_AI.models[id]])) as Record<AiActionId, AiModelId>,
+    estimate: Object.fromEntries(ids.map((id) => [id, Math.round(num(e[id], DEFAULT_AI.estimate[id], 1, 10000))])) as Record<AiActionId, number>,
+  };
+}
+
+export const packOf = (c: AiConfig, id: string) => c.packs.find((p) => p.id === id) ?? null;
+export const packPrice = (p: AiPack, mode: AiMode) => (mode === "annual" ? p.annual : p.monthly);
+
+// ─────────── Costo real y créditos ───────────
+
+export type TokenUsage = { input: number; output: number; cacheWrite: number; cacheRead: number; webSearches: number };
+
+/** Costo en US$ de una llamada, con los precios oficiales del modelo. */
+export function usageCostUsd(model: AiModelId, u: TokenUsage): number {
+  const promptTokens = u.input + u.cacheWrite + u.cacheRead;
+  const p = model === "claude-haiku-5-5" && promptTokens > 100_000 ? HAIKU_LONG : MODEL_PRICES[model];
+  const usd = (u.input * p.input + u.output * p.output + u.cacheWrite * p.cacheWrite + u.cacheRead * p.cacheRead) / 1_000_000 + u.webSearches * WEB_SEARCH_USD;
+  return Math.round(usd * 100000) / 100000;
+}
+
+/** 1 crédito = US$ 0.01; mínimo 1 por llamada. */
+export const creditsFor = (usd: number) => Math.max(1, Math.ceil(usd * 100 - 1e-9));
+
+/** Margen (0 a 1) de un precio con IGV, si la marca gastara todos sus créditos. Comisión Culqi aprox. 4.2%. */
+export function worstMargin(priceWithIgv: number, credits: number, fx: number): number {
+  const net = (priceWithIgv / 1.18) * (1 - 0.042);
+  const cost = credits * 0.01 * fx + 1;
+  return net > 0 ? 1 - cost / net : 0;
+}
+
+// ─────────── Estado de la suscripción de una marca ───────────
+
+export type AiStatus = {
+  /** Sin suscripción (o cancelada y vencida). */
+  active: boolean;
+  orderId: number | null;
+  pack: AiPackId | null;
+  mode: AiMode | null;
+  price: number;
+  credits: number;
+  used: number;
+  /** Créditos de exceso permitidos este periodo (según el tope). */
+  overageCredits: number;
+  overageMode: "pause" | "continue";
+  overageCap: number;
+  periodStart: string | null;
+  paidUntil: string | null;
+  commitmentEnd: string | null;
+  cancelAtEnd: boolean;
+  included: boolean;
+  paused: boolean;
+};
+
+/** Créditos extra que permite el tope de exceso (bloques enteros). */
+export function overageAllowance(cfg: Pick<AiConfig, "overageBlock" | "overagePrice">, mode: "pause" | "continue", cap: number): number {
+  if (mode !== "continue" || cap <= 0) return 0;
+  return Math.floor(cap / cfg.overagePrice + 1e-9) * cfg.overageBlock;
+}
+
+/** Bloques de exceso a cobrar por los créditos usados de más (redondeo hacia arriba). */
+export function overageBlocks(cfg: Pick<AiConfig, "overageBlock">, credits: number, used: number): number {
+  return used > credits ? Math.ceil((used - credits) / cfg.overageBlock) : 0;
+}
+
+export const creditsLeft = (s: Pick<AiStatus, "credits" | "used" | "overageCredits">) => Math.max(0, s.credits + s.overageCredits - s.used);
+
+/** Cuánto se cobra por salir antes del anual: N cuotas, o las que falten si son menos. */
+export function exitFee(o: { price: number; exitMonths: number; paidUntil: string | null; commitmentEnd: string | null }): { months: number; amount: number } {
+  if (!o.commitmentEnd || !o.paidUntil || o.paidUntil >= o.commitmentEnd) return { months: 0, amount: 0 };
+  const [y1, m1] = o.paidUntil.split("-").map(Number);
+  const [y2, m2] = o.commitmentEnd.split("-").map(Number);
+  const left = Math.max(0, (y2 - y1) * 12 + (m2 - m1));
+  const months = Math.min(o.exitMonths, left);
+  return { months, amount: Math.round(months * o.price * 100) / 100 };
+}
+
+// ─────────── Bienvenida, perfil e ítems ───────────
+
+export type AiFinding = { title: string; detail: string; level: "alta" | "media" | "baja" };
+export type AiQuestion = { id: string; question: string; suggested: string; why: string };
+export type AiEvaluation = { score: number; summary: string; findings: AiFinding[]; questions: AiQuestion[] };
+export type AiTask = { title: string; why: string; action: "product" | "texts" | "seo" | "google" | "outside"; target: string | null };
+export type AiProfileData = {
+  audience: string;
+  zones: string[];
+  differentiators: string[];
+  competitors: string[];
+  seasons: string[];
+  tone: string;
+  keywords: string[];
+  confirmed: string[];
+  discarded: string[];
+  summary: string;
+};
+export type AiProfileRow = {
+  status: "none" | "questions" | "ready";
+  evaluation: AiEvaluation | null;
+  answers: Record<string, string>;
+  profile: AiProfileData | null;
+  plan: AiTask[];
+  evaluatedAt: string | null;
+};
+
+export type ProductDraft = { seoTitle: string; seoDescription: string; description: string; faqs: { q: string; a: string }[]; keywords: string[] };
+export type ReportDraft = { headline: string; up: string[]; down: string[]; why: string; todo: { title: string; why: string }[] };
+export type AiItem = { id: number; kind: "product" | "report"; target: string | null; status: "new" | "applied" | "discarded"; createdAt: string; credits: number; content: ProductDraft | ReportDraft };
+
+export const LEVEL_LABEL: Record<AiFinding["level"], string> = { alta: "Prioridad alta", media: "Prioridad media", baja: "Prioridad baja" };
