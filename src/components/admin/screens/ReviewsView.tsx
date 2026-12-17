@@ -7,6 +7,7 @@ import { useDb } from "../DbContext";
 import { AdminPage, DemoNote } from "../AdminPage";
 import { AICheck, AICopy, AIEye, AIWhatsApp } from "../AdminIcons";
 import { waTo } from "./OrderView";
+import { HelpLink } from "../HelpLink";
 import { refreshStore } from "@/app/admin/actions";
 import { orderCode } from "@/lib/db/orders";
 import { ADMIN_REVIEW_COLUMNS, createManualRequest, type AdminReviewRow } from "@/lib/db/reviews";
@@ -134,6 +135,18 @@ function PedidoLink({ orderId }: { orderId: string }) {
   return <Link href={`/admin/pedidos/${orderCode(n)}`}>pedido #{orderCode(n)}</Link>;
 }
 
+/** Link de reseñas de Google de la marca (Textos › Reseñas). Solo https, si no, no se ofrece. */
+function googleReviewUrl(url: string | undefined): string | null {
+  const u = (url ?? "").trim();
+  return /^https:\/\/\S+$/i.test(u) ? u : null;
+}
+
+/** WhatsApp con un mensaje: al celular si hay 9+ dígitos; si no, WhatsApp elige el chat. */
+function waLink(phone: string, message: string) {
+  const any = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  return phone.replace(/\D/g, "").length >= 9 ? (waTo(phone, message) ?? any) : any;
+}
+
 /** Link de reseña para un cliente que no compró por la web (feria, Instagram, WhatsApp). */
 function ManualRequest({ client, tenantId }: { client: NonNullable<ReturnType<typeof useReviews>["client"]>; tenantId: string }) {
   const { bundle, toast } = useAdmin();
@@ -166,13 +179,15 @@ function ManualRequest({ client, tenantId }: { client: NonNullable<ReturnType<ty
 
   const reset = () => { setLink(null); setName(""); setPhone(""); setPicked([]); };
   const message = link ? fillTemplate(sf.whatsappMessage, { nombre: name.trim().split(/\s+/)[0], marca: bundle.tenant.name, link }) : "";
-  const wa = link && phone.replace(/\D/g, "").length >= 9 ? waTo(phone, message) : link ? `https://wa.me/?text=${encodeURIComponent(message)}` : null;
+  const wa = link ? waLink(phone, message) : null;
+  const gUrl = googleReviewUrl(sf.googleUrl);
+  const gWa = link && gUrl && sf.googleMessage ? waLink(phone, fillTemplate(sf.googleMessage, { nombre: name.trim().split(/\s+/)[0], marca: bundle.tenant.name, link: gUrl })) : null;
 
   return (
     <section className="a-card stack g4" aria-labelledby="rv-manual">
       <div className="stack g1">
         <h2 className="a-h2" id="rv-manual">Pedir reseña a un cliente</h2>
-        <p className="a-cap">Para quien te compró en feria, por Instagram o WhatsApp. A los pedidos de la web se les pide desde cada pedido entregado.</p>
+        <p className="a-cap">Para quien te compró en feria, por Instagram, por WhatsApp o antes de que tuvieras la web. A los pedidos de la web se les pide desde cada pedido entregado.</p>
       </div>
       {link ? (
         <>
@@ -185,7 +200,8 @@ function ManualRequest({ client, tenantId }: { client: NonNullable<ReturnType<ty
             <button className="a-btn" type="button" onClick={() => { void navigator.clipboard?.writeText(link); toast("Link copiado"); }}><AICopy size="sm" />Copiar link</button>
             <button className="a-btn ghost" type="button" onClick={reset}>Otro cliente</button>
           </div>
-          <p className="a-cap">El link sirve 90 días y una sola vez por producto.</p>
+          {gWa && <a className="a-btn" href={gWa} target="_blank" rel="noreferrer" style={{ alignSelf: "flex-start" }}><AIWhatsApp />Pedir también reseña en Google</a>}
+          <p className="a-cap">El link sirve 90 días y una sola vez por producto.{gWa ? " El de Google va en otro mensaje, después del primero." : ""}</p>
         </>
       ) : (
         <>
@@ -207,6 +223,57 @@ function ManualRequest({ client, tenantId }: { client: NonNullable<ReturnType<ty
           {err && <p className="a-banner err" role="alert" style={{ margin: 0 }}>{err}</p>}
           <button className="a-btn primary" type="button" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => void create()}>{busy ? "Creando…" : "Crear link de reseña"}</button>
         </>
+      )}
+    </section>
+  );
+}
+
+/** Pedir una reseña de la marca en Google (Perfil de Empresa). Vive en Google: aquí solo se arma el mensaje. */
+function GoogleRequest() {
+  const { bundle, toast } = useAdmin();
+  const sf = bundle.storefront.reviews;
+  const url = googleReviewUrl(sf.googleUrl);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  const message = url ? fillTemplate(sf.googleMessage || "{link}", { nombre: first, marca: bundle.tenant.name, link: url }) : "";
+
+  return (
+    <section className="a-card stack g4" aria-labelledby="rv-google">
+      <div className="stack g1">
+        <div className="a-label-row">
+          <h2 className="a-h2" id="rv-google">Reseñas de tu marca en Google</h2>
+          <HelpLink title="Reseñas en Google (Perfil de Empresa)" href="https://business.google.com/" hrefLabel="Abrir Perfil de Empresa">
+            <p>Son las estrellas que salen junto al nombre de tu marca cuando alguien la busca en Google o en Maps. No son de un producto: hablan de tu negocio en general. Las escribe el cliente directo en Google, con su cuenta, y Google las publica sin pasar por ti.</p>
+            <p>Sirven para que te encuentren y te elijan. Las reseñas de productos de esta pantalla, en cambio, se ven dentro de tu tienda.</p>
+            <ol>
+              <li>Necesitas un Perfil de Empresa en Google verificado. Si no lo tienes, créalo en business.google.com con la cuenta de Google de tu negocio.</li>
+              <li>Busca el nombre de tu marca en Google con esa cuenta: aparece tu panel de negocio.</li>
+              <li>Toca «Pedir reseñas» (o «Obtener más reseñas») y copia el link que te da Google (empieza con https://g.page/r/…).</li>
+              <li>Pégalo en Textos › Reseñas, en «Link para pedir reseñas en Google», y publica.</li>
+            </ol>
+            <p>Mándalo a todos tus clientes, no solo a los que sabes que están contentos, y no ofrezcas nada a cambio: Google puede borrar las reseñas si lo hace.</p>
+          </HelpLink>
+        </div>
+        <p className="a-cap">Las estrellas de tu marca en Google y Maps. El cliente escribe directo en Google, sin elegir producto.</p>
+      </div>
+      {url ? (
+        <>
+          <div className="a-grid2">
+            <div className="a-field"><label htmlFor="rvg-name">Nombre del cliente</label><input id="rvg-name" className="a-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></div>
+            <div className="a-field"><label htmlFor="rvg-phone">Celular <span className="a-cap">(opcional)</span></label><input id="rvg-phone" className="a-input" type="tel" inputMode="numeric" placeholder="9XX XXX XXX" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+          </div>
+          <div className="row g2 wrap-row">
+            <a className="a-btn wa" href={waLink(phone, message)} target="_blank" rel="noreferrer"><AIWhatsApp />Enviar por WhatsApp</a>
+            <button className="a-btn" type="button" onClick={() => { void navigator.clipboard?.writeText(url); toast("Link de Google copiado"); }}><AICopy size="sm" />Copiar link</button>
+          </div>
+          <p className="a-cap">El mensaje se cambia en <Link href="/admin/textos?seccion=reviews">Textos › Reseñas</Link>.</p>
+        </>
+      ) : (
+        <p className="a-cap" style={{ margin: 0 }}>
+          {sf.googleUrl?.trim() ? "El link guardado no es válido: tiene que empezar con https://. " : "Aún no pegas tu link de Google. "}
+          Sácalo de tu Perfil de Empresa en Google («Pedir reseñas») y pégalo en <Link href="/admin/textos?seccion=reviews">Textos › Reseñas</Link>.
+        </p>
       )}
     </section>
   );
@@ -253,6 +320,7 @@ export function ReviewsView() {
 
         <div className="stack g5">
           {client && tenantId && <ManualRequest client={client} tenantId={tenantId} />}
+          <GoogleRequest />
           <section className="a-card stack g2" aria-labelledby="rv-rules">
             <h2 className="a-h2" id="rv-rules">Buenas prácticas</h2>
             <ul className="a-cap stack g2" style={{ margin: 0, paddingLeft: 18 }}>

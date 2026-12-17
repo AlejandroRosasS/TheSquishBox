@@ -290,6 +290,13 @@ export type Storefront = {
     emailSubject: string;
     emailText: string;
     emailButton: string;
+    /**
+     * Link para pedir reseñas de la marca en Google (Perfil de Empresa › «Pedir reseñas»).
+     * Vacío = Admin › Reseñas no ofrece el botón de Google.
+     */
+    googleUrl?: string;
+    /** Mensaje de WhatsApp para pedir la reseña en Google; {nombre}, {marca} y {link}. */
+    googleMessage?: string;
   };
   cart: {
     emptyTitle: string;
