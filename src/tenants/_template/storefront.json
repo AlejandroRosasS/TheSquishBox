@@ -224,7 +224,9 @@
     "whatsappMessage": "Hola {nombre}, gracias por tu compra en {marca}. ¿Nos cuentas qué te pareció? Te toma un minuto: {link}",
     "emailSubject": "¿Qué te pareció tu pedido?",
     "emailText": "Hola {nombre}, gracias por tu compra en {marca}. Nos encantaría saber qué te pareció. Te toma un minuto.",
-    "emailButton": "Dejar mi reseña"
+    "emailButton": "Dejar mi reseña",
+    "googleUrl": "",
+    "googleMessage": "Hola {nombre}, gracias por confiar en {marca}. ¿Nos dejarías tu opinión en Google? Nos ayuda a que más personas nos encuentren: {link}"
   },
   "cart": {
     "emptyTitle": "Tu carrito está *vacío*",
