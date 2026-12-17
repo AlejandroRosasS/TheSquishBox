@@ -21,6 +21,7 @@ import {
   type AiProfileData,
   type ProductDraft,
   type ReportDraft,
+  titleOptionsOf,
 } from "@/lib/ai/config";
 import type { AiState } from "@/lib/ai/server";
 import {
@@ -398,12 +399,17 @@ function ProductItem({ item, busy, run }: { item: AiItem; busy: string | null; r
   const { catalog, setCatalog } = useAdminCatalog();
   const [seoDoc, saveSeo] = useStoredDoc<Seo>("seo");
   const [withFaq, setWithFaq] = useState(true);
+  const options = titleOptionsOf(d);
+  const [pick, setPick] = useState(0);
+  const [custom, setCustom] = useState("");
+  const title = (pick === options.length ? custom : options[pick]?.title ?? "").trim();
   const product = catalog.products.find((p) => p.id === item.target);
 
   const apply = async () => {
     if (!product) return;
+    if (!title) return { ok: false, message: "Elige o escribe el título para Google." };
     const base = seoDoc.draft ?? seoDoc.published ?? bundle.seo;
-    await saveSeo({ ...seoDoc, draft: { ...base, products: { ...base.products, [product.id]: { title: d.seoTitle, description: d.seoDescription } } } });
+    await saveSeo({ ...seoDoc, draft: { ...base, products: { ...base.products, [product.id]: { title, description: d.seoDescription } } } });
     const faq = withFaq && d.faqs.length ? `\n\nPreguntas frecuentes\n\n${d.faqs.map((f) => `*${f.q}*\n${f.a}`).join("\n\n")}` : "";
     setCatalog((prev) => ({ ...prev, products: prev.products.map((p) => (p.id === product.id ? { ...p, description: `${d.description}${faq}` } : p)) }));
     return aiItemAction(item.id, "applied").then((r) => (r.ok ? { ok: true, message: `Listo: la descripción de «${product.name}» ya está guardada. El título y la descripción para Google quedaron en el borrador de Admin › SEO: publícalos ahí.` } : r));
@@ -417,7 +423,34 @@ function ProductItem({ item, busy, run }: { item: AiItem; busy: string | null; r
         <span className="a-cap">{item.credits} créditos</span>
       </div>
       <dl className="stack g1" style={{ margin: 0 }}>
-        <div><dt className="a-label">Título para Google ({d.seoTitle.length} caracteres)</dt><dd style={{ margin: 0 }}>{d.seoTitle}</dd></div>
+        <div>
+          <dt className="a-label">Título para Google: elige uno</dt>
+          <dd style={{ margin: 0 }}>
+            {item.status === "new" ? (
+              <fieldset className="stack g1" style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="sr-only">Título para Google de {product?.name ?? "este producto"}</legend>
+                {options.map((o, i) => (
+                  <label key={i} className="row g2" style={{ minHeight: 44, alignItems: "center" }}>
+                    <input type="radio" name={`t-${item.id}`} checked={pick === i} onChange={() => setPick(i)} />
+                    <span className="stack">
+                      <span>{o.title} <span className="a-cap">({o.title.length} caracteres{i === 0 ? " · recomendado" : ""})</span></span>
+                      {o.why && <span className="a-cap">{o.why}</span>}
+                    </span>
+                  </label>
+                ))}
+                <label className="row g2" style={{ minHeight: 44, alignItems: "center" }}>
+                  <input type="radio" name={`t-${item.id}`} checked={pick === options.length} onChange={() => setPick(options.length)} />
+                  <span>Escribir el mío</span>
+                </label>
+                {pick === options.length && (
+                  <input className="a-input" aria-label="Tu título para Google" maxLength={70} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={options[0]?.title ?? ""} />
+                )}
+              </fieldset>
+            ) : (
+              options[0]?.title
+            )}
+          </dd>
+        </div>
         <div><dt className="a-label">Descripción para Google ({d.seoDescription.length} caracteres)</dt><dd style={{ margin: 0 }}>{d.seoDescription}</dd></div>
         <div><dt className="a-label">Descripción del producto</dt><dd style={{ margin: 0, whiteSpace: "pre-line" }}>{d.description}</dd></div>
         {d.faqs.length > 0 && (
@@ -428,7 +461,7 @@ function ProductItem({ item, busy, run }: { item: AiItem; busy: string | null; r
       {item.status === "new" && (
         <div className="row g2 wrap-row">
           {d.faqs.length > 0 && <label className="row g2 a-cap"><input type="checkbox" checked={withFaq} onChange={(e) => setWithFaq(e.target.checked)} /> Agregar las preguntas a la descripción</label>}
-          <button type="button" className="a-btn sm primary" disabled={busy !== null || !product} onClick={() => run(`apply-${item.id}`, async () => (await apply()) ?? { ok: false, message: "No encontramos el producto." })}>Aplicar</button>
+          <button type="button" className="a-btn sm primary" disabled={busy !== null || !product || !title} onClick={() => run(`apply-${item.id}`, async () => (await apply()) ?? { ok: false, message: "No encontramos el producto." })}>Aplicar</button>
           <button type="button" className="a-btn sm ghost" disabled={busy !== null} onClick={() => run(`disc-${item.id}`, () => aiItemAction(item.id, "discarded"))}>Descartar</button>
         </div>
       )}

@@ -30,7 +30,7 @@ Tarea: con la evaluación y las respuestas del dueño, arma el perfil de la marc
   product: `${BASE}
 
 Tarea: textos SEO de UN producto.
-- seoTitle: máximo 60 caracteres, con la búsqueda principal y sin el nombre de la tienda (la tienda lo agrega sola).
+- titleOptions: exactamente 3 títulos para Google distintos entre sí (máximo 60 caracteres cada uno, con una búsqueda real y sin el nombre de la tienda, que se agrega sola). El primero es el que recomiendas. En why, en una frase corta, qué búsqueda apunta cada uno (ej. «apunta a regalos de cumpleaños»).
 - seoDescription: entre 120 y 160 caracteres, invita a comprar y menciona la zona de entrega si es local.
 - description: descripción para la ficha del producto, 80 a 180 palabras, en párrafos cortos, solo con datos reales del producto (opciones, precio, para quién es, cómo se usa). Puede usar *énfasis* con asteriscos.
 - faqs: 3 preguntas frecuentes reales de un comprador con su respuesta corta, sin inventar datos (si falta un dato, la respuesta invita a escribir por WhatsApp).
@@ -72,7 +72,7 @@ export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report", Reco
     plan: { type: "array", items: obj({ title: str, why: str, action: { type: "string", enum: ["product", "texts", "seo", "google", "outside"] }, target: { type: ["string", "null"] } }) },
   }),
   product: obj({
-    seoTitle: str,
+    titleOptions: { type: "array", items: obj({ title: str, why: str }) },
     seoDescription: str,
     description: str,
     faqs: { type: "array", items: obj({ q: str, a: str }) },

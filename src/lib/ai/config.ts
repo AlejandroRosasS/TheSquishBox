@@ -220,7 +220,9 @@ export type AiProfileRow = {
   evaluatedAt: string | null;
 };
 
-export type ProductDraft = { seoTitle: string; seoDescription: string; description: string; faqs: { q: string; a: string }[]; keywords: string[] };
+export type ProductDraft = { titleOptions?: { title: string; why: string }[]; seoTitle?: string; seoDescription: string; description: string; faqs: { q: string; a: string }[]; keywords: string[] };
+/** Opciones de título (los borradores viejos traían uno solo en seoTitle). */
+export const titleOptionsOf = (d: ProductDraft) => (d.titleOptions?.length ? d.titleOptions : d.seoTitle ? [{ title: d.seoTitle, why: "" }] : []);
 export type ReportDraft = { headline: string; up: string[]; down: string[]; why: string; todo: { title: string; why: string }[] };
 export type AiItem = { id: number; kind: "product" | "report"; target: string | null; status: "new" | "applied" | "discarded"; createdAt: string; credits: number; content: ProductDraft | ReportDraft };
 
