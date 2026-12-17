@@ -14,6 +14,7 @@ import { addDomain, createProject, getProject, linkShared, projectEnvValue, rede
 import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
 import { prepareSearchConsole, refreshStoreAt, setSeoField, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
 import { setupMerchant } from "@/lib/shopin/merchant";
+import { isPlaceId, reviewLinkFor, searchPlaces, type PlaceHit } from "@/lib/shopin/places";
 import { bingAddSite, bingKey, bingSubmitAll, bingVerify } from "@/lib/seo/bing";
 import type { PlanId } from "@/lib/plans";
 import { cleanPresence, MODE_LABEL } from "@/lib/presence";
@@ -976,4 +977,47 @@ export async function crmTrialSet(slug: string, days: number | null): Promise<Re
   if (!data?.length) return { ok: false, message: "La marca no tiene cuenta en Shopin (tenant_accounts)." };
   await audit(a.userId, "crm.trial", t.id as string, { until });
   return { ok: true };
+}
+
+/** Reseñas en Google: busca el negocio de la marca en Google Maps (para elegir su ficha). */
+export async function findBrandPlace(slug: string, query: string): Promise<{ ok: true; hits: PlaceHit[] } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data: doc } = await db.from("site_docs").select("locale:body->>locale").eq("tenant_id", t.id).eq("kind", "tenant").eq("stage", "published").maybeSingle();
+  const region = ((doc as { locale?: string | null } | null)?.locale ?? "es-PE").split("-")[1]?.toUpperCase() || "PE";
+  return searchPlaces(query, region);
+}
+
+/**
+ * Reseñas en Google: guarda el link de reseñas de la ficha elegida en Textos › Reseñas de la marca
+ * (storefront.reviews.googleUrl, borrador y publicado) y refresca la tienda. Así Admin › Reseñas ya ofrece el botón.
+ */
+export async function setBrandReviewPlace(slug: string, placeId: string, placeName: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  if (!isPlaceId(placeId)) return { ok: false, message: "Esa ficha de Google no es válida. Vuelve a buscar." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data: docs, error } = await db.from("site_docs").select("stage, body").eq("tenant_id", t.id).eq("kind", "storefront");
+  if (error) return { ok: false, message: error.message };
+  if (!docs?.length) return { ok: false, message: "La marca no tiene sus textos en la base todavía." };
+  const url = reviewLinkFor(placeId);
+  for (const d of docs) {
+    const body = (d.body ?? {}) as { reviews?: Record<string, unknown> };
+    const { error: e } = await db
+      .from("site_docs")
+      .update({ body: { ...body, reviews: { ...(body.reviews ?? {}), googleUrl: url } }, updated_at: new Date().toISOString() })
+      .eq("tenant_id", t.id)
+      .eq("kind", "storefront")
+      .eq("stage", d.stage);
+    if (e) return { ok: false, message: e.message };
+  }
+  await audit(o.userId, "google.review_link", t.id, { placeId, name: placeName.slice(0, 120) });
+  const c = await brandCtx(slug);
+  const refreshed = c?.host ? await refreshStoreAt(c.host, await cronSecretOf(slug)) : false;
+  return { ok: true, text: `Listo: el link de reseñas de «${placeName.slice(0, 80)}» quedó en Textos › Reseñas.${refreshed ? "" : " El admin de la marca lo ve en la próxima hora."}` };
 }

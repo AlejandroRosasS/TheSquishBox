@@ -105,7 +105,7 @@ export async function launchState(b: Brand): Promise<Launch> {
 
   const doc = Object.fromEntries((docs.data ?? []).map((d) => [d.kind, d.body as Record<string, unknown>]));
   const tenant = (doc.tenant ?? {}) as { payments?: { yape?: { phone?: string; qr?: string } }; logo?: { type?: string; image?: string } };
-  const storefront = (doc.storefront ?? {}) as { business?: { ruc?: string; legalName?: string } };
+  const storefront = (doc.storefront ?? {}) as { business?: { ruc?: string; legalName?: string }; reviews?: { googleUrl?: string } };
   const seo = (doc.seo ?? {}) as { bingVerification?: string; googleVerification?: string; analyticsId?: string; tagManagerId?: string; merchantId?: string; indexing?: boolean };
   // El logo que sube la marca en Admin › Apariencia vive en el doc «appearance» y pisa al del doc «tenant».
   const brandLogo = ((doc.appearance ?? {}) as { brand?: { logo?: { type?: string; image?: string } } }).brand?.logo;
@@ -403,6 +403,21 @@ export async function launchState(b: Brand): Promise<Launch> {
             "Cuando la ficha salga en Google Maps, copia su link en Admin › Tiendas físicas › Link de Google Maps: así «Cómo llegar» y las reseñas apuntan a la ficha.",
           ],
           link: { href: "https://business.google.com/", label: "Abrir Perfil de Empresa" },
+        },
+        {
+          id: "gbp-reviews",
+          label: "Link de reseñas de Google en Admin › Reseñas",
+          ...(isSet(storefront.reviews?.googleUrl)
+            ? { state: "done" as const, detail: "Textos › Reseñas › Link para pedir reseñas en Google" }
+            : hasVenue(presence.mode) || presence.mode === "home" || locales.length || marks.gbp
+              ? { state: "todo" as const, detail: "Busca la ficha de la marca con «Buscar en Google Maps» (abajo)" }
+              : { state: "optional" as const, detail: "Solo si la marca tiene Perfil de Empresa en Google" }),
+          who: "shopin",
+          how: [
+            "Necesita el Perfil de Empresa ya publicado en Google Maps (paso anterior).",
+            "Abajo, en «Reseñas en Google», escribe el nombre de la marca como sale en Maps (con la ciudad si hay varios) y toca «Usar esta ficha» en la correcta.",
+            "Shopin arma el link oficial de reseñas y lo pone en Textos › Reseñas: la marca ya puede pedir reseñas de Google por WhatsApp desde Admin › Reseñas.",
+          ],
         },
         {
           id: "ads",

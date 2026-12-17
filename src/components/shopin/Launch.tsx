@@ -2,7 +2,7 @@ import { FoldCard } from "./FoldCard";
 import type { Brand } from "@/lib/shopin/data";
 import type { Launch, Step } from "@/lib/shopin/launch";
 import { vercelEnv } from "@/lib/shopin/newBrand";
-import { BaseDomainForm, ConfirmAction, CronButton, EnvBlock, MarkStep, RecheckButton } from "./LaunchActions";
+import { BaseDomainForm, ConfirmAction, CronButton, EnvBlock, MarkStep, PlaceSearch, RecheckButton } from "./LaunchActions";
 import { GoogleButton } from "./VercelActions";
 
 const WHO: Record<Step["who"], string> = { shopin: "Shopin", alejandro: "Tú", marca: "La marca" };
@@ -104,6 +104,7 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
           {l.baseDomain && (state("bing") !== "done" || (b.status === "active" && state("bing-sitemap") !== "done")) && (
             <GoogleButton slug={b.slug} kind="bing" label={state("bing") === "done" ? "Enviar sitemap y páginas a Bing" : undefined} />
           )}
+          {state("gbp-reviews") && <PlaceSearch slug={b.slug} name={b.name} done={state("gbp-reviews") === "done"} />}
           {l.demoHost && !l.cron && pilot && <CronButton slug={b.slug} host={l.demoHost} hasSecret={l.hasCronSecret} label="Crear cron de avisos" />}
           {l.cron && l.hasCronSecret && l.wwwHost && b.status === "active" && cronHost !== l.wwwHost && (
             <CronButton slug={b.slug} host={l.wwwHost} hasSecret label="Mover el cron de avisos a www" />
