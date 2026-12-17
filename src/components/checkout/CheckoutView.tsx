@@ -14,6 +14,7 @@ import { saveOrder } from "@/lib/orders";
 import { kickAlerts, orderCode, placeOrder } from "@/lib/db/orders";
 import { gaItem, gaValue, track } from "@/lib/analytics";
 import { useToday } from "@/lib/useToday";
+import { addDaysIso, longDay, policiesOf } from "@/lib/policies";
 import { closedOn, directionsUrl, fullAddress, groupedHours, pickupLocales, pickupSnapshot } from "@/lib/locales";
 import { authenticate3DS, chargeOrder, deviceFingerprint, openCulqiCheckout, preloadCulqi } from "@/lib/culqi/client";
 import { IconAlert, IconBag, IconChevronLeft, IconLock, IconPin, IconTruck } from "@/components/Icons";
@@ -73,6 +74,12 @@ export function CheckoutView() {
   /** Compra terminada: mientras navega a la confirmación no se muestra «carrito vacío». */
   const [done, setDone] = useState(false);
   const today = useToday();
+  // Anticipación mínima de la marca (Textos › Envíos y cambios): las fechas antes de esto no se pueden elegir.
+  const pol = policiesOf(sf);
+  const minDelivery = today ? addDaysIso(today, pol.deliveryLeadDays) : undefined;
+  const minPickup = today ? addDaysIso(today, pol.pickupLeadDays) : undefined;
+  const leadHint = (lead: number, min: string | undefined) =>
+    lead > 0 && min ? `Necesitamos ${plural(lead, "día", "días")} para preparar tu pedido: la fecha más cercana es el ${longDay(min)}. ` : "";
 
   useEffect(() => {
     if (cardLive && pay === "tarjeta") preloadCulqi();
@@ -125,10 +132,12 @@ export function CheckoutView() {
     if (isDelivery) {
       if (f.address.trim().length < 5) e.address = "Escribe tu dirección.";
       if (!f.date) e.date = "Elige una fecha.";
+      else if (minDelivery && f.date < minDelivery) e.date = `La fecha más cercana es el ${longDay(minDelivery)}.`;
       if (f.gift.length > 120) e.gift = "Máximo 120 caracteres.";
     } else {
       if (pickups.length && !pickupAt) e.pickupLocal = "Elige dónde recoges tu pedido.";
       if (!f.pickupDate) e.pickupDate = "Elige una fecha.";
+      else if (minPickup && f.pickupDate < minPickup) e.pickupDate = `La fecha más cercana es el ${longDay(minPickup)}.`;
       else if (pickupAt) {
         const why = closedOn(pickupAt, f.pickupDate);
         if (why) e.pickupDate = `${pickupAt.name} ${why}. Elige otra fecha.`;
@@ -384,7 +393,7 @@ export function CheckoutView() {
                     <b style={{ whiteSpace: "nowrap" }}>{estLabel}</b>
                   </div>
                   <div className="grid2">
-                    <div className={fieldCls("date")}><label htmlFor="c-date">Fecha preferida</label><input className="input" type="date" min={today} value={f.date} onChange={set("date")} {...aria("date")} /><span className="hint">Es una fecha tentativa: te la confirmamos por WhatsApp, junto con la hora.</span>{err("date")}</div>
+                    <div className={fieldCls("date")}><label htmlFor="c-date">Fecha preferida</label><input className="input" type="date" min={minDelivery} value={f.date} onChange={set("date")} {...aria("date")} /><span className="hint">{leadHint(pol.deliveryLeadDays, minDelivery)}Es una fecha tentativa: te la confirmamos por WhatsApp, junto con la hora.</span>{err("date")}</div>
                     <div className="field"><label htmlFor="c-recipient">¿Quién recibe? <span className="muted" style={{ fontWeight: 500 }}>(opcional)</span></label><input id="c-recipient" className="input" placeholder="Si no eres tú" value={f.recipient} onChange={set("recipient")} /></div>
                   </div>
                   <div className={fieldCls("gift")}><label htmlFor="c-gift">¿Es un regalo? Déjale un mensaje <span className="muted" style={{ fontWeight: 500 }}>(opcional)</span></label><textarea className="textarea" style={{ minHeight: 88 }} maxLength={120} value={f.gift} onChange={set("gift")} {...aria("gift")} /><span className="hint">{sf.checkout.giftHint} ({f.gift.length}/120)</span>{err("gift")}</div>
@@ -418,7 +427,7 @@ export function CheckoutView() {
                   ) : (
                     <div className="note"><IconPin size="sm" /><span><Rich text={sf.checkout.pickupNote} /></span></div>
                   )}
-                  <div className={fieldCls("pickupDate")}><label htmlFor="c-pickupDate">Fecha preferida de recojo</label><input className="input" type="date" min={today} value={f.pickupDate} onChange={set("pickupDate")} {...aria("pickupDate")} /><span className="hint">{pickups.length ? "Es una fecha tentativa: te confirmamos el día y la hora por WhatsApp." : "Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp."}</span>{err("pickupDate")}</div>
+                  <div className={fieldCls("pickupDate")}><label htmlFor="c-pickupDate">Fecha preferida de recojo</label><input className="input" type="date" min={minPickup} value={f.pickupDate} onChange={set("pickupDate")} {...aria("pickupDate")} /><span className="hint">{leadHint(pol.pickupLeadDays, minPickup)}{pickups.length ? "Es una fecha tentativa: te confirmamos el día y la hora por WhatsApp." : "Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp."}</span>{err("pickupDate")}</div>
                 </div>
               )}
             </section>
