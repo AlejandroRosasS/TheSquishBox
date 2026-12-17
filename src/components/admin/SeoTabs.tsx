@@ -1,8 +1,9 @@
 import Link from "next/link";
 
-// Barra común de las páginas de SEO: Ajustes, Qué mejorar, Resumen de Google, Palabras clave, Cambios, Ventas desde Google y Enlaces.
+// Barra común de las páginas de SEO: Ajustes, Asesor IA, Qué mejorar, Resumen de Google, Palabras clave, Cambios, Ventas desde Google y Enlaces.
 const TABS = [
   { href: "/admin/seo", label: "Ajustes" },
+  { href: "/admin/seo/asesor", label: "Asesor IA" },
   { href: "/admin/seo/mejorar", label: "Qué mejorar" },
   { href: "/admin/seo/google", label: "Resumen de Google" },
   { href: "/admin/seo/palabras", label: "Palabras clave" },

@@ -1,0 +1,419 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { serviceClient } from "@/lib/db/service";
+import { loadBundleFromDb } from "@/lib/db/bundle";
+import type { TenantBundle } from "@/tenants";
+import { visibleProducts } from "@/lib/catalog";
+import { coverageText, deliveryDistricts, presenceOf } from "@/lib/presence";
+import { seoAudit } from "@/lib/seo/audit";
+import { reportFrom, type SeoReport } from "@/lib/seo/report";
+import { plainText } from "@/lib/format";
+import { todayLima } from "@/lib/news";
+import { claudeJson, type ClaudeJson } from "./claude";
+import {
+  aiConfigFrom,
+  creditsFor,
+  creditsLeft,
+  overageAllowance,
+  type AiActionId,
+  type AiConfig,
+  type AiEvaluation,
+  type AiItem,
+  type AiMode,
+  type AiPackId,
+  type AiProfileData,
+  type AiProfileRow,
+  type AiStatus,
+  type AiTask,
+  type ProductDraft,
+  type ReportDraft,
+} from "./config";
+import { SCHEMAS, SYSTEM } from "./prompts";
+
+/**
+ * Asesor IA de SEO y GEO (migración 0046). Solo servidor.
+ * Estado de la suscripción, créditos, contexto de la marca y las acciones (bienvenida, textos de productos, informe).
+ */
+
+type Result<T = undefined> = { ok: true; message: string; data?: T } | { ok: false; message: string };
+
+export const MISSING_0046 = "Falta correr la migración 0046_ai_agent.sql en Supabase.";
+const missing = (m: string) => (/ai_|code/.test(m) ? MISSING_0046 : m);
+
+export async function aiConfig(db: SupabaseClient = serviceClient()): Promise<AiConfig> {
+  const { data } = await db.from("platform_settings").select("value").eq("key", "ai_agent").maybeSingle();
+  return aiConfigFrom(data?.value);
+}
+
+/** Id del servicio «Asesor IA» en platform_services (code = 'ai_agent'). null = falta la migración. */
+export async function agentServiceId(db: SupabaseClient): Promise<string | null> {
+  const { data, error } = await db.from("platform_services").select("id").eq("code", "ai_agent").maybeSingle();
+  return error ? null : ((data?.id as string) ?? null);
+}
+
+type OrderJoin = {
+  id: number;
+  price: number;
+  status: string;
+  pay_method: string | null;
+  paid_until: string | null;
+  cancel_at_end: boolean;
+  included: boolean;
+  ai_subscriptions: { pack: AiPackId; mode: AiMode; credits: number; period_start: string; commitment_end: string | null; overage_mode: "pause" | "continue"; overage_cap: number } | null;
+};
+
+const EMPTY: AiStatus = {
+  active: false,
+  orderId: null,
+  pack: null,
+  mode: null,
+  price: 0,
+  credits: 0,
+  used: 0,
+  overageCredits: 0,
+  overageMode: "pause",
+  overageCap: 0,
+  periodStart: null,
+  paidUntil: null,
+  commitmentEnd: null,
+  cancelAtEnd: false,
+  included: false,
+  paused: false,
+};
+
+/** Créditos que descuentan desde `since` (AAAA-MM-DD, hora de Lima). */
+export async function usedSince(db: SupabaseClient, tenantId: string, since: string): Promise<number> {
+  const { data } = await db.from("ai_usage").select("credits").eq("tenant_id", tenantId).eq("billable", true).gte("created_at", `${since}T05:00:00Z`);
+  return (data ?? []).reduce((a, r) => a + Number(r.credits ?? 0), 0);
+}
+
+/** Suscripción abierta de la marca (en curso o en pausa) con sus créditos del mes. */
+export async function aiStatus(db: SupabaseClient, tenantId: string, cfg: AiConfig): Promise<{ ready: boolean; status: AiStatus }> {
+  const sid = await agentServiceId(db);
+  if (!sid) return { ready: false, status: EMPTY };
+  const { data, error } = await db
+    .from("service_orders")
+    .select("id, price, status, pay_method, paid_until, cancel_at_end, included, ai_subscriptions(pack, mode, credits, period_start, commitment_end, overage_mode, overage_cap)")
+    .eq("tenant_id", tenantId)
+    .eq("service_id", sid)
+    .in("status", ["active", "paused"])
+    .maybeSingle();
+  if (error) return { ready: false, status: EMPTY };
+  const o = data as unknown as OrderJoin | null;
+  const s = o?.ai_subscriptions ?? null;
+  if (!o || !s) return { ready: true, status: EMPTY };
+  const used = await usedSince(db, tenantId, s.period_start);
+  const overageCap = Number(s.overage_cap ?? 0);
+  return {
+    ready: true,
+    status: {
+      active: o.status === "active",
+      paused: o.status === "paused",
+      orderId: o.id,
+      pack: s.pack,
+      mode: s.mode,
+      price: Number(o.price),
+      credits: s.credits,
+      used,
+      overageMode: s.overage_mode,
+      overageCap,
+      overageCredits: o.included ? 0 : overageAllowance(cfg, s.overage_mode, overageCap),
+      periodStart: s.period_start,
+      paidUntil: o.paid_until,
+      commitmentEnd: s.commitment_end,
+      cancelAtEnd: o.cancel_at_end,
+      included: o.included,
+    },
+  };
+}
+
+async function recordUsage(db: SupabaseClient, tenantId: string, userId: string | null, action: AiActionId, model: string, r: ClaudeJson<unknown>, billable: boolean): Promise<number> {
+  if (!r.usage) return 0;
+  const credits = creditsFor(r.costUsd ?? 0);
+  await db.from("ai_usage").insert({
+    tenant_id: tenantId,
+    action,
+    model,
+    input_tokens: r.usage.input,
+    output_tokens: r.usage.output,
+    cache_read_tokens: r.usage.cacheRead,
+    cache_write_tokens: r.usage.cacheWrite,
+    web_searches: r.usage.webSearches,
+    cost_usd: r.costUsd ?? 0,
+    credits,
+    billable,
+    user_id: userId,
+  });
+  return credits;
+}
+
+// ─────────── Contexto de la marca ───────────
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Todo lo que el asesor sabe de la marca, en JSON estable (mismo orden siempre, para aprovechar la caché). */
+export function brandContext(bundle: TenantBundle, report: SeoReport | null, profile: AiProfileData | null): string {
+  const { tenant, catalog, seo, storefront } = bundle;
+  const presence = presenceOf(tenant);
+  const districts = deliveryDistricts(storefront.checkout?.deliveryRates);
+  const audit = seoAudit(bundle, report ? report.google?.status === "ok" : null, null);
+  const products = visibleProducts(catalog).map((p) => {
+    const prices = p.variants.map((v) => v.price).filter((n) => n > 0);
+    const o = seo.products[p.id] ?? {};
+    return {
+      id: p.id,
+      nombre: p.name,
+      linea: catalog.lines.find((l) => l.id === p.line)?.name ?? p.line,
+      precio: prices.length ? `S/ ${Math.min(...prices).toFixed(2)}${prices.length > 1 && Math.max(...prices) !== Math.min(...prices) ? ` a S/ ${Math.max(...prices).toFixed(2)}` : ""}` : null,
+      opciones: p.variants.length > 1 ? p.variants.map((v) => v.label) : undefined,
+      agotado: p.status === "sold_out" || undefined,
+      descripcion: cut(plainText(p.description), 600),
+      seoTitulo: o.title || undefined,
+      seoDescripcion: o.description || undefined,
+    };
+  });
+  const ctx = {
+    marca: {
+      nombre: tenant.name,
+      lema: tenant.tagline,
+      dominio: tenant.domain,
+      instagram: tenant.instagram,
+      ciudad: tenant.city,
+      presencia: presence.mode,
+      cobertura: coverageText(presence, districts),
+      distritosDelivery: districts.slice(0, 40),
+    },
+    seoGeneral: { tituloSitio: seo.siteTitle, descripcion: seo.description, indexada: seo.indexing },
+    lineas: catalog.lines.map((l) => l.name),
+    productos: products.slice(0, 80),
+    puntajeSeo: {
+      puntaje: audit.score,
+      pendientes: audit.checks.filter((c) => c.ratio < 1).map((c) => ({ tema: c.title, dato: c.fact, nivel: c.level })),
+    },
+    google: report && report.google?.status === "ok"
+      ? {
+          periodo: `${report.from} a ${report.to} (comparado con ${report.prev_from} a ${report.prev_to})`,
+          clics: report.totals.clicks,
+          clicsAntes: report.totals.prev_clicks,
+          impresiones: report.totals.impressions,
+          impresionesAntes: report.totals.prev_impressions,
+          posicion: report.totals.position,
+          posicionAntes: report.totals.prev_position,
+          busquedasConMarca: report.brand.impressions,
+          busquedasSinMarca: report.brand.generic_impressions,
+          busquedas: report.queries.slice(0, 30).map((q) => ({ q: q.query, clics: q.clicks, imp: q.impressions, pos: q.position, impAntes: q.prev_impressions })),
+          paginas: report.pages.slice(0, 15).map((p) => ({ url: p.page, clics: p.clicks, imp: p.impressions, pos: p.position })),
+          palabrasObjetivo: report.keywords.filter((k) => k.active).slice(0, 30).map((k) => ({ frase: k.phrase, imp: k.impressions, pos: k.position })),
+        }
+      : { estado: "Search Console todavía no está conectado o no tiene datos." },
+    perfil: profile ?? undefined,
+  };
+  return `Datos de la tienda (JSON):\n${JSON.stringify(ctx)}`;
+}
+
+async function loadContext(db: SupabaseClient, slug: string, profile: AiProfileData | null): Promise<{ bundle: TenantBundle; context: string } | null> {
+  const b = await loadBundleFromDb(slug);
+  if (!b) return null;
+  const bundle: TenantBundle = { ...b, seo: { ...b.seo, pages: b.seo?.pages ?? {}, products: b.seo?.products ?? {} } };
+  const { data } = await db.rpc("seo_report", { tenant_slug: slug, n_days: 28 });
+  return { bundle, context: brandContext(bundle, reportFrom(data), profile) };
+}
+
+// ─────────── Perfil e ítems ───────────
+
+export async function loadProfile(db: SupabaseClient, tenantId: string): Promise<AiProfileRow & { freeUsed: boolean }> {
+  const { data } = await db.from("ai_profiles").select("status, evaluation, answers, profile, plan, evaluated_at, free_used").eq("tenant_id", tenantId).maybeSingle();
+  return {
+    status: (data?.status as AiProfileRow["status"]) ?? "none",
+    evaluation: (data?.evaluation as AiEvaluation | null) ?? null,
+    answers: (data?.answers as Record<string, string>) ?? {},
+    profile: (data?.profile as AiProfileData | null) ?? null,
+    plan: Array.isArray(data?.plan) ? (data!.plan as AiTask[]) : [],
+    evaluatedAt: (data?.evaluated_at as string | null) ?? null,
+    freeUsed: data?.free_used === true,
+  };
+}
+
+export async function loadItems(db: SupabaseClient, tenantId: string): Promise<AiItem[]> {
+  const { data } = await db.from("ai_items").select("id, kind, target, status, created_at, credits, content").eq("tenant_id", tenantId).neq("status", "discarded").order("created_at", { ascending: false }).limit(60);
+  return (data ?? []).map((r) => ({ id: r.id as number, kind: r.kind as AiItem["kind"], target: (r.target as string) ?? null, status: r.status as AiItem["status"], createdAt: r.created_at as string, credits: Number(r.credits ?? 0), content: r.content as AiItem["content"] }));
+}
+
+export type AiState = { ready: boolean; config: AiConfig; status: AiStatus; profile: AiProfileRow & { freeUsed: boolean }; items: AiItem[]; hasKey: boolean; hasCard: boolean };
+
+export async function aiState(tenantId: string): Promise<AiState> {
+  const db = serviceClient();
+  const config = await aiConfig(db);
+  const { ready, status } = await aiStatus(db, tenantId, config);
+  const [profile, items, key, card] = ready
+    ? await Promise.all([
+        loadProfile(db, tenantId),
+        loadItems(db, tenantId),
+        db.from("platform_secrets").select("key").eq("key", "anthropic").maybeSingle(),
+        db.from("billing_profiles").select("card_id").eq("tenant_id", tenantId).maybeSingle(),
+      ])
+    : [await Promise.resolve({ status: "none", evaluation: null, answers: {}, profile: null, plan: [], evaluatedAt: null, freeUsed: false } as AiProfileRow & { freeUsed: boolean }), [] as AiItem[], { data: null }, { data: null }];
+  return { ready, config, status, profile, items, hasKey: Boolean(key.data), hasCard: Boolean((card.data as { card_id?: string } | null)?.card_id) };
+}
+
+// ─────────── Acciones ───────────
+
+type Ctx = { tenantId: string; slug: string; userId: string | null };
+
+/** Revisa que haya suscripción activa y créditos para la acción (las gratis solo necesitan la suscripción). */
+async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
+  const cfg = await aiConfig(db);
+  const { ready, status } = await aiStatus(db, c.tenantId, cfg);
+  if (!ready) return { ok: false, message: MISSING_0046 };
+  if (!status.active) return { ok: false, message: status.paused ? "Tu Asesor IA está en pausa por un cobro pendiente. Revisa tu tarjeta en Ajustes › Suscripción." : "Primero contrata un pack del Asesor IA." };
+  if (!free && creditsLeft(status) < cfg.estimate[action]) {
+    return {
+      ok: false,
+      message: status.overageMode === "continue" ? "Llegaste al tope de exceso de este mes. Sube el tope o espera al próximo mes." : "Se acabaron tus créditos de este mes. Puedes activar «Seguir con exceso» o subir de pack.",
+    };
+  }
+  return { ok: true, cfg };
+}
+
+/** Bienvenida, paso 1: evaluación completa + preguntas para el dueño. Gratis la primera vez. */
+export async function runEvaluation(c: Ctx): Promise<Result> {
+  const db = serviceClient();
+  const prof = await loadProfile(db, c.tenantId);
+  const cfg0 = await aiConfig(db);
+  const free = cfg0.freeOnboarding && !prof.freeUsed;
+  const g = await gate(db, c, "evaluate", free);
+  if (!g.ok) return g;
+  const ctx = await loadContext(db, c.slug, null);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const model = g.cfg.models.evaluate;
+  const r = await claudeJson<AiEvaluation>({ model, system: SYSTEM.evaluate, context: ctx.context, task: "Haz la evaluación inicial de esta tienda.", schema: SCHEMAS.evaluate, effort: "high", maxTokens: 32000 });
+  await recordUsage(db, c.tenantId, c.userId, "evaluate", model, r, !free);
+  if (!r.ok) return r;
+  const evaluation: AiEvaluation = { ...r.data, score: Math.max(0, Math.min(100, Math.round(r.data.score))), questions: r.data.questions.slice(0, 10).map((q, i) => ({ ...q, id: q.id || `q${i + 1}` })) };
+  const answers = Object.fromEntries(evaluation.questions.map((q) => [q.id, q.suggested]));
+  const { error } = await db.from("ai_profiles").upsert({ tenant_id: c.tenantId, status: "questions", evaluation, answers, evaluated_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...(free ? { free_used: true } : {}) });
+  if (error) return { ok: false, message: missing(error.message) };
+  return { ok: true, message: free ? "Listo: terminamos la evaluación de tu tienda (sin costo). Confirma las respuestas para armar tu perfil." : "Listo: evaluación actualizada. Confirma las respuestas." };
+}
+
+/** Bienvenida, paso 2: respuestas del dueño → perfil de la marca + plan de 30 días. */
+export async function saveAnswers(c: Ctx, raw: Record<string, string>): Promise<Result> {
+  const db = serviceClient();
+  const prof = await loadProfile(db, c.tenantId);
+  if (!prof.evaluation) return { ok: false, message: "Primero haz la evaluación inicial." };
+  const answers = Object.fromEntries(prof.evaluation.questions.map((q) => [q.id, String(raw[q.id] ?? "").trim().slice(0, 800)]));
+  const cfg0 = await aiConfig(db);
+  // El perfil de la bienvenida también es gratis si la evaluación lo fue (primera vez).
+  const free = cfg0.freeOnboarding && prof.status === "questions" && !prof.profile;
+  const g = await gate(db, c, "profile", free);
+  if (!g.ok) return g;
+  const ctx = await loadContext(db, c.slug, null);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const qa = prof.evaluation.questions.map((q) => ({ pregunta: q.question, respuesta: answers[q.id] || "(sin respuesta)" }));
+  const model = g.cfg.models.profile;
+  const r = await claudeJson<{ profile: AiProfileData; plan: AiTask[] }>({
+    model,
+    system: SYSTEM.profile,
+    context: ctx.context,
+    task: `Evaluación inicial (JSON): ${JSON.stringify({ hallazgos: prof.evaluation.findings, resumen: prof.evaluation.summary })}\n\nRespuestas del dueño (JSON): ${JSON.stringify(qa)}\n\nArma el perfil de la marca y el plan de 30 días.`,
+    schema: SCHEMAS.profile,
+    effort: "medium",
+  });
+  await recordUsage(db, c.tenantId, c.userId, "profile", model, r, !free);
+  if (!r.ok) return r;
+  const { error } = await db.from("ai_profiles").update({ status: "ready", answers, profile: r.data.profile, plan: r.data.plan.slice(0, 5), updated_at: new Date().toISOString() }).eq("tenant_id", c.tenantId);
+  if (error) return { ok: false, message: missing(error.message) };
+  return { ok: true, message: "Listo: tu perfil de marca y tu plan de 30 días están armados." };
+}
+
+/** El dueño corrige el perfil a mano (sin costo). */
+export async function editProfile(tenantId: string, p: AiProfileData): Promise<Result> {
+  const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x).trim().slice(0, 120)).filter(Boolean).slice(0, 20) : []);
+  const s = (v: unknown, n = 600) => String(v ?? "").trim().slice(0, n);
+  const profile: AiProfileData = {
+    audience: s(p.audience),
+    zones: list(p.zones),
+    differentiators: list(p.differentiators),
+    competitors: list(p.competitors),
+    seasons: list(p.seasons),
+    tone: s(p.tone, 200),
+    keywords: list(p.keywords),
+    confirmed: list(p.confirmed),
+    discarded: list(p.discarded),
+    summary: s(p.summary, 1200),
+  };
+  const { error } = await serviceClient().from("ai_profiles").update({ profile, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId);
+  return error ? { ok: false, message: missing(error.message) } : { ok: true, message: "Perfil guardado. El asesor lo usa desde ya." };
+}
+
+/** Texto SEO de un producto (borrador para aplicar). */
+export async function draftProduct(c: Ctx, productId: string): Promise<Result> {
+  const db = serviceClient();
+  const g = await gate(db, c, "product", false);
+  if (!g.ok) return g;
+  const prof = await loadProfile(db, c.tenantId);
+  const ctx = await loadContext(db, c.slug, prof.profile);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const p = ctx.bundle.catalog.products.find((x) => x.id === productId);
+  if (!p) return { ok: false, message: "No encontramos ese producto." };
+  const model = g.cfg.models.product;
+  const r = await claudeJson<ProductDraft>({ model, system: SYSTEM.product, context: ctx.context, task: `Escribe los textos SEO del producto con id "${p.id}" («${p.name}»).`, schema: SCHEMAS.product, effort: "medium" });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "product", model, r, true);
+  if (!r.ok) return r;
+  const { error } = await db.from("ai_items").insert({ tenant_id: c.tenantId, kind: "product", target: p.id, content: r.data, credits, created_by: c.userId });
+  if (error) return { ok: false, message: missing(error.message) };
+  return { ok: true, message: `Listo: textos de «${p.name}» para revisar (${credits} créditos).` };
+}
+
+/** Informe interpretado de los últimos 28 días. */
+export async function draftReport(c: Ctx): Promise<Result> {
+  const db = serviceClient();
+  const g = await gate(db, c, "report", false);
+  if (!g.ok) return g;
+  const prof = await loadProfile(db, c.tenantId);
+  const ctx = await loadContext(db, c.slug, prof.profile);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const model = g.cfg.models.report;
+  const r = await claudeJson<ReportDraft>({ model, system: SYSTEM.report, context: ctx.context, task: "Escribe el informe de los últimos 28 días.", schema: SCHEMAS.report, effort: "medium" });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "report", model, r, true);
+  if (!r.ok) return r;
+  const { error } = await db.from("ai_items").insert({ tenant_id: c.tenantId, kind: "report", target: todayLima(), content: r.data, credits, created_by: c.userId });
+  if (error) return { ok: false, message: missing(error.message) };
+  return { ok: true, message: `Listo: tu informe está abajo (${credits} créditos).` };
+}
+
+export async function setItemStatus(tenantId: string, id: number, status: "applied" | "discarded"): Promise<Result> {
+  const { error } = await serviceClient().from("ai_items").update({ status, updated_at: new Date().toISOString() }).eq("id", id).eq("tenant_id", tenantId);
+  return error ? { ok: false, message: missing(error.message) } : { ok: true, message: status === "applied" ? "Marcado como aplicado." : "Descartado." };
+}
+
+// ─────────── Shopin ───────────
+
+export type AiUsageRow = { slug: string; name: string; pack: AiPackId | null; mode: AiMode | null; price: number; credits: number; used: number; costUsd: number; calls: number; free: number };
+
+/** Consumo del mes por marca (Shopin › Asesor IA): créditos, costo real y margen. */
+export async function usageByBrand(month: string): Promise<{ ready: boolean; rows: AiUsageRow[] }> {
+  const db = serviceClient();
+  const cfg = await aiConfig(db);
+  const since = `${month}-01`;
+  const { data, error } = await db.from("ai_usage").select("tenant_id, credits, cost_usd, billable").gte("created_at", `${since}T05:00:00Z`);
+  if (error) return { ready: false, rows: [] };
+  const { data: tenants } = await db.from("tenants").select("id, slug, name");
+  const by = new Map<string, { credits: number; cost: number; calls: number; free: number }>();
+  for (const r of data ?? []) {
+    const k = r.tenant_id as string;
+    const v = by.get(k) ?? { credits: 0, cost: 0, calls: 0, free: 0 };
+    v.calls += 1;
+    v.cost += Number(r.cost_usd ?? 0);
+    if (r.billable) v.credits += Number(r.credits ?? 0);
+    else v.free += Number(r.cost_usd ?? 0);
+    by.set(k, v);
+  }
+  const rows: AiUsageRow[] = [];
+  for (const t of tenants ?? []) {
+    const { status } = await aiStatus(db, t.id as string, cfg);
+    const u = by.get(t.id as string);
+    if (!status.orderId && !u) continue;
+    rows.push({ slug: t.slug as string, name: t.name as string, pack: status.pack, mode: status.mode, price: status.price, credits: status.credits, used: status.used, costUsd: u?.cost ?? 0, calls: u?.calls ?? 0, free: u?.free ?? 0 });
+  }
+  return { ready: true, rows: rows.sort((a, b) => b.costUsd - a.costUsd) };
+}

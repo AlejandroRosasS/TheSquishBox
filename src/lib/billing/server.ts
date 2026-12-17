@@ -190,6 +190,11 @@ export async function applyServicePaid(db: SupabaseClient, p: Paid, charge?: Cul
   const { data: o } = await db.from("service_orders").select("id, tenant_id, name, billing, status, paid_until").eq("id", p.service_order_id).maybeSingle();
   if (!o) return;
   const recurring = o.billing !== "once";
+  // Asesor IA: un cobro de renovación abre un mes nuevo de créditos (idempotente; los cobros sueltos no tienen periodo).
+  if (recurring && p.period_end > p.period_start) {
+    const { aiRenewed } = await import("@/lib/ai/billing");
+    await aiRenewed(db, o.id as number, p.period_start).catch(() => {});
+  }
   if (recurring && o.paid_until && o.paid_until >= p.period_end && o.status === "active") return;
   const now = new Date().toISOString();
   await db

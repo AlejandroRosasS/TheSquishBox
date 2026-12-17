@@ -8,6 +8,7 @@ const NAV = [
   { href: "/app/oportunidades", label: "Oportunidades", key: "oportunidades" },
   { href: "/app/planes", label: "Planes", key: "planes" },
   { href: "/app/servicios", label: "Servicios", key: "servicios" },
+  { href: "/app/ia", label: "Asesor IA", key: "ia" },
   { href: "/app/cobros", label: "Cobros", key: "cobros" },
   { href: "/app/comprobantes", label: "Comprobantes", key: "comprobantes" },
   { href: "/app/costos", label: "Costos", key: "costos" },
