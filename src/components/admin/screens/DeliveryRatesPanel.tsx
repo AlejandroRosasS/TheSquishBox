@@ -44,7 +44,7 @@ export function DeliveryRatesPanel() {
       <div className="a-card-h" style={{ flexWrap: "wrap" }}>
         <div className="stack g1">
           <h2 className="a-h2" id="aj-rates">Tarifas de delivery</h2>
-          <p className="a-cap">Por distrito: <b>precio fijo</b> (se cobra en la compra) o <b>a coordinar</b> (la tienda muestra «A coordinar», el total va sin delivery y acuerdas el costo por WhatsApp; puedes anotar el courier, ej. Olva). Los distritos inactivos no aparecen en la tienda.</p>
+          <p className="a-cap">Por distrito: <b>precio fijo</b> (se cobra en la compra) o <b>a coordinar</b> (la tienda muestra «A coordinar», el total va sin delivery y acuerdas el costo por WhatsApp; puedes anotar el courier, ej. Olva). Los distritos inactivos no aparecen en la tienda. Si no entregas el mismo día, pon los días mínimos de anticipación en Textos › Envíos y cambios.</p>
         </div>
         <button className="a-btn sm" type="button" onClick={() => setNewD("")}>+ Agregar distrito</button>
       </div>

@@ -31,6 +31,13 @@ export type Policies = {
    * cobra en el checkout (si no es exacto, sobreestimar). No cambia lo que cobra la tienda.
    */
   googleShippingRate: number;
+  /**
+   * Anticipación mínima (días calendario desde hoy) para la fecha que elige el cliente en el checkout.
+   * 0 = puede pedir para el mismo día. Para marcas que no hacen same day delivery.
+   */
+  deliveryLeadDays: number;
+  /** Igual, para la fecha de recojo. */
+  pickupLeadDays: number;
 };
 
 export const DEFAULT_POLICIES: Policies = {
@@ -46,6 +53,8 @@ export const DEFAULT_POLICIES: Policies = {
   returnShippingFee: 0,
   defectReturnsFree: false,
   googleShippingRate: 0,
+  deliveryLeadDays: 0,
+  pickupLeadDays: 0,
 };
 
 const days = (v: unknown, fallback: number) => {
@@ -76,6 +85,8 @@ export function policiesOf(sf: Pick<Storefront, "policies">): Policies {
     returnShippingFee: money(r.returnShippingFee),
     defectReturnsFree: r.defectReturnsFree === true,
     googleShippingRate: money(r.googleShippingRate),
+    deliveryLeadDays: Math.min(days(r.deliveryLeadDays, 0), 60),
+    pickupLeadDays: Math.min(days(r.pickupLeadDays, 0), 60),
   };
 }
 
@@ -97,4 +108,18 @@ export function policyVars(p: Policies): Record<string, string> {
     deliveryDaysMax: String(Math.max(1, p.handlingDaysMax + p.transitDaysMax)),
     returnDays: String(p.returnDays),
   };
+}
+
+/** AAAA-MM-DD + n días calendario (sin líos de zona horaria: se calcula al mediodía UTC). */
+export function addDaysIso(day: string, n: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return day;
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** «lunes 21 de diciembre» para los mensajes del checkout. */
+export function longDay(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString("es-PE", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).replace(",", "");
 }
