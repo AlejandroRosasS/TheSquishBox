@@ -133,6 +133,10 @@
 .st.error { background: var(--a-red-bg); color: var(--a-red); }
 .st.borrador { background: var(--a-gray-bg); color: var(--a-gray); }
 .st.publicado { background: var(--a-green-bg); color: var(--a-green); }
+/* Prioridades del Asesor IA: alta resalta (fucsia lleno), media azul, baja verde azulado. */
+.st.prio-alta { background: #BE185D; color: #fff; }
+.st.prio-media { background: var(--a-blue-bg); color: var(--a-blue); }
+.st.prio-baja { background: var(--a-teal-bg); color: var(--a-teal); }
 .st.agotado { background: #2A2A27; color: #fff; }
 .st.agotado::before { background: #fff; }
 .st.bajo { background: var(--a-amber-bg); color: var(--a-amber); }
