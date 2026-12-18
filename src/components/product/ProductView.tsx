@@ -340,10 +340,12 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
               </div>
             )}
           </div>
-          <a className="textlink" href={ig} target="_blank" rel="noreferrer">
-            <IconInstagram size="sm" />
-            Ver en Instagram
-          </a>
+          {tenant.instagram && (
+            <a className="textlink" href={ig} target="_blank" rel="noreferrer">
+              <IconInstagram size="sm" />
+              Ver en Instagram
+            </a>
+          )}
         </div>
       </div>
 

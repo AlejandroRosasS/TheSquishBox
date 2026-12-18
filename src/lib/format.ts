@@ -1,5 +1,5 @@
 export function formatPrice(n: number, currency = "PEN"): string {
-  if (currency === "PEN") return `S/ ${n.toFixed(2)}`;
+  if (currency === "PEN") return `S/ ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return new Intl.NumberFormat("es-PE", { style: "currency", currency }).format(n);
 }
 
