@@ -20,6 +20,7 @@ import { Thumb } from "../PhotoPicker";
 import { AIDown, AIInstagram, AIPlus, AITrash, AIUp } from "../AdminIcons";
 import { HelpLink } from "../HelpLink";
 import { BuyQuestionsEditor, cleanBuyQuestions } from "../BuyQuestionsEditor";
+import { AiProductFicha } from "../ai/AiProductFicha";
 
 const LOW = 5;
 /** Títulos sugeridos para la descripción larga (se puede escribir cualquiera). */
@@ -289,6 +290,7 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
               </span>
             </div>
             <Locked label="Descripción" long value={p.description} synced={!!p.igSynced} onChange={(v) => edit({ description: v })} />
+            {!isNew && <AiProductFicha productId={p.id} synced={!!p.igSynced} onDescription={(v) => edit({ description: v })} />}
             <div className="a-field">
               <label htmlFor="ed-badge">Etiqueta <span className="a-cap">(opcional, ej.: Favorito, Nuevo)</span></label>
               <input id="ed-badge" className="a-input" value={p.badge ?? ""} onChange={(e) => edit({ badge: e.target.value || undefined })} />

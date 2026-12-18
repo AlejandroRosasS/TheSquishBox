@@ -30,7 +30,7 @@ import {
 } from "@/lib/ai/server";
 import { askBusiness, businessNumbers, customerMessage, explainSales, pushAdvice, recentChats, replyReview, reviewPlan, whoToWrite, type AskScreen, type ChatItem } from "@/lib/ai/biz";
 import type { FreeNumbers } from "@/lib/ai/metrics";
-import type { AskAnswer, CustomerMessage, PushAdvice, ReviewPlan, ReviewReply, SalesInsight, WritePick } from "@/lib/ai/config";
+import type { AskAnswer, CustomerMessage, ProductDraft, PushAdvice, ReviewPlan, ReviewReply, SalesInsight, WritePick } from "@/lib/ai/config";
 import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
 
 /**
@@ -309,4 +309,13 @@ export async function aiWhoToWriteAction(): Promise<AiRes<{ headline: string; pi
   const m = await withPack();
   if ("ok" in m) return m;
   return whoToWrite(ctxOf(m));
+}
+
+/** Productos › editor: «✦ Escribir la ficha» (descripción, títulos para Google y preguntas frecuentes). */
+export async function aiFichaAction(productId: string): Promise<AiRes<ProductDraft & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (typeof productId !== "string" || !productId || productId.length > 200) return { ok: false, message: "Producto inválido." };
+  const r = await draftProduct(ctxOf(m), productId);
+  return r.ok ? { ok: true, message: r.message, data: r.data } : r;
 }

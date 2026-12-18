@@ -399,7 +399,7 @@ export async function editProfile(tenantId: string, p: AiProfileData): Promise<R
 }
 
 /** Texto SEO de un producto (borrador para aplicar). */
-export async function draftProduct(c: Ctx, productId: string): Promise<Result> {
+export async function draftProduct(c: Ctx, productId: string): Promise<Result<ProductDraft & { credits: number }>> {
   const db = serviceClient();
   const g = await gate(db, c, "product", false);
   if (!g.ok) return g;
@@ -414,7 +414,7 @@ export async function draftProduct(c: Ctx, productId: string): Promise<Result> {
   if (!r.ok) return r;
   const { error } = await db.from("ai_items").insert({ tenant_id: c.tenantId, kind: "product", target: p.id, content: r.data, credits, created_by: c.userId });
   if (error) return { ok: false, message: missing(error.message) };
-  return { ok: true, message: `Listo: textos de «${p.name}» para revisar (${credits} créditos).` };
+  return { ok: true, message: `Listo: textos de «${p.name}» para revisar (${credits} créditos).`, data: { ...r.data, credits } };
 }
 
 /** Informe interpretado de los últimos 28 días. */
