@@ -45,6 +45,21 @@ export function searchTaxonomy(list: TaxonomyEntry[], query: string, limit = 30)
   return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.e);
 }
 
+/** Árbol para navegar nivel por nivel: hijos directos de cada ruta ("" = primer nivel) y entrada por ruta. */
+export function taxonomyTree(list: TaxonomyEntry[]): { children: Map<string, TaxonomyEntry[]>; byPath: Map<string, TaxonomyEntry> } {
+  const children = new Map<string, TaxonomyEntry[]>();
+  const byPath = new Map<string, TaxonomyEntry>();
+  for (const e of list) {
+    byPath.set(e.path, e);
+    const i = e.path.lastIndexOf(" > ");
+    const parent = i < 0 ? "" : e.path.slice(0, i);
+    const arr = children.get(parent);
+    if (arr) arr.push(e);
+    else children.set(parent, [e]);
+  }
+  return { children, byPath };
+}
+
 /** Escapa texto para XML (feed de Merchant Center). Quita caracteres de control que rompen el XML. */
 export function xmlText(s: string): string {
   return s

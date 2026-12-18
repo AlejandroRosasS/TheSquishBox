@@ -873,3 +873,15 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .ai-buy-opt { display: flex; flex-direction: column; gap: 8px; background: var(--a-surface); border-radius: 10px; padding: 14px; }
 .ai-buy-opt > div:last-child { margin-top: auto; }
 @container page (max-width: 760px) { .ai-buy { grid-template-columns: minmax(0, 1fr); } }
+
+/* Selector de categorías de Google (navegar por niveles o buscar) */
+.gcat-panel { border: 1px solid var(--a-border); border-radius: 10px; padding: 12px; background: var(--a-surface); }
+.gcat-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; border-top: 1px solid var(--a-border); }
+.gcat-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--a-border); }
+.gcat-go { flex: 1; min-width: 0; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; background: none; border: 0; padding: 0 8px; border-radius: 8px; cursor: pointer; color: var(--a-text); font: inherit; }
+.gcat-go:hover { background: var(--a-sunken); }
+.gcat-name { flex: 1; min-width: 0; padding: 0 8px; }
+.gcat-here { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--a-sunken); border-radius: 8px; padding: 8px 10px; }
+.gcat-code { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: var(--a-teal-bg); color: var(--a-teal); font-weight: 700; font-size: 12px; }
+.gcat-code.soft { background: var(--a-sunken); color: var(--a-text-2); }
+.gcat-ai { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--a-blue-bg); border: 1px solid #C7D5FA; border-radius: 10px; padding: 12px 14px; }

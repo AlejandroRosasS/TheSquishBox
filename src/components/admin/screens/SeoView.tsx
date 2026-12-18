@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { ImageSizeHint } from "../ImageSize";
 import { isContactForm, PARTY_ROUTE } from "@/lib/customOrder";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import { SeoTabs } from "../SeoTabs";
 import type { Seo, SeoPage } from "@/lib/types";
 import { asset } from "@/lib/assets";
@@ -19,6 +19,8 @@ import { HelpLink } from "../HelpLink";
 import { BingStatus } from "../BingStatus";
 import { GaSecretSettings } from "../GaSecretSettings";
 import { GoogleCategoryPicker } from "../GoogleCategoryPicker";
+import { AiCategoryButton } from "../AiCategoryButton";
+import type { CategorySuggestion } from "@/lib/ai/server";
 import { catalogDiagnosis, type Issue } from "@/lib/googleShopping";
 import { validDomain } from "@/lib/hosts";
 import type { GoogleCategory } from "@/lib/types";
@@ -192,6 +194,23 @@ export function SeoView() {
     const c = gcat.products?.[productId];
     return c && c.id !== gcat.lines?.[lineId]?.id ? c : undefined;
   };
+  // Lo que propuso el Asesor IA: queda como borrador (hay que publicar) y se muestra el porqué en cada categoría.
+  const [aiWhy, setAiWhy] = useState<Record<string, string>>({});
+  const applyAi = (sug: CategorySuggestion) => {
+    const lines = { ...(gcat.lines ?? {}) };
+    const products = { ...(gcat.products ?? {}) };
+    const why: Record<string, string> = {};
+    for (const l of sug.lines) {
+      lines[l.lineId] = { id: l.id, path: l.path };
+      why[`l:${l.lineId}`] = l.why;
+    }
+    for (const p of sug.products) {
+      products[p.productId] = { id: p.id, path: p.path };
+      why[`p:${p.productId}`] = p.why;
+    }
+    setAiWhy(why);
+    prune(lines, products);
+  };
   const listed = catalog.products.filter((p) => p.status !== "draft");
   // Productos agrupados en el mismo orden que las líneas de arriba.
   const lineIdx = (id: string) => { const i = catalog.lines.findIndex((l) => l.id === id); return i < 0 ? Infinity : i; };
@@ -296,8 +315,9 @@ export function SeoView() {
                 <p className="a-cap">Lo que elijas aquí lo heredan todos los productos de la línea.</p>
               </div>
               {usedLines.length === 0 && <p className="a-cap">Aún no tienes productos publicados.</p>}
+              {usedLines.length > 0 && <AiCategoryButton onApply={applyAi} />}
               {usedLines.map((l) => (
-                <GoogleCategoryPicker key={l.id} label={l.name} value={gcat.lines?.[l.id]} onChange={(v) => setLineCat(l.id, v)} />
+                <GoogleCategoryPicker key={l.id} label={l.name} value={gcat.lines?.[l.id]} aiNote={aiWhy[`l:${l.id}`]} onChange={(v) => setLineCat(l.id, v)} />
               ))}
             </div>
             <div className="stack g4" style={{ padding: "16px 20px", borderTop: "1px solid var(--a-border)" }}>
@@ -307,7 +327,7 @@ export function SeoView() {
               </div>
               {byLine.map((p) => (
                 <div key={p.id} className="stack g2">
-                  <GoogleCategoryPicker label={`${lineName(p.line)} \\ ${p.name}`} value={ownCat(p.id, p.line)} inherited={gcat.lines?.[p.line]?.path} onChange={(v) => setProductCat(p.id, v)} />
+                  <GoogleCategoryPicker label={`${lineName(p.line)} \\ ${p.name}`} value={ownCat(p.id, p.line)} inherited={gcat.lines?.[p.line]} aiNote={aiWhy[`p:${p.id}`]} onChange={(v) => setProductCat(p.id, v)} />
                   {p.images.length > 1 && <GooglePhoto slug={tenant.slug} name={p.name} images={p.images} value={seo.googleImages?.[p.id]} onChange={(v) => setGoogleImage(p.id, v)} />}
                 </div>
               ))}

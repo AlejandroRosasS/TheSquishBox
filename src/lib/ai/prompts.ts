@@ -47,13 +47,27 @@ Tarea: informe interpretado de los últimos 28 días comparado con los 28 anteri
 - todo: las 3 cosas que conviene hacer este mes, con su porqué.
 Si no hay datos de Google, dilo en headline y enfoca todo en qué preparar para empezar a recibir visitas.
 Interpreta los números según la etapa de la tienda («madurez»): di si van dentro, por encima o por debajo de lo esperado.`,
+  categoryTop: `Eres experto en Google Merchant Center. Te damos el catálogo de una tienda online peruana y la lista de categorías de PRIMER nivel de la taxonomía oficial de productos de Google.
+Elige las categorías de primer nivel donde podrían ir sus líneas y productos (entre 1 y 3, la más probable primero). Usa exactamente los nombres de la lista.`,
+  category: `Eres experto en Google Merchant Center. Te damos el catálogo de una tienda online peruana y una parte de la taxonomía oficial de productos de Google (código y ruta).
+Elige la categoría de Google de cada línea y, solo si un producto va en una categoría distinta a la de su línea, la del producto.
+- Usa SOLO códigos de la lista que te damos.
+- Elige la categoría más específica que describa bien lo que se vende (no te quedes en un nivel general si hay una subcategoría que encaja), pero no inventes precisión: si ninguna subcategoría encaja, quédate en el nivel superior.
+- Piensa en lo que el cliente compra (ej. una caja sorpresa de juguetes es un regalo de juguetes, no una caja de almacenamiento).
+- why: una frase corta en español de Perú, con tuteo, sin tecnicismos, que explique por qué esa categoría.
+- products: solo los productos que necesitan una categoría distinta a la de su línea (puede ir vacío).`,
 } as const;
 
 const str = { type: "string" };
 const strList = { type: "array", items: str };
 const obj = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
-export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report", Record<string, unknown>> = {
+export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report" | "categoryTop" | "category", Record<string, unknown>> = {
+  categoryTop: obj({ tops: strList }),
+  category: obj({
+    lines: { type: "array", items: obj({ lineId: str, code: str, why: str }) },
+    products: { type: "array", items: obj({ productId: str, code: str, why: str }) },
+  }),
   evaluate: obj({
     score: { type: "integer" },
     summary: str,

@@ -7,6 +7,7 @@ import { coverageText, deliveryDistricts, presenceOf } from "@/lib/presence";
 import { seoAudit } from "@/lib/seo/audit";
 import { reportFrom, type SeoReport } from "@/lib/seo/report";
 import { plainText } from "@/lib/format";
+import { parseTaxonomy, taxonomyUrl, type TaxonomyEntry } from "@/lib/googleTaxonomy";
 import { todayLima } from "@/lib/news";
 import { claudeJson, type ClaudeJson } from "./claude";
 import {
@@ -422,6 +423,72 @@ export async function draftReport(c: Ctx): Promise<Result> {
   const { error } = await db.from("ai_items").insert({ tenant_id: c.tenantId, kind: "report", target: todayLima(), content: r.data, credits, created_by: c.userId });
   if (error) return { ok: false, message: missing(error.message) };
   return { ok: true, message: `Listo: tu informe está abajo (${credits} créditos).` };
+}
+
+export type CategorySuggestion = { lines: { lineId: string; id: string; path: string; why: string }[]; products: { productId: string; id: string; path: string; why: string }[] };
+
+/**
+ * Categorías de Google Shopping elegidas por el asesor (no guarda nada: el admin las pone como borrador para revisar y publicar).
+ * Dos llamadas: primero el primer nivel de la taxonomía (lista corta), luego la categoría exacta con solo esas ramas.
+ */
+export async function suggestCategories(c: Ctx): Promise<Result<CategorySuggestion>> {
+  const db = serviceClient();
+  const g = await gate(db, c, "category", false);
+  if (!g.ok) return g;
+  const b = await loadBundleFromDb(c.slug);
+  if (!b) return { ok: false, message: "No encontramos la tienda en la base." };
+  let taxonomy: TaxonomyEntry[];
+  try {
+    const res = await fetch(taxonomyUrl("es-ES"), { next: { revalidate: 604800 } });
+    taxonomy = res.ok ? parseTaxonomy(await res.text()) : [];
+  } catch {
+    taxonomy = [];
+  }
+  if (!taxonomy.length) return { ok: false, message: "No pudimos leer la lista de categorías de Google. Inténtalo en un rato." };
+
+  const listed = b.catalog.products.filter((p) => p.status !== "draft");
+  const lineIds = new Set(listed.map((p) => p.line));
+  const catalog = {
+    tienda: b.tenant.name,
+    lineas: b.catalog.lines.filter((l) => lineIds.has(l.id)).map((l) => ({ lineId: l.id, nombre: l.name })),
+    productos: listed.slice(0, 80).map((p) => ({ productId: p.id, lineId: p.line, nombre: p.name, descripcion: cut(plainText(p.description), 300) })),
+  };
+  if (!catalog.lineas.length) return { ok: false, message: "Aún no tienes productos publicados." };
+  const context = `Catálogo (JSON):\n${JSON.stringify(catalog)}`;
+  const model = g.cfg.models.category;
+
+  const tops = [...new Set(taxonomy.map((e) => e.path.split(" > ")[0]))];
+  const r1 = await claudeJson<{ tops: string[] }>({ model, system: SYSTEM.categoryTop, context, task: `Categorías de primer nivel de Google:\n${tops.join("\n")}`, schema: SCHEMAS.categoryTop, effort: "low", maxTokens: 4000 });
+  let credits = await recordUsage(db, c.tenantId, c.userId, "category", model, r1, true);
+  if (!r1.ok) return r1;
+  const chosen = r1.data.tops.filter((t) => tops.includes(t)).slice(0, 3);
+  if (!chosen.length) return { ok: false, message: "El asesor no encontró una categoría de Google para tu catálogo. Elígela a mano." };
+  const branch = taxonomy.filter((e) => chosen.some((t) => e.path === t || e.path.startsWith(`${t} > `)));
+
+  const r2 = await claudeJson<{ lines: { lineId: string; code: string; why: string }[]; products: { productId: string; code: string; why: string }[] }>({
+    model,
+    system: SYSTEM.category,
+    context,
+    task: `Taxonomía de Google (código - ruta):\n${branch.map((e) => `${e.id} - ${e.path}`).join("\n")}\n\nElige la categoría de cada línea y de los productos que van en otra.`,
+    schema: SCHEMAS.category,
+    effort: "medium",
+    maxTokens: 8000,
+  });
+  credits += await recordUsage(db, c.tenantId, c.userId, "category", model, r2, true);
+  if (!r2.ok) return r2;
+
+  // Solo códigos reales de Google y líneas/productos que existen.
+  const byId = new Map(taxonomy.map((e) => [e.id, e]));
+  const why = (s: string) => String(s ?? "").trim().slice(0, 240);
+  const lines = r2.data.lines.filter((x) => lineIds.has(x.lineId) && byId.has(String(x.code))).map((x) => ({ lineId: x.lineId, id: String(x.code), path: byId.get(String(x.code))!.path, why: why(x.why) }));
+  const lineCode = new Map(lines.map((l) => [l.lineId, l.id]));
+  const products = r2.data.products
+    .filter((x) => byId.has(String(x.code)))
+    .map((x) => ({ x, p: listed.find((p) => p.id === x.productId) }))
+    .filter(({ x, p }) => p && lineCode.get(p.line) !== String(x.code))
+    .map(({ x }) => ({ productId: x.productId, id: String(x.code), path: byId.get(String(x.code))!.path, why: why(x.why) }));
+  if (!lines.length) return { ok: false, message: "El asesor no devolvió categorías válidas. Inténtalo de nuevo." };
+  return { ok: true, message: `El asesor eligió ${lines.length} ${lines.length === 1 ? "categoría de línea" : "categorías de línea"}${products.length ? ` y ${products.length} de productos` : ""} (${credits} créditos). Revísalas y toca «Publicar» para guardarlas.`, data: { lines, products } };
 }
 
 export async function setItemStatus(tenantId: string, id: number, status: "applied" | "discarded"): Promise<Result> {

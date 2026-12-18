@@ -4,7 +4,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { currentMember } from "@/lib/instagram/auth";
 import { isRole, type Role } from "@/lib/team/roles";
 import { AI_PACK_IDS, type AiPackId, type AiProfileData } from "@/lib/ai/config";
-import { aiState, draftProduct, draftReport, editProfile, runEvaluation, saveAnswers, setItemStatus, type AiState } from "@/lib/ai/server";
+import { aiConfig, aiState, aiStatus, draftProduct, suggestCategories, type CategorySuggestion, draftReport, editProfile, runEvaluation, saveAnswers, setItemStatus, type AiState } from "@/lib/ai/server";
 import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
 
 /**
@@ -122,4 +122,14 @@ export async function aiItemAction(id: number, status: string): Promise<Res> {
   if (typeof m === "string") return { ok: false, message: m };
   if (!Number.isInteger(id) || (status !== "applied" && status !== "discarded")) return { ok: false, message: "Inválido." };
   return setItemStatus(m.tenantId, id, status);
+}
+
+/** Admin › SEO › Google Shopping: el asesor elige las categorías (borrador; no guarda). */
+export async function aiCategoryAction(): Promise<{ ok: boolean; message: string; data?: CategorySuggestion; needsPack?: boolean }> {
+  const m = await manager();
+  if (typeof m === "string") return { ok: false, message: m };
+  const db = serviceClient();
+  const { ready, status } = await aiStatus(db, m.tenantId, await aiConfig(db));
+  if (!ready || !status.active) return { ok: false, message: "Esto lo hace el Asesor IA.", needsPack: true };
+  return suggestCategories({ tenantId: m.tenantId, slug: m.slug, userId: m.userId });
 }

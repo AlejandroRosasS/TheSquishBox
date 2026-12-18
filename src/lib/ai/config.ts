@@ -20,12 +20,13 @@ export const AI_MODE_LABEL: Record<AiMode, string> = { monthly: "Mes a mes", ann
 export type AiPack = { id: AiPackId; name: string; credits: number; monthly: number; annual: number };
 
 /** Acciones del asesor. `model` se elige en Shopin; `credits` es el estimado que se muestra antes de usarla. */
-export type AiActionId = "evaluate" | "profile" | "product" | "report";
+export type AiActionId = "evaluate" | "profile" | "product" | "report" | "category";
 export const AI_ACTIONS: { id: AiActionId; label: string; hint: string }[] = [
   { id: "evaluate", label: "Evaluación inicial", hint: "Lee toda la tienda y Google, y arma el diagnóstico con preguntas para el dueño." },
   { id: "profile", label: "Perfil de la marca y plan de 30 días", hint: "Junta la evaluación con las respuestas del dueño." },
   { id: "product", label: "Texto SEO de un producto", hint: "Título y descripción para Google, descripción larga y preguntas frecuentes." },
   { id: "report", label: "Informe interpretado", hint: "Qué subió, qué bajó, por qué y las 3 cosas que conviene hacer." },
+  { id: "category", label: "Categorías de Google Shopping", hint: "Elige la categoría oficial de Google de cada línea y de los productos que van en otra." },
 ];
 
 export type AiModelId = "claude-sonnet-5-5" | "claude-haiku-5-5" | "claude-opus-5-5";
@@ -88,8 +89,8 @@ export const DEFAULT_AI: AiConfig = {
   freeOnboarding: true,
   diagnosis: { enabled: true, price: 9.9, creditDays: 30 },
   fx: 3.65,
-  models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5" },
-  estimate: { evaluate: 60, profile: 15, product: 4, report: 12 },
+  models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5", category: "claude-sonnet-5-5" },
+  estimate: { evaluate: 60, profile: 15, product: 4, report: 12, category: 5 },
   maturity: DEFAULT_MATURITY,
 };
 
