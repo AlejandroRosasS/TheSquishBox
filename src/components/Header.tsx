@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { useBlocked } from "@/lib/useClosedToday";
+import { longDay } from "@/lib/policies";
 import { useStore } from "./StoreContext";
 import { useCart } from "./cart/CartProvider";
 import { Logo } from "./Logo";
@@ -37,6 +39,7 @@ function Nav() {
 
 export function Header() {
   const { tenant, storefront } = useStore();
+  const { closed, reopen } = useBlocked();
   const cart = useCart();
   const [menu, setMenu] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -81,6 +84,11 @@ export function Header() {
   return (
     <>
       <div className="announce">{storefront.announce}</div>
+      {closed && reopen && (
+        <div className="announce closed-day" role="status">
+          Hoy no estamos recibiendo pedidos{closed.note ? ` · ${closed.note}` : ""}. Volvemos el {longDay(reopen)}.
+        </div>
+      )}
       <header className={`header header-main${hidden ? " hide" : ""}`} onFocus={() => setHidden(false)}>
         <div className="wrap header-in">
           <Suspense fallback={<nav className="nav only-d" aria-label="Principal" />}>

@@ -319,6 +319,8 @@ export type Storefront = {
     deliveryCouriers?: Record<string, string>;
     deliveryRatesAreExample: boolean;
     defaultDistrict: string;
+    /** Días sin atención o sin entregas (Admin › Ajustes › Delivery). Ver src/lib/blockedDays.ts. */
+    blockedDays?: import("./blockedDays").BlockedDay[];
   };
   /** Envíos y cambios para Google y las páginas legales (ver src/lib/policies.ts). */
   policies?: Partial<import("./policies").Policies>;

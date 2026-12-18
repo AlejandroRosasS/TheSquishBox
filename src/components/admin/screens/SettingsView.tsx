@@ -13,6 +13,7 @@ import { CustomPagesSettings } from "../CustomPagesSettings";
 import { SubscriptionPanel } from "../SubscriptionPanel";
 import { PaymentFeesPanel } from "./PaymentFeesPanel";
 import { DeliveryRatesPanel } from "./DeliveryRatesPanel";
+import { BlockedDaysPanel } from "./BlockedDaysPanel";
 import { useInventory } from "../AdminInventory";
 import { useToday } from "@/lib/useToday";
 import { useTextsDraft } from "./useTextsDraft";
@@ -24,7 +25,7 @@ type Settings = { pickup: { on: boolean; point: string; hours: string } };
 const TABS = [
   { id: "empresa", label: "Datos de empresa" },
   { id: "conexiones", label: "Conexiones" },
-  { id: "delivery", label: "Tarifas de delivery" },
+  { id: "delivery", label: "Delivery y días libres" },
   { id: "pagos", label: "Comisiones e IGV" },
   { id: "modulos", label: "Módulos" },
   { id: "suscripcion", label: "Suscripción" },
@@ -81,7 +82,7 @@ export function SettingsView() {
 
   return (
     <AdminPage title="Ajustes">
-      <div className="a-head"><div className="stack g1"><h1 className="a-h1">Ajustes</h1><p className="a-sub">Datos de la empresa, conexiones, tarifas de delivery, comisiones e IGV, y módulos.</p></div></div>
+      <div className="a-head"><div className="stack g1"><h1 className="a-h1">Ajustes</h1><p className="a-sub">Datos de la empresa, conexiones, tarifas de delivery y días libres, comisiones e IGV, y módulos.</p></div></div>
       <div className="ai-tips"><AiTip kind="policies" label="Revisar mis políticas" busyLabel="Revisando tus políticas…" what="Tu Asesor IA revisa tus políticas de envío, cambios y pagos: lo que está confuso, lo que falta y lo que puede traerte reclamos, con el texto sugerido." /></div>
       <nav className="only-m stack g2" aria-label="Más secciones">
         {more.map((m) => <Link key={m.href} className="a-btn block" href={m.href} style={{ justifyContent: "space-between" }}>{m.label}<AIChevron size="sm" /></Link>)}
@@ -122,6 +123,9 @@ export function SettingsView() {
               <div className="a-field"><label htmlFor="t-hor">Horario de recojo</label><input id="t-hor" className="a-input" placeholder="Ej.: lun a sáb, 10 a. m. – 6 p. m." value={s.pickup.hours} onChange={(e) => setS((x) => ({ ...x, pickup: { ...x.pickup, hours: e.target.value } }))} /></div>
             </div>
           </div>
+        </section>
+        <section className="a-card flush" aria-labelledby="aj-blocked" style={{ marginTop: 16 }}>
+          <BlockedDaysPanel />
         </section>
       </div>
       <div role="tabpanel" id="aj-panel-pagos" aria-labelledby="aj-tab-pagos" hidden={tab !== "pagos"}>
