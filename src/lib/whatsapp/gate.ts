@@ -1,3 +1,4 @@
+import { inDemo } from "@/lib/demo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emailOwners } from "@/lib/team/owners";
 import { sendAlert } from "@/lib/alerts/channels";
@@ -29,6 +30,8 @@ export async function loadWaGate(db: SupabaseClient, tenantId: string): Promise<
   const { ready, status: s } = await waStatus(db, tenantId, cfg);
   const base = { periodStart: s.periodStart, paidUntil: s.paidUntil, messages: s.messages, canOverage: s.overageMode !== "continue" && !s.included, exhausted: false };
   if (!ready) return { ...base, remaining: 0, reason: "falta la migración 0049 de paquetes de WhatsApp" };
+  // Marca en demo: cada aviso por WhatsApp cuesta (Meta), así que no sale ninguno.
+  if (await inDemo(db, tenantId)) return { ...base, remaining: 0, reason: "la tienda está en demo: sin avisos por WhatsApp" };
   if (!s.orderId) return { ...base, remaining: 0, reason: "la marca no tiene un paquete de avisos por WhatsApp" };
   if (!s.active) return { ...base, remaining: 0, reason: "el paquete de WhatsApp está en pausa por falta de pago" };
   const left = waLeft(s);

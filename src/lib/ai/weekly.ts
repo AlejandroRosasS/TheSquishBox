@@ -1,3 +1,4 @@
+import { inDemo } from "@/lib/demo";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantSlug } from "@/lib/tenant";
@@ -83,6 +84,11 @@ export async function sendAiWeekly(db: SupabaseClient, origin: string, now: numb
   const tg = cfg.channels.telegram;
   const chats = tg.on && cfg.events.ai_weekly === true && tg.events.ai_weekly !== false && process.env.TELEGRAM_BOT_TOKEN ? tg.recipients.map((x) => x.to) : [];
   if (!chats.length) return 0;
+  // Marca en demo: sin llamadas reales a Claude.
+  if (await inDemo(db, tid)) {
+    await save({ week: today, status: "skipped", note: "marca en demo" });
+    return 0;
+  }
   const ai = await aiConfig(db);
   const { ready, status } = await aiStatus(db, tid, ai);
   if (!ready || !status.active || creditsLeft(status) < ai.estimate.weekly) {
