@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore, type DragEvent } from "react";
 import { money, ORDER_STATUS, partyStatus } from "@/lib/admin/format";
 import type { DemoOrder, OrderStatus, PartyRequest, PartyStatus } from "@/lib/admin/types";
 import { useAdmin, useOrders, useParty } from "../AdminContext";
+import { AIPaid } from "../AdminIcons";
 import { deliveryState, orderTotal, partyKind, partySummary, partyWhen } from "./OrdersView";
 
 /** Grupo de visibilidad: un estado del pedido, o «party» para toda la sección de mensajes/citas/cotizaciones. */
@@ -75,6 +76,13 @@ export function OrdersBoard({ orders, parties, hidden, partyTitle, partyLabel, c
   const [over, setOver] = useState<string>("");
   const [open, setOpen] = useState<string[]>([]);
   const now = useNow();
+
+  /** Confirmar el pago (Yape/Plin manual) sin entrar al pedido: mismo efecto que «Marcar pago recibido». */
+  const confirmPay = (o: BoardOrder) => {
+    if (!window.confirm(`¿Confirmas que recibiste ${money(orderTotal(o))} del pedido #${o.id}?`)) return;
+    update(o.id, { paymentStatus: "paid", log: [{ t: "Pago confirmado por el equipo", when: "Ahora" }, ...o.log] });
+    toast(`Pedido #${o.id}: pago recibido`);
+  };
 
   const moveOrder = (id: string, k: OrderStatus) => {
     const o = all.find((x) => x.id === id);
@@ -184,17 +192,24 @@ export function OrdersBoard({ orders, parties, hidden, partyTitle, partyLabel, c
                       <span className="a-cap">{pickup ? o.district : `Delivery · ${o.district}`}{o.date ? ` · ${o.date}` : ""}</span>
                       <div className="kb-meta">
                         <b className="money">{money(orderTotal(o))}</b>
-                        {k !== "cancelado" && <span className={`st ${pc}`}>{pl}</span>}
+                        {k !== "cancelado" && pc !== "pend" && <span className={`st ${pc}`}>{pl}</span>}
                         {diff && k !== "cancelado" && <span className={`st ${dc}`}>{dl}</span>}
                         {k === "entregado" && <span className="st pend">Falta pedir reseña</span>}
                         {k === "resena" && (o.reviewDoneAt ? <span className="st pagado">Ya dejó reseña</span> : <span className="st listo">Reseña pedida</span>)}
                       </div>
+                      <div className="kb-actions">
+                      {k !== "cancelado" && pc === "pend" && (
+                        <button className="kb-pay" type="button" onClick={() => confirmPay(o)} title="Ya llegó el Yape/Plin o la transferencia">
+                          <AIPaid size="sm" />Confirmar pago
+                        </button>
+                      )}
                       <label className="kb-move">
                         <span className="sr-only">Mover pedido #{o.id} a</span>
                         <select className={`st ${st}`} value={st} onChange={(e) => moveOrder(o.id, e.target.value as OrderStatus)}>
                           {LANE_ORDER.filter((s) => s === st || !(pickup && SHIP_ONLY.includes(s))).map((s) => <option key={s} value={s}>{ORDER_STATUS[s][0]}</option>)}
                         </select>
                       </label>
+                      </div>
                     </article>
                   );
                 })}
