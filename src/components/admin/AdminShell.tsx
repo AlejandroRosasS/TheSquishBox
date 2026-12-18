@@ -27,9 +27,13 @@ export function useAdminCounts() {
   const { catalog } = useAdminCatalog();
   const newOrders = orders.filter((o) => o.status === "nuevo").length;
   const newParty = requests.filter((r) => r.status === "nueva").length;
+  /** Por menú: cotizaciones/a medida (Pedidos), mensajes de Contacto (Mensajes) y citas por confirmar (Citas). */
+  const newQuotes = requests.filter((r) => r.status === "nueva" && !r.contact && !r.appointment).length;
+  const newMessages = requests.filter((r) => r.status === "nueva" && r.contact).length;
+  const newAppointments = requests.filter((r) => r.appointment?.status === "pending").length;
   const newPosts = demo.igPosts.filter((p) => p.kind === "new").length;
   const lowStock = catalog.products.filter((p) => p.status !== "draft" && (isSoldOut(p) || totalStock(p) <= LOW_STOCK || p.variants.some((v) => v.stock > 0 && v.stock <= 5))).length;
-  return { newOrders, newParty, newPosts, lowStock };
+  return { newOrders, newParty, newQuotes, newMessages, newAppointments, newPosts, lowStock };
 }
 
 /* Menú lateral contraído (solo íconos): preferencia del navegador, igual en todas las marcas. */
@@ -110,7 +114,8 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const allowed = (href: string) => canSee(role, href);
   const groups = filterNav(
     adminNav({
-      counts: { orders: c.newOrders + (party ? c.newParty : 0), newPosts: c.newPosts },
+      counts: { orders: c.newOrders + c.newQuotes, messages: party ? c.newMessages : 0, appointments: c.newAppointments, newPosts: c.newPosts },
+      messages: party && tenant.customOrder.form === "contact",
       inventory,
       custom: enabledCustomPages(adminTenant).map((p) => ({ href: `${CUSTOM_ADMIN_ROUTE}/${p.key}`, label: p.title })),
     }),

@@ -1000,3 +1000,5 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 /* Botones IA chicos de cada menú (consejos rápidos). */
 .ai-tips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 .ai-tips > .stack { flex: 1 1 100%; }
+.a-link { background: none; border: 0; padding: 0; font: inherit; color: var(--a-blue); text-decoration: underline; cursor: pointer; }
+.kb-archive { padding: 4px 2px; }

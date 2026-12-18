@@ -110,12 +110,14 @@ export type OrderRow = {
   total: number;
   gift_message: string | null;
   created_at: string;
+  /** Lo pone la base al pasar a «Entregado» (migración 0017). */
+  delivered_at?: string | null;
 };
 
 export type EventRow = { id: number; order_id: string; kind: string; text: string; created_at: string };
 
 export const ORDER_COLUMNS =
-  "id, number, kind, status, payment_method, payment_status, customer, delivery, items, party, proposal, subtotal, delivery_fee, delivery_cost, total, gift_message, created_at";
+  "id, number, kind, status, payment_method, payment_status, customer, delivery, items, party, proposal, subtotal, delivery_fee, delivery_cost, total, gift_message, created_at, delivered_at";
 
 const TZ = "America/Lima";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -183,7 +185,7 @@ function eventsOf(events: EventRow[], orderId: string) {
   return { notes, log };
 }
 
-export type DbOrder = DemoOrder & { link: string; refund: string; dbId: string; paymentStatus: string; createdIso: string };
+export type DbOrder = DemoOrder & { link: string; refund: string; dbId: string; paymentStatus: string; createdIso: string; deliveredIso?: string; reviewAskedAt?: string; reviewDoneAt?: string };
 
 /** Respuestas a las preguntas al comprar guardadas en una línea del pedido (migración 0042). */
 export function itemDetails(it: { details?: unknown }): { q: string; a: string }[] {
@@ -214,6 +216,7 @@ export function toAdminOrder(r: OrderRow, events: EventRow[], catalog: { product
     ...(typeof c.marketing === "boolean" ? { marketing: c.marketing } : {}),
     createdAt: whenLong(r.created_at),
     createdIso: r.created_at,
+    ...(r.delivered_at ? { deliveredIso: r.delivered_at } : {}),
     payment: paymentLabel(r),
     payMethod: r.payment_method ?? "",
     paymentStatus: r.payment_status,

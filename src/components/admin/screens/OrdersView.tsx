@@ -11,7 +11,7 @@ import { AdminPage } from "../AdminPage";
 import { AIBell, AIPlus, AISearch } from "../AdminIcons";
 import { useInventory } from "../AdminInventory";
 import { useToday } from "@/lib/useToday";
-import { OrdersBoard, LANE_ORDER, partyGroup, type Group } from "./OrdersBoard";
+import { OrdersBoard, LANE_ORDER, isStale, partyGroup, useNow, type Group } from "./OrdersBoard";
 import { AiTip } from "../ai/AiTip";
 
 export const orderTotal = (o: DemoOrder) => o.lines.reduce((s, l) => s + l.price * l.qty, 0) + o.deliveryFee;
@@ -48,9 +48,13 @@ export function OrdersView() {
   const { customOrder } = bundle.tenant;
   const { orders } = useOrders();
   const { requests } = useParty();
-  const parties: PartyRequest[] = customOrder.enabled ? requests : [];
+  // Pedidos = compras, cotizaciones y pedidos a medida. Los mensajes de Contacto van en Mensajes y las citas en Citas.
+  const parties: PartyRequest[] = requests.filter((r) => !r.contact && !r.appointment && (customOrder.enabled || !!r.quote || !!r.arrangement));
+  const nMessages = customOrder.enabled ? requests.filter((r) => r.contact && r.status === "nueva").length : 0;
   const partyLabel = customOrder.adminShort ?? customOrder.label;
   const contactForm = customOrder.form === "contact";
+  const partyTitle = contactForm ? "Cotizaciones y pedidos a medida" : partyLabel;
+  const now = useNow();
   const { catalog } = useAdminCatalog();
   const [hiddenRaw, setHiddenRaw] = usePref(HIDE_KEY, DEFAULT_HIDDEN.join(","));
   const hidden = (hiddenRaw ? hiddenRaw.split(",") : []) as Group[];
@@ -64,17 +68,20 @@ export function OrdersView() {
   const showParties = parties.length > 0 && !hidden.includes("party");
 
   const groups: [OrderStatus, string][] = [
-    ["nuevo", "Nuevo"], ["prep", "En preparación"], ["listo", "Listo"], ["espera", "Esperando delivery"], ["transito", "En tránsito"], ["entregado", parties.length ? "Entregado o cerrado" : "Entregado"], ["cancelado", parties.length ? "Cancelado o descartado" : "Cancelado"],
+    ["nuevo", "Nuevo"], ["prep", "En preparación"], ["listo", "Listo"], ["espera", "Esperando delivery"], ["transito", "En tránsito"], ["entregado", "Entregado"], ["cancelado", parties.length ? "Cancelado o descartado" : "Cancelado"],
   ];
-  const count = (g: OrderStatus) => orders.filter((o) => o.status === g).length + parties.filter((r) => pGroup(r) === g).length;
+  // En el tablero solo lo accionable: los entregados salen a la semana (ver DELIVERED_DAYS). En Lista está todo (historial).
+  const live = view === "board" ? orders.filter((o) => !isStale(o, now)) : orders;
+  const nStale = orders.length - live.length;
+  const count = (g: OrderStatus) => live.filter((o) => o.status === g).length + parties.filter((r) => pGroup(r) === g).length;
 
-  const orderRows = orders.filter((o) => !hidden.includes(o.status) && match(`${o.id} ${o.client} ${o.phone}`));
+  const orderRows = live.filter((o) => !hidden.includes(o.status) && match(`${o.id} ${o.client} ${o.phone}`));
   const partyRows = showParties ? parties.filter((r) => !hidden.includes(pGroup(r)) && match(`${r.id} ${r.name} ${r.phone}`)) : [];
   const nNew = orders.filter((o) => o.status === "nuevo").length;
   const nPay = orders.filter((o) => o.status !== "cancelado" && (o as AdminOrderLike).paymentStatus === "pending").length;
   const nParty = parties.filter((r) => pGroup(r) === "nuevo").length;
   const nDiff = orders.filter((o) => o.status !== "cancelado" && (deliveryState(o)[1] === "pend" || deliveryState(o)[0].startsWith("Devolver"))).length;
-  const nHidden = orders.length + parties.length - orderRows.length - partyRows.length;
+  const nHidden = live.length + parties.length - orderRows.length - partyRows.length;
   const cols = { gridTemplateColumns: "90px minmax(0, 1.4fr) minmax(0, 1fr) 110px 150px 130px" };
   // Con el inventario prendido, el cotizador queda a un toque (se conoce recién en el navegador).
   const mounted = !!useToday();
@@ -90,7 +97,8 @@ export function OrdersView() {
         <div className="stack g1">
           <h1 className="a-h1">Pedidos</h1>
           <p className="a-sub">
-            {nNew} nuevos{nPay ? ` · ${nPay} con pago por confirmar` : ""}{parties.length ? ` · ${nParty} de ${partyLabel.toLowerCase()} ${contactForm ? "por responder" : "por cotizar"}` : ""} · {nDiff} diferencias de delivery por resolver
+            {nNew} nuevos{nPay ? ` · ${nPay} con pago por confirmar` : ""}{nParty ? ` · ${nParty} por cotizar` : ""} · {nDiff} diferencias de delivery por resolver
+            {nMessages > 0 && <> · <Link href="/admin/mensajes">{nMessages === 1 ? "1 mensaje" : `${nMessages} mensajes`} por responder</Link></>}
           </p>
         </div>
         <div className="row g2" style={{ flexWrap: "wrap" }}>
@@ -109,7 +117,7 @@ export function OrdersView() {
           ))}
           {parties.length > 0 && (
             <button className={`a-chip kb-chip ${hidden.includes("party") ? "" : "on"}`} data-st="party" type="button" aria-pressed={!hidden.includes("party")} onClick={() => toggle("party")}>
-              {partyLabel} <span className="n">{parties.length}</span>
+              {partyTitle} <span className="n">{parties.length}</span>
             </button>
           )}
         </div>
@@ -121,7 +129,15 @@ export function OrdersView() {
       {nHidden > 0 && <p className="a-cap">{nHidden === 1 ? "1 pedido oculto" : `${nHidden} pedidos ocultos`} por los estados que no estás mostrando{q ? " o por la búsqueda" : ""}.</p>}
 
       {view === "board" ? (
-        <OrdersBoard orders={orderRows} parties={partyRows} hidden={hidden} showParties={showParties} partyLabel={partyLabel} contactForm={contactForm} itemsOf={items} />
+        <>
+          <OrdersBoard orders={orderRows} parties={partyRows} hidden={hidden} partyTitle={showParties ? partyTitle : null} partyLabel={partyLabel} contactLanes={false} itemsOf={items} />
+          {nStale > 0 && (
+            <p className="a-cap kb-archive">
+              {nStale === 1 ? "1 pedido entregado hace más de una semana ya no aparece aquí." : `${nStale} pedidos entregados hace más de una semana ya no aparecen aquí.`}{" "}
+              <button className="a-link" type="button" onClick={() => pickView("list")}>Ver el historial en Lista</button> o los números en <Link href="/admin/ventas">Ventas y márgenes</Link>.
+            </p>
+          )}
+        </>
       ) : (
       <section className="a-card flush">
         <div className="a-table">

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle, AIHeart } from "./AdminIcons";
+import { AICalendar, AIUsers, AIBell, AIBox, AILayers, AIChart, AIGlobe, AIStore, AIHome, AIInstagram, AIOrders, AIPalette, AISettings, AIText, AIImage, AIBook, AIStar, AIWand, AISparkle, AIHeart, AIMail } from "./AdminIcons";
 
 /**
  * Menú lateral del admin, estándar para todas las marcas.
@@ -11,12 +11,14 @@ export type NavItem = { href: string; label: string; icon?: ReactNode; count?: n
 export type NavGroup = { key: string; label?: string; items: NavItem[] };
 
 export type NavInput = {
-  counts: { orders: number; newPosts: number };
+  counts: { orders: number; newPosts: number; messages?: number; appointments?: number };
+  /** Hay formulario de Contacto: aparece Mensajes. */
+  messages?: boolean;
   inventory: boolean;
   custom: { href: string; label: string }[];
 };
 
-export function adminNav({ counts, inventory, custom }: NavInput): NavGroup[] {
+export function adminNav({ counts, inventory, custom, messages }: NavInput): NavGroup[] {
   return [
     { key: "inicio", items: [{ href: "/admin", label: "Inicio", icon: <AIHome />, exact: true }] },
     {
@@ -24,8 +26,9 @@ export function adminNav({ counts, inventory, custom }: NavInput): NavGroup[] {
       label: "Ventas",
       items: [
         { href: "/admin/pedidos", label: "Pedidos", icon: <AIOrders />, count: counts.orders },
+        ...(messages ? [{ href: "/admin/mensajes", label: "Mensajes", icon: <AIMail />, count: counts.messages }] : []),
         { href: "/admin/clientes", label: "Clientes", icon: <AIHeart /> },
-        { href: "/admin/citas", label: "Citas", icon: <AICalendar /> },
+        { href: "/admin/citas", label: "Citas", icon: <AICalendar />, count: counts.appointments },
         { href: "/admin/resenas", label: "Reseñas", icon: <AIStar /> },
         { href: "/admin/reclamaciones", label: "Reclamaciones", icon: <AIBook /> },
         { href: "/admin/ventas", label: "Ventas y márgenes", icon: <AIChart /> },
