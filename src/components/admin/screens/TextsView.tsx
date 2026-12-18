@@ -17,12 +17,29 @@ import { AIUndo } from "../AdminIcons";
 import { COMPLAINTS_ROUTE, CONTACT_ROUTE, LEGAL_ROUTES } from "@/lib/legal";
 import { customOrderHref, isContactForm } from "@/lib/customOrder";
 import { brandOf, type AppearanceDoc } from "@/lib/brand";
+import { AiTextsHelper, textFieldsOf } from "../ai/AiTextsHelper";
 import { HeaderColorsFields, headerContrast, pickHeader, withHeader, type HeaderColors } from "../HeaderColorsFields";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const getIn = (obj: unknown, path: string[]): unknown =>
   path.reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined), obj);
+
+/** Copia de `obj` con `value` en la ruta (arreglos por índice). */
+function setIn<T>(obj: T, path: string[], value: unknown): T {
+  if (!path.length) return value as T;
+  const [k, ...rest] = path;
+  if (Array.isArray(obj)) {
+    const a = [...obj];
+    a[Number(k)] = setIn(a[Number(k)], rest, value);
+    return a as T;
+  }
+  const o = (obj && typeof obj === "object" ? obj : {}) as Record<string, unknown>;
+  return { ...o, [k]: setIn(o[k], rest, value) } as T;
+}
+
+/** Secciones con datos de la empresa o legales: el asesor no las reescribe. */
+const NO_AI = new Set(["legalPages", "complaints", "policies", "contactForm"]);
 
 /** Para un elemento de lista (un círculo, un acceso…), el texto que mejor lo ubica en la tienda. */
 function representative(v: unknown): { key: string; value: string } | null {
@@ -213,6 +230,13 @@ export function TextsView({ section }: { section?: string } = {}) {
             <p className="a-cap">Se ve en: {sec.where}</p>
             {sec.note && <p className="tx-hint">{sec.note}</p>}
           </div>
+          {!NO_AI.has(sec.id) && (
+            <AiTextsHelper
+              section={{ id: sec.id, title: sec.title, where: sec.where }}
+              fields={textFieldsOf(sf as unknown as Record<string, unknown>, sec.keys as string[], pathLabel)}
+              onUse={(path, value) => doc.edit((prev) => setIn(prev, path.split("."), value))}
+            />
+          )}
           {sec.id === "top" && (
             <div className="stack g2" data-path="header-colors">
               <HeaderColorsFields value={hdr} onChange={setHdrLocal} pageBg={pageBg} pageText={pageText} textBad={hdrCheck.textBad} iconsBad={hdrCheck.iconsBad} idPrefix="tx" />
