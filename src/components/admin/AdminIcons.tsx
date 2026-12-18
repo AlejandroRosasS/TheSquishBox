@@ -40,6 +40,8 @@ export const AIChevron = (p: P) => <Svg {...p}><path d="m9 6 6 6-6 6" /></Svg>;
 export const AIUp = (p: P) => <Svg {...p}><path d="m6 15 6-6 6 6" /></Svg>;
 export const AIDown = (p: P) => <Svg {...p}><path d="m6 9 6 6 6-6" /></Svg>;
 export const AISparkle = (p: P) => <Svg {...p}><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /></Svg>;
+/** Billete con check: confirmar pago. */
+export const AIPaid = (p: P) => <Svg {...p}><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="9" cy="12" r="2.2" /><path d="m13.5 12.2 1.8 1.8 3.4-3.6" /></Svg>;
 export const AICheck = (p: P) => <Svg {...p}><path d="m5 12 4.5 4.5L19 7" /></Svg>;
 export const AIAlert = (p: P) => <Svg {...p}><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17h.01" /></Svg>;
 export const AIInfo = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></Svg>;
