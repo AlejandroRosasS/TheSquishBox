@@ -91,3 +91,91 @@ export async function testKey(apiKey: string): Promise<{ ok: true; usd: number }
   );
   return r.ok ? { ok: true, usd: r.costUsd } : { ok: false, message: r.message };
 }
+
+// ─────────── Con herramientas (Pregúntale a tu negocio) ───────────
+
+export type AiTool = { name: string; description: string; input_schema: Record<string, unknown> };
+export type ToolsCall = Omit<JsonCall, "task" | "image"> & {
+  /** Conversación previa (solo textos finales) y la pregunta de ahora al final. */
+  turns: { role: "user" | "assistant"; text: string }[];
+  tools: AiTool[];
+  /** Ejecuta una herramienta de solo lectura y devuelve su resultado en texto (JSON). */
+  run: (name: string, input: Record<string, unknown>) => Promise<string>;
+  /** Vueltas máximas de herramientas antes de pedir la respuesta final. */
+  maxRounds?: number;
+};
+
+const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({ input: a.input + b.input, output: a.output + b.output, cacheWrite: a.cacheWrite + b.cacheWrite, cacheRead: a.cacheRead + b.cacheRead, webSearches: a.webSearches + b.webSearches });
+
+/**
+ * Claude usa herramientas de solo lectura (filtradas por la marca en el servidor) hasta tener la respuesta,
+ * que vuelve en JSON con el esquema pedido. Suma los tokens de todas las vueltas.
+ */
+export async function claudeTools<T>(c: ToolsCall, apiKey?: string | null): Promise<ClaudeJson<T> & { tools?: string[] }> {
+  const key = apiKey ?? (await anthropicKey());
+  if (!key) return { ok: false, message: "Falta la llave de Claude en Shopin › Asesor IA." };
+  const client = new Anthropic({ apiKey: key, timeout: 240_000, maxRetries: 2 });
+  const last = c.turns.length - 1;
+  const messages: Anthropic.MessageParam[] = c.turns.map((t, i) =>
+    t.role === "user" && i === 0
+      ? { role: "user", content: [{ type: "text", text: c.context, cache_control: { type: "ephemeral" } }, { type: "text", text: t.text }] }
+      : i === last
+        ? { role: t.role, content: [{ type: "text", text: t.text, cache_control: { type: "ephemeral" } }] }
+        : { role: t.role, content: t.text },
+  );
+  let usage: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, webSearches: 0 };
+  const used: string[] = [];
+  const rounds = c.maxRounds ?? 6;
+  try {
+    for (let round = 0; round <= rounds; round++) {
+      const res = await client.messages
+        .stream({
+          model: c.model,
+          max_tokens: c.maxTokens ?? 16000,
+          output_config: { effort: c.effort ?? "medium", format: { type: "json_schema", schema: c.schema } },
+          system: [{ type: "text", text: c.system }],
+          // En la última vuelta ya no hay herramientas: tiene que responder con lo que juntó.
+          ...(round < rounds ? { tools: c.tools.map((t) => ({ ...t, input_schema: t.input_schema as Anthropic.Tool.InputSchema })) } : {}),
+          messages,
+        })
+        .finalMessage();
+      usage = addUsage(usage, usageOf(res.usage));
+      const costUsd = usageCostUsd(c.model, usage);
+      if (res.stop_reason === "refusal") return { ok: false, message: "Claude no quiso responder esta vez. Prueba con otra pregunta.", usage, costUsd };
+      if (res.stop_reason === "max_tokens") return { ok: false, message: "La respuesta salió demasiado larga. Pregunta algo más puntual.", usage, costUsd };
+      if (res.stop_reason === "tool_use") {
+        // Se devuelve el contenido tal cual (con el razonamiento) y luego los resultados.
+        messages.push({ role: "assistant", content: res.content });
+        const results: Anthropic.ToolResultBlockParam[] = [];
+        for (const b of res.content) {
+          if (b.type !== "tool_use") continue;
+          used.push(b.name);
+          let out: string;
+          try {
+            out = await c.run(b.name, (b.input && typeof b.input === "object" ? b.input : {}) as Record<string, unknown>);
+          } catch {
+            out = JSON.stringify({ error: "No se pudo leer ese dato." });
+          }
+          results.push({ type: "tool_result", tool_use_id: b.id, content: out.slice(0, 60_000) });
+        }
+        messages.push({ role: "user", content: results });
+        continue;
+      }
+      const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+      try {
+        return { ok: true, data: JSON.parse(text) as T, usage, costUsd, tools: used };
+      } catch {
+        return { ok: false, message: "La respuesta de Claude llegó incompleta. Inténtalo de nuevo.", usage, costUsd };
+      }
+    }
+    return { ok: false, message: "La pregunta necesitó demasiados datos. Prueba con algo más puntual.", usage, costUsd: usageCostUsd(c.model, usage) };
+  } catch (e) {
+    const costUsd = usageCostUsd(c.model, usage);
+    const u = usage.input || usage.output ? { usage, costUsd } : {};
+    if (e instanceof Anthropic.AuthenticationError) return { ok: false, message: "La llave de Claude no es válida: revísala en Shopin › Asesor IA.", ...u };
+    if (e instanceof Anthropic.RateLimitError) return { ok: false, message: "Claude está ocupado. Inténtalo en un minuto.", ...u };
+    if (e instanceof Anthropic.BadRequestError) return { ok: false, message: /credit|billing/i.test(e.message) ? "La cuenta de Claude se quedó sin saldo." : `Claude rechazó el pedido: ${e.message}`, ...u };
+    if (e instanceof Anthropic.APIError) return { ok: false, message: `Claude respondió con error ${e.status ?? ""}. Inténtalo de nuevo.`, ...u };
+    return { ok: false, message: "No pudimos conectar con Claude. Inténtalo de nuevo.", ...u };
+  }
+}

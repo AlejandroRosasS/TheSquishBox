@@ -145,7 +145,7 @@ export async function aiStatus(db: SupabaseClient, tenantId: string, cfg: AiConf
   };
 }
 
-async function recordUsage(db: SupabaseClient, tenantId: string, userId: string | null, action: AiActionId, model: string, r: ClaudeJson<unknown>, billable: boolean): Promise<number> {
+export async function recordUsage(db: SupabaseClient, tenantId: string, userId: string | null, action: AiActionId, model: string, r: ClaudeJson<unknown>, billable: boolean): Promise<number> {
   if (!r.usage) return 0;
   const credits = creditsFor(r.costUsd ?? 0);
   await db.from("ai_usage").insert({
@@ -303,10 +303,10 @@ async function stateMaturity(db: SupabaseClient, tenantId: string, config: AiCon
 
 // ─────────── Acciones ───────────
 
-type Ctx = { tenantId: string; slug: string; userId: string | null };
+export type Ctx = { tenantId: string; slug: string; userId: string | null };
 
 /** Revisa que haya suscripción activa y créditos para la acción (las gratis solo necesitan la suscripción). */
-async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean, diagnosis = false): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
+export async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean, diagnosis = false): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
   const cfg = await aiConfig(db);
   const { ready, status } = await aiStatus(db, c.tenantId, cfg);
   if (!ready) return { ok: false, message: MISSING_0046 };
