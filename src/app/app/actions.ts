@@ -198,10 +198,13 @@ async function scheduleCron(actor: string, tenantId: string, slug: string, host:
 export async function setAlertCron(slug: string, host: string, newSecret: boolean): Promise<Result & { pushed?: boolean }> {
   const o = await ownerOnly();
   if (!o.ok) return o;
-  if (!/^[a-z0-9.-]+$/.test(host)) return { ok: false, message: "Dominio inválido." };
+  // Marca demo: el cron va a su dirección en subcarpeta, la que diga el cliente da igual.
+  const demo = await demoBrand(slug);
+  const target = demo ? `${demo.host}${demo.basePath}` : host;
+  if (!demo && !/^[a-z0-9.-]+$/.test(host)) return { ok: false, message: "Dominio inválido." };
   const { data: t } = await serviceClient().from("tenants").select("id").eq("slug", slug).maybeSingle();
   if (!t) return { ok: false, message: "No existe esa marca." };
-  return scheduleCron(o.userId, t.id, slug, host, newSecret);
+  return scheduleCron(o.userId, t.id, slug, target, newSecret);
 }
 
 /** Muestra el CRON_SECRET de la marca para pegarlo en Vercel. Queda en el historial. */
