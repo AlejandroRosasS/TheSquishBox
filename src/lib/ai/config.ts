@@ -309,6 +309,10 @@ export type PhotoAdvice = {
   issues: { title: string; detail: string; level: "alta" | "media" | "baja" }[];
   googleOk: boolean;
   alt: string;
+  /** Estilo de la foto (toma, luz, fondo, ambiente) y si encaja con la marca. Las revisiones viejas no lo traen. */
+  style?: string;
+  /** Prompt listo para pegar en ChatGPT, Gemini, Canva, etc. (vacío si la foto está bien). Las revisiones viejas no lo traen. */
+  editPrompt?: string;
 };
 export const VERDICT_PHOTO: Record<PhotoAdvice["verdict"], { label: string; st: string }> = {
   good: { label: "Buena foto", st: "listo" },
