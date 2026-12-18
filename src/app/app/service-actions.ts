@@ -3,7 +3,7 @@
 import { audit, shopinAccess } from "@/lib/shopin/access";
 import { serviceClient } from "@/lib/db/service";
 import { PLAN_IDS } from "@/lib/plans";
-import { OPPORTUNITY_RULES, SERVICE_BILLINGS } from "@/lib/services";
+import { MAX_OPTIONS, OPPORTUNITY_RULES, SERVICE_BILLINGS } from "@/lib/services";
 import { acceptOrder, addDelivery, closeOrder, deleteDelivery, extendManual, rejectOrder, setAdminNote } from "@/lib/shopin/services";
 
 /** Shopin › Servicios: catálogo de servicios adicionales y pedidos de las marcas (solo Dueños de Shopin). */
@@ -17,7 +17,7 @@ async function ownerOnly(): Promise<{ ok: true; userId: string } | { ok: false; 
   return { ok: true, userId: a.userId };
 }
 
-const missing = (m: string) => (/service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
+const missing = (m: string) => (/options/.test(m) ? "Falta correr la migración 0050_service_options.sql en Supabase." : /service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
 
 export type ServiceInput = {
   id?: string;
@@ -25,6 +25,7 @@ export type ServiceInput = {
   summary: string;
   details: string;
   price: string;
+  options: { id: string; name: string; price: string; details: string }[];
   priceFrom: boolean;
   billing: string;
   minMonths: string;
@@ -46,7 +47,18 @@ export async function saveService(i: ServiceInput): Promise<Result & { id?: stri
   const priceTxt = i.price.trim().replace(",", ".");
   const price = priceTxt ? Number(priceTxt) : null;
   if (price != null && !(Number.isFinite(price) && price >= 0 && price <= 100000)) return { ok: false, message: "El precio va de S/ 0 a S/ 100,000 (IGV incluido)." };
-  if (i.active && price == null) return { ok: false, message: "Pon un precio antes de activarlo (puede ser «desde»)." };
+  const rawOpts = Array.isArray(i.options) ? i.options.slice(0, MAX_OPTIONS) : [];
+  const options: { id: string; name: string; price: number; details: string }[] = [];
+  for (const [n, op] of rawOpts.entries()) {
+    const oname = String(op?.name ?? "").trim().slice(0, 60);
+    const oprice = Number(String(op?.price ?? "").trim().replace(",", "."));
+    if (!oname) return { ok: false, message: `Ponle nombre al paquete ${n + 1}.` };
+    if (!(String(op?.price ?? "").trim() && Number.isFinite(oprice) && oprice >= 0 && oprice <= 100000)) return { ok: false, message: `El precio del paquete «${oname}» va de S/ 0 a S/ 100,000 (IGV incluido).` };
+    if (options.some((x) => x.name.toLowerCase() === oname.toLowerCase())) return { ok: false, message: `Hay dos paquetes llamados «${oname}».` };
+    const id = /^[a-z0-9]{1,20}$/i.test(String(op?.id ?? "")) ? String(op.id) : Math.random().toString(36).slice(2, 10);
+    options.push({ id, name: oname, price: Math.round(oprice * 100) / 100, details: String(op?.details ?? "").trim().slice(0, 200) });
+  }
+  if (i.active && price == null && options.length === 0) return { ok: false, message: "Pon un precio o agrega paquetes antes de activarlo." };
   if (!(SERVICE_BILLINGS as string[]).includes(i.billing)) return { ok: false, message: "Elige cómo se cobra." };
   const minMonths = i.billing === "once" ? 0 : Math.round(Number(i.minMonths || 0));
   if (!(minMonths >= 0 && minMonths <= 36)) return { ok: false, message: "Meses mínimos: de 0 a 36." };
@@ -58,7 +70,8 @@ export async function saveService(i: ServiceInput): Promise<Result & { id?: stri
     name,
     summary: i.summary.trim().slice(0, 200),
     details: i.details.trim().slice(0, 4000),
-    price,
+    price: options.length ? null : price,
+    options,
     price_from: i.priceFrom,
     billing: i.billing,
     min_months: minMonths,

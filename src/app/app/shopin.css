@@ -28,7 +28,7 @@
 .shp-qr { width: 200px; height: 200px; align-self: center; background: #fff; border-radius: 12px; padding: 8px; border: 1px solid var(--a-border); }
 .shp-secret { font-family: ui-monospace, monospace; font-size: 13px; overflow-wrap: anywhere; background: var(--a-sunken); padding: 8px 10px; border-radius: 8px; }
 .shp-err { color: var(--a-red); margin: 0; font-weight: 600; }
-.st.activa { background: var(--a-green-bg); color: var(--a-green); }
+.st.activa { background: #15803D; color: #fff; }
 .st.piloto { background: var(--a-blue-bg); color: var(--a-blue); }
 .st.suspendida { background: var(--a-red-bg); color: var(--a-red); }
 .st.baja { background: var(--a-gray-bg); color: var(--a-gray); }
@@ -144,3 +144,10 @@
   .shp .a-tr.ai-packs, .shp .a-tr.ai-acts, .shp .a-tr.ai-use, .shp .a-tr.ai-mat { grid-template-columns: 1fr; }
   .shp .a-tr.head.ai-packs, .shp .a-tr.head.ai-acts, .shp .a-tr.head.ai-use, .shp .a-tr.head.ai-mat { display: none; }
 }
+.srv-opts { border: 1px solid var(--a-border); border-radius: 10px; padding: 12px; }
+.srv-opts legend { padding: 0 6px; }
+.srv-opt { display: grid; grid-template-columns: 1fr 140px; gap: 8px 12px; align-items: end; padding-bottom: 10px; border-bottom: 1px solid var(--a-border); }
+.srv-opt:last-of-type { border-bottom: 0; }
+.srv-opt .srv-opt-wide { grid-column: 1 / -1; }
+.srv-opt > button { justify-self: start; }
+@media (min-width: 760px) { .srv-opt { grid-template-columns: 1fr 140px 2fr auto; } .srv-opt .srv-opt-wide { grid-column: auto; } }
