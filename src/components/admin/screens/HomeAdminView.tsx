@@ -16,6 +16,8 @@ import { useOrdersFromDb } from "../AdminOrders";
 import { PlanBanner } from "../SubscriptionPanel";
 import { SeoHomeBanner } from "../SeoHomeBanner";
 import { CrmHomeBanner } from "../CrmHomeBanner";
+import { AskHomeCard } from "../ai/AskHomeCard";
+import { AiTip } from "../ai/AiTip";
 
 export function HomeAdminView() {
   const { bundle, demo } = useAdmin();
@@ -57,6 +59,8 @@ export function HomeAdminView() {
       <PlanBanner />
       <SeoHomeBanner />
       <CrmHomeBanner />
+      <AskHomeCard />
+      <div className="ai-tips"><AiTip kind="day" label="Resúmeme el día" busyLabel="Mirando tu día…" what="Tu Asesor IA mira tus ventas, pedidos abiertos, stock, reseñas y citas, y te dice en un minuto cómo va el día y qué atender primero." /></div>
       <div className="a-head">
         <div className="stack g1">
           <h1 className="a-h1">Hola, equipo</h1>
@@ -123,6 +127,7 @@ export function HomeAdminView() {
               </Link>
             ))}
             {!stock.length && <p className="a-cap">Todo con stock suficiente.</p>}
+            {stock.length > 0 && <AiTip kind="alert" label="¿Qué hago?" busyLabel="Pensando…" input={() => ({ text: `Inventario bajo: ${stock.slice(0, 8).map(({ p, label, cap }) => `${p.name} (${label}: ${cap})`).join("; ")}` })} what="Tu Asesor IA te explica qué significa cada aviso para tu negocio (cuánto te alcanza, qué se vende más) y los pasos concretos para resolverlo." />}
           </section>
         </div>
       </div>

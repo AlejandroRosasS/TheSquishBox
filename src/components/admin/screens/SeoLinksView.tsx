@@ -15,6 +15,7 @@ import { offSiteSteps, type LinkRow } from "@/lib/seo/links";
 import { presenceOf } from "@/lib/presence";
 import { quoteLinksAction, refreshLinksAction } from "@/app/admin/links-actions";
 import type { RefreshQuote } from "@/lib/seo/linksSync";
+import { AiMentions } from "../ai/AiWebCards";
 
 /** Admin › SEO › Enlaces: checklist «Fuera de tu web» (todos), referencia de Bing (Pro) y DataForSEO (Deluxe). */
 export function SeoLinksView() {
@@ -92,6 +93,7 @@ export function SeoLinksView() {
       </div>
       <SeoTabs current="/admin/seo/enlaces" />
       <PlanNote access={access} />
+      <AiMentions />
       {msg && <p className={msg.ok ? "a-cap" : "a-banner err"} role="status">{msg.text}</p>}
 
       <section className="a-card flush" aria-labelledby="off-h">

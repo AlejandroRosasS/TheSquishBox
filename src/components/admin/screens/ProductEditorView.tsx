@@ -20,6 +20,8 @@ import { Thumb } from "../PhotoPicker";
 import { AIDown, AIInstagram, AIPlus, AITrash, AIUp } from "../AdminIcons";
 import { HelpLink } from "../HelpLink";
 import { BuyQuestionsEditor, cleanBuyQuestions } from "../BuyQuestionsEditor";
+import { AiProductFicha } from "../ai/AiProductFicha";
+import { AiTip } from "../ai/AiTip";
 
 const LOW = 5;
 /** Títulos sugeridos para la descripción larga (se puede escribir cualquiera). */
@@ -289,6 +291,8 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
               </span>
             </div>
             <Locked label="Descripción" long value={p.description} synced={!!p.igSynced} onChange={(v) => edit({ description: v })} />
+            {!isNew && <AiProductFicha productId={p.id} synced={!!p.igSynced} onDescription={(v) => edit({ description: v })} />}
+            {!isNew && <AiTip kind="caption" label="Caption para Instagram" busyLabel="Escribiendo captions…" input={{ ref: p.id }} what="Tu Asesor IA escribe 3 captions para publicar este producto en Instagram, con el tono de tus últimos posts y hashtags, y te dice cuándo publicarlo." />}
             <div className="a-field">
               <label htmlFor="ed-badge">Etiqueta <span className="a-cap">(opcional, ej.: Favorito, Nuevo)</span></label>
               <input id="ed-badge" className="a-input" value={p.badge ?? ""} onChange={(e) => edit({ badge: e.target.value || undefined })} />
@@ -299,6 +303,7 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
 
           <section className="a-card" aria-labelledby="ed-price">
             <h2 className="a-h2" id="ed-price">Tipo de producto y precio</h2>
+            {!isNew && <AiTip kind="options" label="Ideas de opciones y precio" busyLabel="Pensando opciones…" input={{ ref: p.id }} what="Tu Asesor IA propone opciones (tamaños, packs, versión regalo) y una escalera de precios con su margen, comparando con tu línea y tus ventas." />}
             <div className="a-seg" role="radiogroup" aria-label="Tipo de producto" style={{ width: "100%" }}>
               <button className={!options ? "on" : ""} type="button" role="radio" aria-checked={!options} onClick={toSimple}>Precio único</button>
               <button className={options ? "on" : ""} type="button" role="radio" aria-checked={options} onClick={toOptions}>Con opciones</button>

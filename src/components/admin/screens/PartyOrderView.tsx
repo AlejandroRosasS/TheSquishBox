@@ -12,6 +12,7 @@ import { AdminPage, DemoNote } from "../AdminPage";
 import { AICheck, AIInfo, AIWhatsApp } from "../AdminIcons";
 import { waTo } from "./OrderView";
 import { ArrangementOrderDetail } from "@/custom-pages/configurador-arreglos/OrderDetail";
+import { AiTip } from "../ai/AiTip";
 
 /** Detalle de un pedido para fiesta (cotización) o de un mensaje del formulario de Contacto. Vive dentro de Pedidos: /admin/pedidos/<id>. */
 export function PartyOrderView({ id }: { id: string }) {
@@ -110,6 +111,7 @@ export function PartyOrderView({ id }: { id: string }) {
             <div className="a-field"><label htmlFor="q-d">Delivery estimado</label><div className="a-prefix"><span>S/</span><input id="q-d" inputMode="decimal" value={cur.deliveryFee} onChange={(e) => update(cur.id, { deliveryFee: e.target.value })} /></div></div>
           </div>
           <div className="a-field"><label htmlFor="q-n">Descripción de la propuesta</label><textarea id="q-n" className="a-textarea" value={cur.proposal} onChange={(e) => update(cur.id, { proposal: e.target.value })} /></div>
+          {(cur as { dbId?: string }).dbId && <AiTip key={cur.id} kind="proposal" label="Armar la propuesta" busyLabel="Armando la propuesta…" input={{ ref: (cur as { dbId?: string }).dbId }} onDraft={(t) => update(cur.id, { proposal: t })} what="Tu Asesor IA lee el pedido y arma 2 o 3 alternativas con productos y precios reales de tu catálogo, más el mensaje listo para mandar por WhatsApp." />}
           {cur.status === "nueva" && (
             <button className="a-btn" type="button" disabled={!price} onClick={() => { update(cur.id, { status: "cotizada" }); toast("Marcado como cotizado"); }}>Marcar como cotizado y enviar por WhatsApp</button>
           )}

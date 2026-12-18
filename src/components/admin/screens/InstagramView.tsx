@@ -16,6 +16,7 @@ import { withDefaults } from "@/lib/defaults";
 import { newsId, todayLima } from "@/lib/news";
 import type { IgPost } from "@/lib/admin/types";
 import type { NewsItem, Storefront } from "@/lib/types";
+import { AiTip } from "../ai/AiTip";
 
 type Tab = "all" | "new" | "done" | "content" | "news";
 
@@ -68,6 +69,7 @@ export function InstagramView() {
   return (
     <AdminPage title="Instagram" topRight={<button className="a-btn sm" type="button" aria-label="Sincronizar ahora" onClick={sync} disabled={syncing}><AIRefresh size="sm" /></button>}>
       <div className="a-head"><div className="stack g1"><h1 className="a-h1">Posts de Instagram</h1><p className="a-sub">Llegan solos. Elige cuáles se venden y conviértelos en producto.</p></div></div>
+      <div className="ai-tips"><AiTip kind="igIdeas" label="Ideas de posts" busyLabel="Pensando ideas…" what="Tu Asesor IA te da ideas de posts y reels para las próximas 2 semanas (con fechas de Perú y tus más vendidos) y captions listos con tu tono." /></div>
       <section className="a-card">
         {connected ? (
           <div className="ig-acct">

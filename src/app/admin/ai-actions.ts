@@ -28,7 +28,11 @@ import {
   setItemStatus,
   type AiState,
 } from "@/lib/ai/server";
+import { askBusiness, businessNumbers, customerMessage, explainSales, pushAdvice, recentChats, replyReview, reviewPlan, whoToWrite, type AskScreen, type ChatItem } from "@/lib/ai/biz";
+import type { FreeNumbers } from "@/lib/ai/metrics";
+import type { AiTip, AskAnswer, CustomerMessage, GeoCheck, MentionsPlan, PostRead, ProductDraft, PushAdvice, ReviewPlan, ReviewReply, SalesInsight, WritePick } from "@/lib/ai/config";
 import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
+import { TIP_KINDS, geoCheck, mentionsPlan, readPost, runTip, type TipInput, type TipKind } from "@/lib/ai/extra";
 
 /**
  * Admin › SEO › Asesor IA. Usar el asesor: Dueño o Administrador. Contratar, cambiar, cancelar: solo el Dueño
@@ -224,4 +228,126 @@ export async function aiLocalAction(local: Record<string, unknown>): Promise<AiR
   if ("ok" in m) return m;
   if (!local || typeof local !== "object") return { ok: false, message: "Local inválido." };
   return adviseLocal(ctxOf(m), local);
+}
+
+// ─────────── Fase A: el negocio habla ───────────
+
+/** Números gratis de Ventas y Reseñas (sin IA, todos los planes). */
+export async function businessNumbersAction(): Promise<{ ok: true; data: FreeNumbers } | { ok: false; message: string }> {
+  const m = await me();
+  if (typeof m === "string") return { ok: false, message: m };
+  try {
+    return { ok: true, data: await businessNumbers(m.tenantId) };
+  } catch {
+    return { ok: false, message: "No pudimos calcular los números ahora." };
+  }
+}
+
+/** «Pregúntale a tu negocio». */
+export async function aiAskAction(question: string, history: { q: string; a: string }[], screen: AskScreen | null): Promise<AiRes<AskAnswer & { credits: number; id: number | null }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  const q = txt(question, 600).trim();
+  if (q.length < 3) return { ok: false, message: "Escribe tu pregunta." };
+  const h = Array.isArray(history) ? history.slice(-4).map((x) => ({ q: txt(x?.q, 600), a: txt(x?.a, 2000) })).filter((x) => x.q && x.a) : [];
+  const s = screen && typeof screen.path === "string" ? { path: txt(screen.path, 120), title: txt(screen.title, 80) } : null;
+  return askBusiness(ctxOf(m), q, h, s);
+}
+
+/** Preguntas guardadas (sin costo). */
+export async function aiChatsAction(): Promise<{ ok: true; data: ChatItem[] } | { ok: false; message: string }> {
+  const m = await manager();
+  if (typeof m === "string") return { ok: false, message: m };
+  return { ok: true, data: await recentChats(m.tenantId) };
+}
+
+export async function aiSalesAction(): Promise<AiRes<SalesInsight & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return explainSales(ctxOf(m));
+}
+
+export async function aiPushAction(): Promise<AiRes<PushAdvice & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return pushAdvice(ctxOf(m));
+}
+
+export async function aiReviewPlanAction(): Promise<AiRes<ReviewPlan & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return reviewPlan(ctxOf(m));
+}
+
+const UUID = /^[0-9a-f-]{36}$/i;
+
+export async function aiMessageAction(orderId: string): Promise<AiRes<CustomerMessage & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (typeof orderId !== "string" || !UUID.test(orderId)) return { ok: false, message: "Pedido inválido." };
+  return customerMessage(ctxOf(m), orderId);
+}
+
+export async function aiReplyAction(reviewId: string): Promise<AiRes<ReviewReply & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (typeof reviewId !== "string" || !UUID.test(reviewId)) return { ok: false, message: "Reseña inválida." };
+  return replyReview(ctxOf(m), reviewId);
+}
+
+/** ¿Se muestran los botones IA? Con el asesor apagado en Shopin y sin pack, no hay nada que vender. */
+export async function aiVisibleAction(): Promise<{ show: boolean; active: boolean }> {
+  const m = await manager();
+  if (typeof m === "string") return { show: false, active: false };
+  const db = serviceClient();
+  const cfg = await aiConfig(db);
+  const { ready, status } = await aiStatus(db, m.tenantId, cfg);
+  return { show: ready && (cfg.enabled || status.active), active: ready && status.active };
+}
+
+/** Clientes › «¿A quién le escribo esta semana?». */
+export async function aiWhoToWriteAction(): Promise<AiRes<{ headline: string; picks: WritePick[]; credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return whoToWrite(ctxOf(m));
+}
+
+/** Productos › editor: «✦ Escribir la ficha» (descripción, títulos para Google y preguntas frecuentes). */
+export async function aiFichaAction(productId: string): Promise<AiRes<ProductDraft & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (typeof productId !== "string" || !productId || productId.length > 200) return { ok: false, message: "Producto inválido." };
+  const r = await draftProduct(ctxOf(m), productId);
+  return r.ok ? { ok: true, message: r.message, data: r.data } : r;
+}
+
+/** Instagram › Convertir en producto: «✦ Leer el post con IA». */
+export async function aiPostAction(caption: string, img: string): Promise<AiRes<PostRead & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return readPost(ctxOf(m), txt(caption, 4000), txt(img, 1000));
+}
+
+/** Consejos rápidos de cada menú (un solo formato). */
+export async function aiTipAction(kind: TipKind, input: TipInput = {}): Promise<AiRes<AiTip & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (!TIP_KINDS.includes(kind)) return { ok: false, message: "Consejo inválido." };
+  const clean: TipInput = { ref: input?.ref ? txt(input.ref, 200) : undefined, text: input?.text ? txt(input.text, 2000) : undefined, data: input?.data };
+  if (clean.data !== undefined && JSON.stringify(clean.data).length > 60_000) return { ok: false, message: "Demasiados datos para un consejo." };
+  return runTip(ctxOf(m), kind, clean);
+}
+
+/** SEO › Qué mejorar: «¿Qué dice ChatGPT de mi tienda?» (búsqueda web). */
+export async function aiGeoAction(): Promise<AiRes<GeoCheck & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return geoCheck(ctxOf(m));
+}
+
+/** SEO › Enlaces: «Dónde conseguir menciones» (búsqueda web). */
+export async function aiMentionsAction(): Promise<AiRes<MentionsPlan & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return mentionsPlan(ctxOf(m));
 }

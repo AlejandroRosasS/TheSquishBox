@@ -12,6 +12,7 @@ import { AIBell, AIPlus, AISearch } from "../AdminIcons";
 import { useInventory } from "../AdminInventory";
 import { useToday } from "@/lib/useToday";
 import { OrdersBoard, LANE_ORDER, isStale, partyGroup, useNow, type Group } from "./OrdersBoard";
+import { AiTip } from "../ai/AiTip";
 
 export const orderTotal = (o: DemoOrder) => o.lines.reduce((s, l) => s + l.price * l.qty, 0) + o.deliveryFee;
 
@@ -105,6 +106,7 @@ export function OrdersView() {
           <div className="a-search"><AISearch size="sm" /><input placeholder="Buscar por N.º, cliente o celular" aria-label="Buscar pedidos" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         </div>
       </div>
+      <div className="ai-tips"><AiTip kind="pending" label="Ordenar mis pendientes" busyLabel="Ordenando…" what="Tu Asesor IA ordena tus pedidos abiertos por urgencia (fecha, pago y estado) y te dice qué hacer primero con cada uno." /></div>
       <div className="kb-bar">
         <div className="kb-show" role="group" aria-label="Estados que se muestran">
           <span className="a-cap">Mostrar:</span>

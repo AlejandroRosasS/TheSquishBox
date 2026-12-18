@@ -12,6 +12,7 @@ import { AdminPage } from "../AdminPage";
 import { AIInstagram, AIPlus, AISearch } from "../AdminIcons";
 import { LineHeader } from "../LineHeader";
 import { PricesPanel } from "./PricesPanel";
+import { AiTip } from "../ai/AiTip";
 
 const TABS = [{ id: "productos", label: "Productos" }, { id: "precios", label: "Precios" }] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -112,6 +113,7 @@ export function ProductsView() {
           <Link className="a-btn primary" href="/admin/productos/nuevo"><AIPlus size="sm" />Producto nuevo</Link>
         </div>}
       </div>
+      {tab === "productos" && <div className="ai-tips"><AiTip kind="catalog" label="Revisar mi catálogo" busyLabel="Revisando tu catálogo…" what="Tu Asesor IA revisa todo tu catálogo: fotos que faltan, descripciones cortas, nombres poco claros, precios que no cuadran y productos que no se venden." /></div>}
 
       <div className="a-seg a-tabs" role="tablist" aria-label="Secciones de productos" onKeyDown={onTabKey}>
         {TABS.map((t) => (

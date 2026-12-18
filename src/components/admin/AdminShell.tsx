@@ -11,6 +11,7 @@ import { useBrandTenant } from "./useBrand";
 import { PANEL_SUBTITLE } from "@/lib/brand";
 import { useToday } from "@/lib/useToday";
 import { useRole } from "./useRole";
+import { AskPanel } from "./ai/AskPanel";
 import { useDb } from "./DbContext";
 import { canSee, isManager } from "@/lib/team/roles";
 import { AIMore, AISidebar, AIExternal, AIDown } from "./AdminIcons";
@@ -218,6 +219,7 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
         </div>
       </aside>
       {canSee(role, path || "/admin") ? children : <NoPermission />}
+      {isManager(role) && <AskPanel path={path} />}
       <nav className="a-tabbar" aria-label="Secciones">
         {tabs.map((i) => (
           <Link key={i.href} href={i.href} className={isOn(path, i) ? "on" : ""} aria-current={isOn(path, i) ? "page" : undefined}>

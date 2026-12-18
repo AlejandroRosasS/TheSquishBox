@@ -11,9 +11,12 @@ import { cleanSlug, slugProblem, takenSlugs } from "@/lib/admin/renameProduct";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { AdminPage, BackLink, Switch } from "../AdminPage";
 import { useIg } from "./useIg";
+import { aiPostAction } from "@/app/admin/ai-actions";
+import { AiBuyDialog } from "../AiBuyDialog";
+import { useAiCall, useAiVisible } from "../ai/useAiCall";
 
 /** slug: dirección elegida a mano (sin tocar = se sugiere desde el nombre). */
-type Item = { name: string; slug?: string; line: string; mode: "stock" | "none"; vars: { label: string; price: string; cost: string; qty: number }[] };
+type Item = { name: string; slug?: string; line: string; mode: "stock" | "none"; vars: { label: string; price: string; cost: string; qty: number }[]; description?: string; aiNote?: string };
 
 
 export function ConvertView() {
@@ -34,6 +37,26 @@ export function ConvertView() {
   const set = (id: string, patch: Partial<Item>) => setItems((s) => ({ ...s, [id]: { ...get(id), ...patch } }));
   const setVar = (id: string, i: number, patch: Partial<Item["vars"][number]>) => set(id, { vars: get(id).vars.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
   const pct = (p: string, c: string) => { const a = parseFloat(p), b = parseFloat(c); return a > 0 && b >= 0 ? `${Math.round(((a - b) / a) * 100)}%` : null; };
+  const { busy: aiBusy, err: aiErr, ref: aiRef, call: aiCall } = useAiCall();
+  const aiShow = useAiVisible()?.show ?? false;
+  const [reading, setReading] = useState("");
+  /** «✦ Leer el post con IA»: nombre, línea, opciones y descripción. Los precios solo si el post los dice. */
+  const readPost = async (p: (typeof posts)[number]) => {
+    setReading(p.id);
+    const r = await aiCall(() => aiPostAction(p.caption ?? "", p.img ?? ""));
+    setReading("");
+    if (!r?.ok || !r.data) return;
+    const d = r.data;
+    const old = get(p.id);
+    set(p.id, {
+      name: d.name || old.name,
+      line: d.line || old.line,
+      // Si el asesor no ve precio, se mantiene el que ya estaba escrito.
+      vars: d.variants.map((v, i) => ({ label: v.label, price: v.price != null ? String(v.price) : old.vars[i]?.price ?? "", cost: old.vars[i]?.cost ?? "", qty: old.vars[i]?.qty ?? 0 })),
+      description: d.description,
+      aiNote: `${d.why ? `${d.why} ` : ""}Usó ${d.credits} créditos.`,
+    });
+  };
   const missingPrice = selected.some((p) => get(p.id).vars.some((v) => !(parseFloat(v.price) > 0)));
 
   const commit = (status: AdminProduct["status"]) => {
@@ -62,6 +85,11 @@ export function ConvertView() {
         mode: it.mode,
         vars: it.vars.map((v) => ({ label: v.label, price: parseFloat(v.price) || 0, qty: v.qty })),
       });
+      if (it.description) {
+        // Descripción escrita con IA: ya no se pisa con el texto del post.
+        product.description = it.description;
+        product.igSynced = false;
+      }
       costs[id] = Object.fromEntries(product.variants.map((v, i) => [v.id, parseFloat(it.vars[i].cost) || 0]));
       newProducts.push(product);
     });
@@ -95,6 +123,20 @@ export function ConvertView() {
                   <span className="a-cap">Te la sugerimos desde el nombre: cámbiala por palabras que la gente buscaría.</span>
                 </div>
                 {p.caption && <div className="cap">{p.caption}</div>}
+                {aiShow && (
+                  <div className="stack g2">
+                    <div><button type="button" className="a-btn sm ai-btn" disabled={aiBusy} onClick={() => readPost(p)}>{reading === p.id ? "Leyendo el post…" : it.description ? "✦ Leer otra vez" : "✦ Leer el post con IA"}</button></div>
+                    {reading === "" && aiErr && <p className="a-err" role="status">{aiErr}</p>}
+                    {it.description && (
+                      <div className="a-field">
+                        <label htmlFor={`d-${p.id}`}>Descripción escrita con IA</label>
+                        <textarea id={`d-${p.id}`} className="a-input" rows={5} value={it.description} onChange={(e) => set(p.id, { description: e.target.value })} />
+                        <span className="a-cap">Reemplaza el texto del post en la ficha. {it.aiNote}</span>
+                        <div><button type="button" className="a-btn sm ghost" onClick={() => set(p.id, { description: undefined, aiNote: undefined })}>Usar el texto del post</button></div>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="g4c">
                   {it.vars.map((v, i) => (
                     <div key={`p${i}`} className="a-field"><label htmlFor={`p-${p.id}-${i}`}>Precio {v.label}</label><div className="a-prefix"><span>S/</span><input id={`p-${p.id}-${i}`} inputMode="decimal" value={v.price} placeholder="0" onChange={(e) => setVar(p.id, i, { price: e.target.value })} /></div></div>
@@ -138,6 +180,7 @@ export function ConvertView() {
           </div>
         </div>
       )}
+      <AiBuyDialog ref={aiRef} what="Tu Asesor IA lee el post (texto y foto) y llena el nombre, la línea, las opciones y una descripción que vende. Los precios solo si el post los dice." />
     </AdminPage>
   );
 }

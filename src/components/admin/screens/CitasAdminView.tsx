@@ -17,6 +17,7 @@ import { isManager } from "@/lib/team/roles";
 import { fullAddress, localesOf } from "@/lib/locales";
 import { partyCode } from "@/lib/db/orders";
 import { formatPrice } from "@/lib/format";
+import { AiTip } from "../ai/AiTip";
 import {
   APPT_STATUS_LABEL, BOOK_ROUTE, MODALITY_LABEL, agendaProblems, fmtDay, fmtMinutes, fmtTime, fmtWhen, limaDate, limaTime, newAgenda,
   type Agenda, type AgendaType, type AppointmentStatus, type Modality,
@@ -55,6 +56,7 @@ export function CitasAdminView() {
         <h1 className="a-h1">Citas</h1>
         <p className="a-sub">Tus clientes reservan solos en la tienda, viendo solo las horas libres. Aquí confirmas, cancelas y marcas quién vino.</p>
       </div>
+      {manager && <div className="ai-tips" style={{ marginTop: 12 }}><AiTip kind="agenda" label="Cómo llenar mi agenda" what="Tu Asesor IA mira tus citas de los últimos meses y las próximas, y te da ideas concretas para llenar los huecos, con un mensaje listo para invitar a tus clientes." /></div>}
       {c.missing && <div className="a-banner warn" role="alert" style={{ marginTop: 16 }}><span>Falta activar las citas en la base: corre la migración <b>0033_appointments.sql</b> en Supabase.</span></div>}
       {c.error && <div className="a-banner warn" role="alert" style={{ marginTop: 16 }}><span>{c.error}</span></div>}
 

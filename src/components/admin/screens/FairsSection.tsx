@@ -7,6 +7,7 @@ import { limaToday } from "@/lib/sales/pricer";
 import { useAdmin } from "../AdminContext";
 import { useFairs } from "../AdminFairs";
 import { AIPlus, AITrash } from "../AdminIcons";
+import { AiTip } from "../ai/AiTip";
 
 /** Una línea vendida en feria, ya filtrada por línea/campaña. `fair` = id de la feria vigente ese día ("" = ninguna). */
 export type FairRow = { fair: string; rev: number; cost: number; units: number };
@@ -134,6 +135,7 @@ export function FairsSection({ rows, unassigned }: { rows: FairRow[]; /** Ventas
               <div><span className="a-cap">Costos fijos</span><b className="money">{fixed ? `− ${moneyShort(fixed)}` : moneyShort(0)}</b><span className="a-cap">{f.costs.length ? f.costs.map((c) => `${c.label} ${moneyShort(c.amount)}`).join(" · ") : "Sin costos cargados"}</span></div>
               <div style={{ background: net >= 0 ? "#E4F2E7" : "#FBE9E7" }}><span className="a-cap">Contribución neta</span><b className="money">{net < 0 ? "− " : ""}{moneyShort(Math.abs(net))}</b><span className="a-cap">{net < 0 ? "− " : ""}{moneyShort(Math.abs(net) / fairDays(f))} por día</span></div>
             </div>
+            {a.length > 0 && <AiTip kind="fair" label="¿Valió la pena?" busyLabel="Sacando cuentas…" input={{ ref: f.id }} what="Tu Asesor IA saca las cuentas de la feria (ventas, costo de productos, stand y movilidad), el ticket promedio y te dice si conviene repetirla y qué cambiar." />}
           </div>
         );
       })}

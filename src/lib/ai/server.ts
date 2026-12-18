@@ -145,7 +145,7 @@ export async function aiStatus(db: SupabaseClient, tenantId: string, cfg: AiConf
   };
 }
 
-async function recordUsage(db: SupabaseClient, tenantId: string, userId: string | null, action: AiActionId, model: string, r: ClaudeJson<unknown>, billable: boolean): Promise<number> {
+export async function recordUsage(db: SupabaseClient, tenantId: string, userId: string | null, action: AiActionId, model: string, r: ClaudeJson<unknown>, billable: boolean): Promise<number> {
   if (!r.usage) return 0;
   const credits = creditsFor(r.costUsd ?? 0);
   await db.from("ai_usage").insert({
@@ -303,10 +303,10 @@ async function stateMaturity(db: SupabaseClient, tenantId: string, config: AiCon
 
 // ─────────── Acciones ───────────
 
-type Ctx = { tenantId: string; slug: string; userId: string | null };
+export type Ctx = { tenantId: string; slug: string; userId: string | null };
 
 /** Revisa que haya suscripción activa y créditos para la acción (las gratis solo necesitan la suscripción). */
-async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean, diagnosis = false): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
+export async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean, diagnosis = false): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
   const cfg = await aiConfig(db);
   const { ready, status } = await aiStatus(db, c.tenantId, cfg);
   if (!ready) return { ok: false, message: MISSING_0046 };
@@ -399,7 +399,7 @@ export async function editProfile(tenantId: string, p: AiProfileData): Promise<R
 }
 
 /** Texto SEO de un producto (borrador para aplicar). */
-export async function draftProduct(c: Ctx, productId: string): Promise<Result> {
+export async function draftProduct(c: Ctx, productId: string): Promise<Result<ProductDraft & { credits: number }>> {
   const db = serviceClient();
   const g = await gate(db, c, "product", false);
   if (!g.ok) return g;
@@ -414,7 +414,7 @@ export async function draftProduct(c: Ctx, productId: string): Promise<Result> {
   if (!r.ok) return r;
   const { error } = await db.from("ai_items").insert({ tenant_id: c.tenantId, kind: "product", target: p.id, content: r.data, credits, created_by: c.userId });
   if (error) return { ok: false, message: missing(error.message) };
-  return { ok: true, message: `Listo: textos de «${p.name}» para revisar (${credits} créditos).` };
+  return { ok: true, message: `Listo: textos de «${p.name}» para revisar (${credits} créditos).`, data: { ...r.data, credits } };
 }
 
 /** Informe interpretado de los últimos 28 días. */
@@ -688,7 +688,7 @@ export async function draftTexts(c: Ctx, section: { title: string; where: string
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 
 /** Solo fotos de la marca en el almacenamiento de Shopin (nada de URLs de afuera). */
-function photoUrl(slug: string, src: string): string | null {
+export function photoUrl(slug: string, src: string): string | null {
   if (!SUPABASE_URL) return null;
   try {
     const u = new URL(src);

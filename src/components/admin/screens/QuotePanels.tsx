@@ -14,6 +14,8 @@ import Link from "next/link";
 import { dayLabel } from "../AdminSales";
 import { Thumb } from "../PhotoPicker";
 import { AIBox, AIClose, AIPlus, AISearch, AITrash, AIUndo, AIWhatsApp } from "../AdminIcons";
+import { AiTip } from "../ai/AiTip";
+import { supplySummary } from "../ai/invData";
 
 const money = (n: number) => formatPrice(Math.round(n * 100) / 100);
 const parse = (s: string): number | null => {
@@ -386,6 +388,7 @@ function QuoteBuilder({ draft, setDraft, today, states }: { draft: Draft; setDra
   const { catalog } = useAdminCatalog();
   const { recipe, supplies, avg, rules } = useCosting(states);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState("");
   const d = draft;
   const set = (patch: Partial<Draft>) => setDraft({ ...d, ...patch });
 
@@ -436,6 +439,13 @@ function QuoteBuilder({ draft, setDraft, today, states }: { draft: Draft; setDra
   return (
     <section className="a-card" aria-labelledby="qb-h">
       <div className="a-card-h"><h2 className="a-h2" id="qb-h">{d.id ? "Editar cotización" : "Nueva cotización"}</h2><button className="a-btn ghost sm" type="button" onClick={() => setDraft(null)} aria-label="Cerrar"><AIClose size="sm" /></button></div>
+      {!d.id && (
+        <div className="a-field">
+          <label htmlFor="qb-ask">¿Qué pidió el cliente? <span className="a-cap">(para cotizar con IA)</span></label>
+          <textarea id="qb-ask" className="a-textarea" rows={2} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Ej.: arreglo de 20 rosas rojas con follaje en caja, para el sábado" />
+          <AiTip kind="quote" label="Cotizar este pedido" busyLabel="Armando la receta…" input={() => (ask.trim() ? { text: ask.trim(), data: { insumos: supplySummary(inv.data, states), reglasDePrecio: rules } } : null)} what="Tu Asesor IA lee lo que pidió el cliente y arma la receta con tus insumos reales (cantidades y costo con merma), el precio con tus reglas de margen y el mensaje para el cliente." />
+        </div>
+      )}
       <div className="a-grid3">
         <div className="a-field"><label htmlFor="qb-t">Nombre</label><input id="qb-t" className="a-input" autoFocus={!d.id} value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="Ej.: Boda Pérez" /></div>
         <div className="a-field"><label htmlFor="qb-c">Cliente</label><input id="qb-c" className="a-input" value={d.client} onChange={(e) => set({ client: e.target.value })} placeholder="Opcional" /></div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Respuesta de un botón IA del admin (ver src/app/admin/ai-actions.ts). */
 export type AiRes<T> = { ok: boolean; message: string; data?: T; needsPack?: boolean };
@@ -42,4 +42,17 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Si se muestran los botones IA (asesor prendido en Shopin o pack activo). Una sola consulta por carga del panel. */
+let visibleOnce: Promise<{ show: boolean; active: boolean }> | null = null;
+export function useAiVisible(): { show: boolean; active: boolean } | null {
+  const [v, setV] = useState<{ show: boolean; active: boolean } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    visibleOnce ??= import("@/app/admin/ai-actions").then((m) => m.aiVisibleAction()).catch(() => ({ show: false, active: false }));
+    void visibleOnce.then((x) => alive && setV(x));
+    return () => { alive = false; };
+  }, []);
+  return v;
 }
