@@ -208,6 +208,11 @@ export async function applyServicePaid(db: SupabaseClient, p: Paid, charge?: Cul
       updated_at: now,
     })
     .eq("id", o.id);
+  // Diagnóstico de tienda del Asesor IA (pago único): habilita la bienvenida y cierra el pedido.
+  if (!recurring) {
+    const { aiDiagnosisPaid } = await import("@/lib/ai/billing");
+    await aiDiagnosisPaid(db, o.id as number).catch(() => {});
+  }
   const label = charge ? cardLabel(charge) : "";
   await notifyBilling(db, o.tenant_id, "srv_paid", charge?.id ?? `attempt-${p.invoice_id}`, `Recibo: ${o.name} · ${soles(Number(p.amount))}`, [
     `Cobramos ${soles(Number(p.amount))} (IGV incluido)${label ? ` a tu tarjeta ${label}` : ""} por el servicio «${o.name}».`,

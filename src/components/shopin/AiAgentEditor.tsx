@@ -102,6 +102,23 @@ export function AiConfigEditor({ initial, canEdit }: { initial: AiConfig; canEdi
         <span>Bienvenida por cuenta de Shopin: la primera evaluación y el perfil de la marca no descuentan créditos</span>
       </label>
 
+      <h3 className="a-h3">Diagnóstico de tienda (pago único)</h3>
+      <label className="row g2" style={{ minHeight: 44, alignItems: "center" }}>
+        <input type="checkbox" checked={v.diagnosis.enabled} disabled={off} onChange={(e) => setV({ ...v, diagnosis: { ...v.diagnosis, enabled: e.target.checked } })} />
+        <span>Se vende en cualquier plan: evaluación, preguntas, perfil de la marca y plan de 30 días, sin contratar un pack</span>
+      </label>
+      <div className="plan-edit">
+        <div className="a-field">
+          <label htmlFor="ai-dp">Precio (S/ con IGV)</label>
+          <input id="ai-dp" className="a-input" inputMode="decimal" value={v.diagnosis.price} disabled={off} onChange={(e) => setV({ ...v, diagnosis: { ...v.diagnosis, price: numOr(e.target.value, v.diagnosis.price) } })} />
+        </div>
+        <div className="a-field">
+          <label htmlFor="ai-dd">Días para descontarlo de un pack (0 = sin descuento)</label>
+          <input id="ai-dd" className="a-input" inputMode="numeric" value={v.diagnosis.creditDays} disabled={off} onChange={(e) => setV({ ...v, diagnosis: { ...v.diagnosis, creditDays: numOr(e.target.value, v.diagnosis.creditDays) } })} />
+        </div>
+      </div>
+      <p className="a-cap">Si la marca contrata un pack dentro de esos días, el precio del diagnóstico se descuenta una vez del primer mes. Quien contrata un pack directo tiene la bienvenida incluida.</p>
+
       <h3 className="a-h3">Modelo y estimado por acción</h3>
       <p className="a-cap">El estimado es lo que ve la marca antes de usar la acción; siempre se descuenta lo real.</p>
       <div className="a-table" role="table" aria-label="Modelo por acción">

@@ -60,6 +60,8 @@ export type AiConfig = {
   commitmentMonths: number;
   /** Bienvenida (evaluación y perfil) sin descontar créditos la primera vez. */
   freeOnboarding: boolean;
+  /** Diagnóstico de tienda de pago único (cualquier plan): evaluación + preguntas + perfil + plan de 30 días. */
+  diagnosis: { enabled: boolean; price: number; creditDays: number };
   /** Tipo de cambio para calcular (con colchón por comisión del banco e IGV de servicios del exterior). */
   fx: number;
   models: Record<AiActionId, AiModelId>;
@@ -80,6 +82,7 @@ export const DEFAULT_AI: AiConfig = {
   exitMonths: 2,
   commitmentMonths: 12,
   freeOnboarding: true,
+  diagnosis: { enabled: true, price: 9.9, creditDays: 30 },
   fx: 3.65,
   models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5" },
   estimate: { evaluate: 60, profile: 15, product: 4, report: 12 },
@@ -116,6 +119,14 @@ export function aiConfigFrom(raw: unknown): AiConfig {
     exitMonths: Math.round(num(r.exitMonths, DEFAULT_AI.exitMonths, 0, 12)),
     commitmentMonths: Math.round(num(r.commitmentMonths, DEFAULT_AI.commitmentMonths, 1, 36)),
     freeOnboarding: r.freeOnboarding !== false,
+    diagnosis: (() => {
+      const d = (r.diagnosis && typeof r.diagnosis === "object" ? r.diagnosis : {}) as Record<string, unknown>;
+      return {
+        enabled: d.enabled !== false,
+        price: num(d.price, DEFAULT_AI.diagnosis.price, 3, 10000),
+        creditDays: Math.round(num(d.creditDays, DEFAULT_AI.diagnosis.creditDays, 0, 365)),
+      };
+    })(),
     fx: num(r.fx, DEFAULT_AI.fx, 1, 20),
     models: Object.fromEntries(ids.map((id) => [id, isModel(m[id]) ? m[id] : DEFAULT_AI.models[id]])) as Record<AiActionId, AiModelId>,
     estimate: Object.fromEntries(ids.map((id) => [id, Math.round(num(e[id], DEFAULT_AI.estimate[id], 1, 10000))])) as Record<AiActionId, number>,
@@ -219,6 +230,8 @@ export type AiProfileRow = {
   plan: AiTask[];
   evaluatedAt: string | null;
 };
+/** Diagnóstico de pago único (0047): fecha de compra, precio pagado y si ya se descontó de un pack. */
+export type AiDiagnosis = { paidAt: string | null; price: number | null; credited: boolean };
 
 export type ProductDraft = { titleOptions?: { title: string; why: string }[]; seoTitle?: string; seoDescription: string; description: string; faqs: { q: string; a: string }[]; keywords: string[] };
 /** Opciones de título (los borradores viejos traían uno solo en seoTitle). */
@@ -227,3 +240,19 @@ export type ReportDraft = { headline: string; up: string[]; down: string[]; why:
 export type AiItem = { id: number; kind: "product" | "report"; target: string | null; status: "new" | "applied" | "discarded"; createdAt: string; credits: number; content: ProductDraft | ReportDraft };
 
 export const LEVEL_LABEL: Record<AiFinding["level"], string> = { alta: "Prioridad alta", media: "Prioridad media", baja: "Prioridad baja" };
+
+// ─────────── Diagnóstico ───────────
+
+/** Monto mínimo de un cobro con tarjeta (igual que src/lib/billing/math MIN_CHARGE). */
+const MIN_CHARGE_SOLES = 3;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Cuánto se descuenta del primer mes por un diagnóstico comprado hace poco (una sola vez). */
+export function diagnosisCredit(cfg: AiConfig, d: { paidAt: string | null; price: number | null; credited: boolean }, today: string, price: number): number {
+  if (!d.paidAt || d.credited || !d.price || cfg.diagnosis.creditDays <= 0) return 0;
+  const days = (Date.parse(`${today}T12:00:00-05:00`) - Date.parse(d.paidAt)) / 86_400_000;
+  if (days > cfg.diagnosis.creditDays) return 0;
+  // El primer cobro nunca baja del mínimo que acepta Culqi.
+  return r2(Math.max(0, Math.min(d.price, price - MIN_CHARGE_SOLES)));
+}
+

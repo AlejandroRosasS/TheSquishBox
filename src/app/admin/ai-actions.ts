@@ -5,7 +5,7 @@ import { currentMember } from "@/lib/instagram/auth";
 import { isRole, type Role } from "@/lib/team/roles";
 import { AI_PACK_IDS, type AiPackId, type AiProfileData } from "@/lib/ai/config";
 import { aiState, draftProduct, draftReport, editProfile, runEvaluation, saveAnswers, setItemStatus, type AiState } from "@/lib/ai/server";
-import { buyAgent, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
+import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
 
 /**
  * Admin › SEO › Asesor IA. Usar el asesor: Dueño o Administrador. Contratar, cambiar, cancelar: solo el Dueño
@@ -49,6 +49,13 @@ export async function aiBuyAction(pack: string, mode: string): Promise<Res> {
   if (typeof m === "string") return { ok: false, message: m };
   if (!isPack(pack) || (mode !== "monthly" && mode !== "annual")) return { ok: false, message: "Elige un pack y una modalidad." };
   return buyAgent(m.tenantId, m.userId, pack, mode);
+}
+
+/** Diagnóstico de tienda (pago único, cualquier plan). Solo dueños. */
+export async function aiDiagnosisAction(): Promise<Res> {
+  const m = await owner();
+  if (typeof m === "string") return { ok: false, message: m };
+  return buyDiagnosis(m.tenantId, m.userId);
 }
 
 export async function aiChangePackAction(pack: string): Promise<Res> {
