@@ -17,7 +17,7 @@ async function ownerOnly(): Promise<{ ok: true; userId: string } | { ok: false; 
   return { ok: true, userId: a.userId };
 }
 
-const missing = (m: string) => (/options/.test(m) ? "Falta correr la migración 0050_service_options.sql en Supabase." : /service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
+const missing = (m: string) => (/quote/.test(m) ? "Falta correr la migración 0051_service_quote.sql en Supabase." : /options/.test(m) ? "Falta correr la migración 0050_service_options.sql en Supabase." : /service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
 
 export type ServiceInput = {
   id?: string;
@@ -26,6 +26,7 @@ export type ServiceInput = {
   details: string;
   price: string;
   options: { id: string; name: string; price: string; details: string }[];
+  quote: boolean;
   priceFrom: boolean;
   billing: string;
   minMonths: string;
@@ -58,7 +59,9 @@ export async function saveService(i: ServiceInput): Promise<Result & { id?: stri
     const id = /^[a-z0-9]{1,20}$/i.test(String(op?.id ?? "")) ? String(op.id) : Math.random().toString(36).slice(2, 10);
     options.push({ id, name: oname, price: Math.round(oprice * 100) / 100, details: String(op?.details ?? "").trim().slice(0, 200) });
   }
-  if (i.active && price == null && options.length === 0) return { ok: false, message: "Pon un precio o agrega paquetes antes de activarlo." };
+  const quote = i.quote === true;
+  if (quote) options.length = 0;
+  if (i.active && !quote && price == null && options.length === 0) return { ok: false, message: "Pon un precio, agrega paquetes o márcalo «Por cotizar» antes de activarlo." };
   if (!(SERVICE_BILLINGS as string[]).includes(i.billing)) return { ok: false, message: "Elige cómo se cobra." };
   const minMonths = i.billing === "once" ? 0 : Math.round(Number(i.minMonths || 0));
   if (!(minMonths >= 0 && minMonths <= 36)) return { ok: false, message: "Meses mínimos: de 0 a 36." };
@@ -70,8 +73,9 @@ export async function saveService(i: ServiceInput): Promise<Result & { id?: stri
     name,
     summary: i.summary.trim().slice(0, 200),
     details: i.details.trim().slice(0, 4000),
-    price: options.length ? null : price,
+    price: quote || options.length ? null : price,
     options,
+    quote,
     price_from: i.priceFrom,
     billing: i.billing,
     min_months: minMonths,

@@ -65,6 +65,13 @@ eq "servicios con pantalla propia no salen en el catálogo" "$(as_owner "select 
 eq "el pedido trae el paquete" "$(as_owner "select o->>'option' is null from jsonb_array_elements(public.tenant_services('uno')->'orders') o limit 1")" t
 eq "más de 8 paquetes no entra" "$(q -c "update public.platform_services set options = (select jsonb_agg(jsonb_build_object('id', g, 'name', g, 'price', 1)) from generate_series(1,9) g) where name = 'Sesión de fotos de producto'" 2>&1 | grep -c options_array)" 1
 
+echo "3c. Por cotizar (0051)"
+q -f supabase/migrations/0051_service_quote.sql >/dev/null
+q -f supabase/migrations/0051_service_quote.sql >/dev/null
+eq "activar sin precio sigue bloqueado si no es por cotizar" "$(q -c "update public.platform_services set active = true where name = 'WhatsApp Business'" 2>&1 | grep -c active_price)" 1
+q -c "update public.platform_services set active = true, quote = true where name = 'Diseño de logo y portada'"
+eq "por cotizar se activa sin precio y la marca lo ve" "$(as_owner "select count(*) from jsonb_array_elements(public.tenant_services('uno')->'catalog') e where e->>'name' = 'Diseño de logo y portada' and e->'price' = 'null'::jsonb")" 1
+
 echo "4. Entregas y cobros en el admin"
 q -c "insert into public.service_deliveries (order_id, tenant_id, title, url, delivered_on) values ($O, '$T1', 'Directorio Perú', 'https://ejemplo.pe/uno', '2026-12-20')"
 eq "la marca ve su entrega" "$(as_owner "select o->'deliveries'->0->>'title' from jsonb_array_elements(public.tenant_services('uno')->'orders') o")" "Directorio Perú"
