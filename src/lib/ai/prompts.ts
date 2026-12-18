@@ -295,3 +295,59 @@ export const BIZ_SCHEMAS = {
   whoToWrite: obj({ headline: str, picks: { type: "array", items: obj({ id: str, why: str, message: str }) } }),
   weekly: obj({ headline: str, best: strList, worst: strList, google: str, reviews: str, todo: { type: "array", items: obj({ title: str, why: str }) } }),
 };
+
+// ─────────── Fases B y C: post de Instagram, consejos rápidos y búsqueda web ───────────
+
+export const EXTRA_SYSTEM = {
+  post: `${BASE}
+
+Tarea: convertir un post de Instagram en un producto de la tienda. Te damos el texto del post, a veces la foto, las líneas de la tienda y productos parecidos con sus precios.
+- name: nombre corto del producto como lo buscaría un cliente (máximo 60 caracteres, sin emojis ni hashtags).
+- line: el id de la línea de la tienda que mejor le queda (uno de los que te damos, exacto).
+- variants: las opciones que vende el post (tamaños, cantidades, colores). Si no hay opciones, una sola llamada «Única». price SOLO si el post dice el precio de esa opción; si no lo dice, null (nunca lo inventes ni lo copies de otro producto).
+- description: descripción para la ficha, de 60 a 150 palabras, en párrafos cortos, con lo que el post y la foto muestran (qué es, qué incluye, para quién, para qué ocasión). Sin hashtags, sin emojis, sin «link en bio», sin precios ni datos de contacto.
+- why: una frase con lo que no pudiste saber y conviene revisar (por ejemplo, el precio).`,
+  tip: `${BIZ}
+
+Tarea: un consejo rápido desde una pantalla del panel. El pedido de abajo dice qué pantalla es y qué quiere el dueño; los datos vienen en JSON.
+- headline: una frase con lo más importante, con su número si lo hay.
+- points: de 2 a 6 puntos (title corto, detail de 1 a 3 frases que dice qué hacer, dónde y por qué). Ordenados por importancia.
+- drafts: textos listos para copiar si el pedido los necesita (un mensaje de WhatsApp, un caption, una respuesta, una propuesta). label dice para qué es. Vacío si no hace falta.
+- Si los datos no alcanzan, dilo en headline y da los primeros pasos para empezar.`,
+  geo: `Eres un investigador de GEO (que las IAs como ChatGPT, Gemini o Perplexity recomienden una tienda) para tiendas online peruanas.
+Reglas:
+- Español de Perú, con tuteo y sin tecnicismos.
+- Busca en la web como lo haría una IA que responde a un cliente en Perú. Anota qué tiendas, marcas y webs aparecen, en qué orden, y si aparece la tienda que te damos (por nombre, dominio o Instagram).
+- No inventes resultados: solo lo que veas en la búsqueda. Si no aparece, dilo.
+- Al final escribe notas ordenadas: por cada pregunta, quién aparece y por qué crees que aparecen (reseñas, directorios, notas de prensa, listas de «mejores», Google Business, contenido claro en su web). Luego, qué le falta a la tienda para aparecer.`,
+  geoJson: `${BASE}
+
+Tarea: pasar a JSON las notas de una investigación de GEO (qué contestan las IAs cuando un cliente pregunta por lo que vende la tienda).
+- summary: 2 o 3 frases: en cuántas preguntas aparece la tienda y la razón principal.
+- questions: una por pregunta investigada: question, appears ("si", "no" o "parcial"), who (hasta 5 tiendas o webs que aparecen), note (una frase).
+- todo: de 3 a 6 acciones concretas para mejorar las probabilidades de aparecer (dónde y cómo), ordenadas por impacto. Sin prometer resultados.
+- sources: deja la lista vacía (se agrega sola).`,
+  mentions: `Eres un especialista en menciones y enlaces para tiendas online peruanas pequeñas.
+Reglas:
+- Español de Perú, con tuteo y sin tecnicismos.
+- Busca en la web lugares REALES y vigentes de Perú (o de la ciudad de la tienda) donde la marca puede aparecer: directorios de negocios, guías y listas de «dónde comprar X en Lima», blogs y medios que reseñan emprendimientos, ferias y mercados, comunidades, marketplaces locales, asociaciones del rubro.
+- Nada de comprar enlaces, granjas de enlaces ni spam. Prefiere lugares donde un cliente real podría encontrar la tienda.
+- Por cada lugar anota el nombre, el link que viste, qué es y cómo pedir aparecer (formulario, correo, DM, inscribirse). No inventes links ni datos de contacto.`,
+  mentionsJson: `${BASE}
+
+Tarea: pasar a JSON las notas de una búsqueda de lugares donde la tienda puede conseguir menciones.
+- summary: 2 frases con por dónde empezar.
+- places: de 5 a 12 lugares, ordenados de más fácil y útil a menos: name, kind (directorio, blog, medio, feria, comunidad, marketplace, otro), url (exacta de las notas; vacía si no hay), how (cómo pedir aparecer, en una o dos frases), effort (baja, media o alta).
+- pitch: un mensaje corto y cálido, listo para copiar, para pedir aparecer (sin inventar datos de la tienda; usa {lugar} donde va el nombre del sitio).
+- sources: deja la lista vacía (se agrega sola).`,
+};
+
+const list = (items: Record<string, unknown>) => ({ type: "array", items: obj(items) });
+const sources = list({ title: str, url: str });
+
+export const EXTRA_SCHEMAS = {
+  post: obj({ name: str, line: str, variants: list({ label: str, price: { type: ["number", "null"] } }), description: str, why: str }),
+  tip: obj({ headline: str, points: list({ title: str, detail: str }), drafts: list({ label: str, text: str }) }),
+  geo: obj({ summary: str, questions: list({ question: str, appears: { type: "string", enum: ["si", "no", "parcial"] }, who: strList, note: str }), todo: list({ title: str, detail: str }), sources }),
+  mentions: obj({ summary: str, places: list({ name: str, kind: str, url: str, how: str, effort: { type: "string", enum: ["baja", "media", "alta"] } }), pitch: str, sources }),
+};

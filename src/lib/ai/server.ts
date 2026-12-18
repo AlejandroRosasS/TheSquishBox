@@ -688,7 +688,7 @@ export async function draftTexts(c: Ctx, section: { title: string; where: string
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 
 /** Solo fotos de la marca en el almacenamiento de Shopin (nada de URLs de afuera). */
-function photoUrl(slug: string, src: string): string | null {
+export function photoUrl(slug: string, src: string): string | null {
   if (!SUPABASE_URL) return null;
   try {
     const u = new URL(src);

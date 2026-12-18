@@ -105,7 +105,7 @@ export type ToolsCall = Omit<JsonCall, "task" | "image"> & {
   maxRounds?: number;
 };
 
-const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({ input: a.input + b.input, output: a.output + b.output, cacheWrite: a.cacheWrite + b.cacheWrite, cacheRead: a.cacheRead + b.cacheRead, webSearches: a.webSearches + b.webSearches });
+export const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({ input: a.input + b.input, output: a.output + b.output, cacheWrite: a.cacheWrite + b.cacheWrite, cacheRead: a.cacheRead + b.cacheRead, webSearches: a.webSearches + b.webSearches });
 
 /**
  * Claude usa herramientas de solo lectura (filtradas por la marca en el servidor) hasta tener la respuesta,
@@ -169,6 +169,60 @@ export async function claudeTools<T>(c: ToolsCall, apiKey?: string | null): Prom
       }
     }
     return { ok: false, message: "La pregunta necesitó demasiados datos. Prueba con algo más puntual.", usage, costUsd: usageCostUsd(c.model, usage) };
+  } catch (e) {
+    const costUsd = usageCostUsd(c.model, usage);
+    const u = usage.input || usage.output ? { usage, costUsd } : {};
+    if (e instanceof Anthropic.AuthenticationError) return { ok: false, message: "La llave de Claude no es válida: revísala en Shopin › Asesor IA.", ...u };
+    if (e instanceof Anthropic.RateLimitError) return { ok: false, message: "Claude está ocupado. Inténtalo en un minuto.", ...u };
+    if (e instanceof Anthropic.BadRequestError) return { ok: false, message: /credit|billing/i.test(e.message) ? "La cuenta de Claude se quedó sin saldo." : `Claude rechazó el pedido: ${e.message}`, ...u };
+    if (e instanceof Anthropic.APIError) return { ok: false, message: `Claude respondió con error ${e.status ?? ""}. Inténtalo de nuevo.`, ...u };
+    return { ok: false, message: "No pudimos conectar con Claude. Inténtalo de nuevo.", ...u };
+  }
+}
+
+// ─────────── Con búsqueda web (GEO y menciones) ───────────
+
+/**
+ * Investigación con la búsqueda web de Claude (herramienta del servidor, US$ 10 por 1,000 búsquedas). Devuelve notas
+ * en texto: la búsqueda web trae citas y las citas no se pueden mezclar con JSON estructurado, así que el JSON se arma
+ * después con `claudeJson` sobre estas notas.
+ */
+export async function claudeResearch(c: { model: AiModelId; system: string; context: string; task: string; maxSearches: number; maxTokens?: number }, apiKey?: string | null): Promise<{ ok: true; text: string; sources: { title: string; url: string }[]; usage: TokenUsage; costUsd: number } | { ok: false; message: string; usage?: TokenUsage; costUsd?: number }> {
+  const key = apiKey ?? (await anthropicKey());
+  if (!key) return { ok: false, message: "Falta la llave de Claude en Shopin › Asesor IA." };
+  const client = new Anthropic({ apiKey: key, timeout: 300_000, maxRetries: 2 });
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: [{ type: "text", text: c.context, cache_control: { type: "ephemeral" } }, { type: "text", text: c.task }] }];
+  let usage: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, webSearches: 0 };
+  const parts: string[] = [];
+  const sources = new Map<string, string>();
+  try {
+    // pause_turn: el servidor cortó su ciclo de búsquedas; se devuelve la respuesta tal cual y sigue solo.
+    for (let i = 0; i < 4; i++) {
+      const res = await client.messages
+        .stream({
+          model: c.model,
+          max_tokens: c.maxTokens ?? 12000,
+          output_config: { effort: "medium" },
+          system: [{ type: "text", text: c.system }],
+          tools: [{ type: "web_search_20260318", name: "web_search", max_uses: c.maxSearches, user_location: { type: "approximate", country: "PE", timezone: "America/Lima" } }],
+          messages,
+        })
+        .finalMessage();
+      usage = addUsage(usage, usageOf(res.usage));
+      for (const b of res.content) {
+        if (b.type === "text") {
+          parts.push(b.text);
+          for (const ct of b.citations ?? []) if (ct.type === "web_search_result_location" && ct.url) sources.set(ct.url, ct.title ?? ct.url);
+        }
+      }
+      if (res.stop_reason === "refusal") return { ok: false, message: "Claude no quiso responder esta vez.", usage, costUsd: usageCostUsd(c.model, usage) };
+      if (res.stop_reason !== "pause_turn") break;
+      messages.push({ role: "assistant", content: res.content });
+    }
+    const text = parts.join("").trim();
+    const costUsd = usageCostUsd(c.model, usage);
+    if (!text) return { ok: false, message: "La búsqueda no trajo resultados. Inténtalo de nuevo.", usage, costUsd };
+    return { ok: true, text, sources: [...sources.entries()].slice(0, 12).map(([url, title]) => ({ url, title })), usage, costUsd };
   } catch (e) {
     const costUsd = usageCostUsd(c.model, usage);
     const u = usage.input || usage.output ? { usage, costUsd } : {};

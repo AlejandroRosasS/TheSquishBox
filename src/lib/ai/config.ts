@@ -22,7 +22,7 @@ export type AiPack = { id: AiPackId; name: string; credits: number; monthly: num
 /** Acciones del asesor. `model` se elige en Shopin; `credits` es el estimado que se muestra antes de usarla. */
 export type AiActionId =
   | "evaluate" | "profile" | "product" | "report" | "category" | "seoText" | "fix" | "keywords" | "texts" | "photo" | "local"
-  | "ask" | "sales" | "push" | "message" | "reply" | "reviewPlan" | "weekly" | "whoToWrite";
+  | "ask" | "sales" | "push" | "message" | "reply" | "reviewPlan" | "weekly" | "whoToWrite" | "post" | "tip" | "geo" | "mentions";
 export const AI_ACTIONS: { id: AiActionId; label: string; hint: string }[] = [
   { id: "evaluate", label: "Evaluación inicial", hint: "Lee toda la tienda y Google, y arma el diagnóstico con preguntas para el dueño." },
   { id: "profile", label: "Perfil de la marca y plan de 30 días", hint: "Junta la evaluación con las respuestas del dueño." },
@@ -42,6 +42,10 @@ export const AI_ACTIONS: { id: AiActionId; label: string; hint: string }[] = [
   { id: "reply", label: "Responder una reseña", hint: "Reseñas: respuesta pública cálida; en las malas, disculpa y solución." },
   { id: "reviewPlan", label: "Plan para conseguir más reseñas", hint: "Reseñas: a quién pedírsela, cuándo y con qué mensaje." },
   { id: "whoToWrite", label: "¿A quién le escribo esta semana?", hint: "Clientes: elige de 5 a 10 clientes con permiso y escribe un mensaje para cada uno." },
+  { id: "post", label: "Leer un post de Instagram", hint: "Convertir en producto: nombre, línea, opciones y descripción desde el post (mira la foto)." },
+  { id: "tip", label: "Consejos rápidos del panel", hint: "Botones chicos de cada menú: resumen del día, pendientes, agenda, catálogo, precios, inventario, Instagram, políticas, reclamos, propuestas y cotizaciones." },
+  { id: "geo", label: "¿Qué dice ChatGPT de mi tienda?", hint: "Búsqueda web: 5 preguntas como las haría un cliente, quién aparece y qué falta para que recomienden la tienda." },
+  { id: "mentions", label: "Dónde conseguir menciones", hint: "Búsqueda web: directorios, blogs, medios y comunidades de Perú donde la marca puede aparecer." },
   { id: "weekly", label: "Tu semana con IA (Telegram)", hint: "Lunes 8:00, si la marca lo prende en Notificaciones. Se arma con la Batch API (mitad de precio)." },
 ];
 
@@ -105,8 +109,8 @@ export const DEFAULT_AI: AiConfig = {
   freeOnboarding: true,
   diagnosis: { enabled: true, price: 9.9, creditDays: 30 },
   fx: 3.65,
-  models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5", category: "claude-sonnet-5-5", seoText: "claude-sonnet-5-5", fix: "claude-sonnet-5-5", keywords: "claude-sonnet-5-5", texts: "claude-sonnet-5-5", photo: "claude-sonnet-5-5", local: "claude-sonnet-5-5", ask: "claude-sonnet-5-5", sales: "claude-sonnet-5-5", push: "claude-sonnet-5-5", message: "claude-haiku-5-5", reply: "claude-haiku-5-5", reviewPlan: "claude-sonnet-5-5", weekly: "claude-sonnet-5-5", whoToWrite: "claude-sonnet-5-5" },
-  estimate: { evaluate: 60, profile: 15, product: 4, report: 12, category: 5, seoText: 4, fix: 3, keywords: 4, texts: 4, photo: 2, local: 4, ask: 6, sales: 4, push: 4, message: 1, reply: 1, reviewPlan: 2, weekly: 3, whoToWrite: 4 },
+  models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5", category: "claude-sonnet-5-5", seoText: "claude-sonnet-5-5", fix: "claude-sonnet-5-5", keywords: "claude-sonnet-5-5", texts: "claude-sonnet-5-5", photo: "claude-sonnet-5-5", local: "claude-sonnet-5-5", ask: "claude-sonnet-5-5", sales: "claude-sonnet-5-5", push: "claude-sonnet-5-5", message: "claude-haiku-5-5", reply: "claude-haiku-5-5", reviewPlan: "claude-sonnet-5-5", weekly: "claude-sonnet-5-5", whoToWrite: "claude-sonnet-5-5", post: "claude-sonnet-5-5", tip: "claude-sonnet-5-5", geo: "claude-sonnet-5-5", mentions: "claude-sonnet-5-5" },
+  estimate: { evaluate: 60, profile: 15, product: 4, report: 12, category: 5, seoText: 4, fix: 3, keywords: 4, texts: 4, photo: 2, local: 4, ask: 6, sales: 4, push: 4, message: 1, reply: 1, reviewPlan: 2, weekly: 3, whoToWrite: 4, post: 2, tip: 3, geo: 12, mentions: 10 },
   maturity: DEFAULT_MATURITY,
 };
 
@@ -379,3 +383,25 @@ export type WeeklyReport = { headline: string; best: string[]; worst: string[]; 
 /** «¿A quién le escribo esta semana?»: a quién y con qué mensaje (el celular lo agrega el servidor después de Claude). */
 export type WhoToWrite = { headline: string; picks: { id: string; why: string; message: string }[] };
 export type WritePick = { name: string; phone: string; why: string; message: string };
+
+/** Convertir en producto: lo que el asesor lee del post (precios solo si el post los dice). */
+export type PostRead = { name: string; line: string; variants: { label: string; price: number | null }[]; description: string; why: string };
+
+/** Consejo rápido de cualquier menú (mismo formato para todos los botones chicos). */
+export type AiTip = { headline: string; points: { title: string; detail: string }[]; drafts: { label: string; text: string }[] };
+
+/** «¿Qué dice ChatGPT de mi tienda?»: preguntas de cliente, quién aparece y qué hacer. */
+export type GeoCheck = {
+  summary: string;
+  questions: { question: string; appears: "si" | "no" | "parcial"; who: string[]; note: string }[];
+  todo: { title: string; detail: string }[];
+  sources: { title: string; url: string }[];
+};
+
+/** «Dónde conseguir menciones». */
+export type MentionsPlan = {
+  summary: string;
+  places: { name: string; kind: string; url: string; how: string; effort: "baja" | "media" | "alta" }[];
+  pitch: string;
+  sources: { title: string; url: string }[];
+};

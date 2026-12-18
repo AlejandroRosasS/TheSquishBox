@@ -30,8 +30,9 @@ import {
 } from "@/lib/ai/server";
 import { askBusiness, businessNumbers, customerMessage, explainSales, pushAdvice, recentChats, replyReview, reviewPlan, whoToWrite, type AskScreen, type ChatItem } from "@/lib/ai/biz";
 import type { FreeNumbers } from "@/lib/ai/metrics";
-import type { AskAnswer, CustomerMessage, ProductDraft, PushAdvice, ReviewPlan, ReviewReply, SalesInsight, WritePick } from "@/lib/ai/config";
+import type { AiTip, AskAnswer, CustomerMessage, GeoCheck, MentionsPlan, PostRead, ProductDraft, PushAdvice, ReviewPlan, ReviewReply, SalesInsight, WritePick } from "@/lib/ai/config";
 import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
+import { TIP_KINDS, geoCheck, mentionsPlan, readPost, runTip, type TipInput, type TipKind } from "@/lib/ai/extra";
 
 /**
  * Admin › SEO › Asesor IA. Usar el asesor: Dueño o Administrador. Contratar, cambiar, cancelar: solo el Dueño
@@ -318,4 +319,35 @@ export async function aiFichaAction(productId: string): Promise<AiRes<ProductDra
   if (typeof productId !== "string" || !productId || productId.length > 200) return { ok: false, message: "Producto inválido." };
   const r = await draftProduct(ctxOf(m), productId);
   return r.ok ? { ok: true, message: r.message, data: r.data } : r;
+}
+
+/** Instagram › Convertir en producto: «✦ Leer el post con IA». */
+export async function aiPostAction(caption: string, img: string): Promise<AiRes<PostRead & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return readPost(ctxOf(m), txt(caption, 4000), txt(img, 1000));
+}
+
+/** Consejos rápidos de cada menú (un solo formato). */
+export async function aiTipAction(kind: TipKind, input: TipInput = {}): Promise<AiRes<AiTip & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (!TIP_KINDS.includes(kind)) return { ok: false, message: "Consejo inválido." };
+  const clean: TipInput = { ref: input?.ref ? txt(input.ref, 200) : undefined, text: input?.text ? txt(input.text, 2000) : undefined, data: input?.data };
+  if (clean.data !== undefined && JSON.stringify(clean.data).length > 60_000) return { ok: false, message: "Demasiados datos para un consejo." };
+  return runTip(ctxOf(m), kind, clean);
+}
+
+/** SEO › Qué mejorar: «¿Qué dice ChatGPT de mi tienda?» (búsqueda web). */
+export async function aiGeoAction(): Promise<AiRes<GeoCheck & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return geoCheck(ctxOf(m));
+}
+
+/** SEO › Enlaces: «Dónde conseguir menciones» (búsqueda web). */
+export async function aiMentionsAction(): Promise<AiRes<MentionsPlan & { credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return mentionsPlan(ctxOf(m));
 }
