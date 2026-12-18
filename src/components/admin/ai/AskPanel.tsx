@@ -103,7 +103,7 @@ export function AskPanel({ path }: { path: string }) {
   if (!visible) return null;
   return (
     <>
-      <button type="button" className="ai-fab" onClick={() => open()} aria-haspopup="dialog" title="Pregúntale a tu negocio">
+      <button type="button" className="ai-fab" onClick={() => open()} aria-haspopup="dialog" aria-label="Pregúntale a tu negocio" title="Pregúntale a tu negocio">
         <span aria-hidden="true">✦</span>
         <span className="ai-fab-txt">Pregúntale a tu negocio</span>
       </button>
