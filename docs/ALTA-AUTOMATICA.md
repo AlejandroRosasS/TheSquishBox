@@ -18,6 +18,10 @@ Site Verification API, Google Search Console API y Merchant API. En Analytics, l
 **Reseñas en Google (Places API):** activar **Places API (New)** en el mismo proyecto (necesita facturación activa) y crear una
 llave restringida a esa API como `GOOGLE_PLACES_API_KEY` en el proyecto shopin. Sin llave, Shopin prueba con la cuenta de servicio.
 Con eso, la Ficha busca la ficha de la marca en Google Maps y guarda el link de reseñas en Textos › Reseñas (paso «gbp-reviews»).
+Para que cada marca revise la ficha de sus locales (Admin › Tiendas físicas › «Revisar mi ficha de Google»), la llave va como
+**variable compartida** del team, enlazada a los proyectos de tienda (la cuenta de servicio solo está en shopin). La revisión solo lee la
+ficha pública (dirección, teléfono, sitio web, horario, fotos, reseñas) y la compara con la web; no edita el Perfil de Empresa
+(eso pide la Business Profile API, con aprobación de Google). Cuando todos los locales tienen ficha elegida, el paso «gbp» se marca solo.
 
 **Merchant Center:** una cuenta «Shopin» convertida a **cuenta avanzada** (store builder), con la cuenta de servicio como
 **Administrador**, y `MERCHANT_ACCOUNT_ID` (su ID) en el proyecto shopin. La primera vez, el botón registra el proyecto de Google Cloud

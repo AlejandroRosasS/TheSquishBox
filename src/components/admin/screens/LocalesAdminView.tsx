@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AiLocalAdvice } from "../ai/AiLocalAdvice";
+import { GbpCheck } from "../GbpCheck";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminPage, Switch } from "../AdminPage";
@@ -213,6 +214,7 @@ export function LocalesAdminView() {
                   local={l}
                   others={ids.filter((x) => x !== l.id)}
                   host={host}
+                  brandName={bundle.tenant.name}
                   count={cfg.items.length}
                   onChange={(patch) => {
                     setLocal(l.id, patch);
@@ -235,7 +237,7 @@ export function LocalesAdminView() {
   );
 }
 
-function LocalEditor({ local: l, others, host, count, onChange, onRemove }: { local: Local; others: string[]; host: string; count: number; onChange: (p: Partial<Local>) => void; onRemove: () => void }) {
+function LocalEditor({ local: l, others, host, brandName, count, onChange, onRemove }: { local: Local; others: string[]; host: string; brandName: string; count: number; onChange: (p: Partial<Local>) => void; onRemove: () => void }) {
   const [picker, setPicker] = useState(false);
   const [idDraft, setIdDraft] = useState(l.id);
   const p = `loc-${l.id}`;
@@ -375,6 +377,7 @@ function LocalEditor({ local: l, others, host, count, onChange, onRemove }: { lo
         <div className="row between g3"><div><span>Visible en la tienda</span><p className="a-cap">Apágalo para preparar un local antes de abrirlo.</p></div><Switch on={l.visible} onChange={(v) => onChange({ visible: v })} label="Local visible en la tienda" /></div>
       </fieldset>
 
+      <GbpCheck local={l} storeHost={host === "tutienda.com" ? "" : host} brandName={brandName} onChange={onChange} />
       <AiLocalAdvice local={l} />
 
       <div className="row between g2" style={{ flexWrap: "wrap" }}>
