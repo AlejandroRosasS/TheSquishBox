@@ -11,6 +11,7 @@ import { track } from "@/lib/analytics";
 import { kickAlerts, orderCode } from "@/lib/db/orders";
 import { CONTACT_ROUTE } from "@/lib/legal";
 import { bandRange, estimate, hue, type ArrangementPublic, type BandId, type PublicItem } from "./config";
+import { withBase } from "@/lib/basePath";
 
 const MAX_PHOTOS = 3;
 const money = (n: number) => formatPrice(n);
@@ -125,7 +126,7 @@ export function ArrangementBuilder({ data, title }: { data: ArrangementPublic; t
       fd.set("data", JSON.stringify({ band, palette, picks, idea, name, phone, email, date, district }));
       for (const p of photos) fd.append("photos", p.file);
       try {
-        const res = await fetch("/api/a-medida/configurador-arreglos", { method: "POST", body: fd });
+        const res = await fetch(withBase("/api/a-medida/configurador-arreglos"), { method: "POST", body: fd });
         const json = (await res.json().catch(() => ({}))) as { ok?: boolean; number?: number; message?: string };
         if (!res.ok || !json.ok || !json.number) throw new Error(json.message || "No pudimos enviar tu diseño. Inténtalo otra vez.");
         code = `A-${orderCode(json.number)}`;

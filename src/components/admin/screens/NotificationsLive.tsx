@@ -15,6 +15,7 @@ import { AIAlert, AIGear, AIMail, AITelegram, AIWhatsApp } from "../AdminIcons";
 import { useAiVisible } from "../ai/useAiCall";
 import { AiWeeklyNote } from "../ai/AiWeeklyNote";
 import { WaPacks } from "../WaPacks";
+import { withBase } from "@/lib/basePath";
 
 type Status = { server: boolean; ready: Record<ChannelKey, boolean>; bot: string | null; whatsappTemplate: boolean };
 type OutRow = { id: number; channel: ChannelKey; label: string; status: string; last_error: string | null; created_at: string; event: string; orders: { number: number; kind: string; party?: unknown } | null };
@@ -74,7 +75,7 @@ export function NotificationsLive() {
     void (async () => {
       const [docRes, st, ord] = await Promise.all([
         db.client.from("site_docs").select("body").eq("tenant_id", tenantId).eq("kind", "notifications").eq("stage", "published").maybeSingle(),
-        fetch("/api/alerts/status").then((r) => (r.ok ? (r.json() as Promise<Status>) : null)).catch(() => null),
+        fetch(withBase("/api/alerts/status")).then((r) => (r.ok ? (r.json() as Promise<Status>) : null)).catch(() => null),
         db.client.from("orders").select(ORDER_COLUMNS).eq("tenant_id", tenantId).eq("kind", "store").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (!alive) return;
@@ -111,7 +112,7 @@ export function NotificationsLive() {
       if (checking.current) return;
       checking.current = true;
       try {
-        const r = await fetch("/api/alerts/telegram/check", { method: "POST" });
+        const r = await fetch(withBase("/api/alerts/telegram/check"), { method: "POST" });
         const j = (await r.json().catch(() => ({}))) as { ok?: boolean; linked?: string[]; config?: unknown; message?: string };
         if (!j.ok) {
           if (manual) toast(j.message ?? "No se pudo revisar Telegram");
@@ -165,7 +166,7 @@ export function NotificationsLive() {
   const startTelegram = async () => {
     setBusy("tg-link");
     try {
-      const r = await fetch("/api/alerts/telegram/link", { method: "POST" });
+      const r = await fetch(withBase("/api/alerts/telegram/link"), { method: "POST" });
       const j = (await r.json().catch(() => ({}))) as { ok?: boolean; chatUrl?: string; groupUrl?: string; message?: string };
       if (!j.ok || !j.chatUrl || !j.groupUrl) return toast(j.message ?? "No se pudo crear el link");
       setTg({ chatUrl: j.chatUrl, groupUrl: j.groupUrl, until: Date.now() + 10 * 60_000 });
@@ -177,7 +178,7 @@ export function NotificationsLive() {
   const sendTest = async (k: ChannelKey) => {
     setBusy(`test-${k}`);
     try {
-      const r = await fetch("/api/alerts/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ channel: k }) });
+      const r = await fetch(withBase("/api/alerts/test"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ channel: k }) });
       const j = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string; results?: { label: string; ok: boolean; error?: string }[] };
       if (j.results) {
         const bad = j.results.filter((x) => !x.ok);

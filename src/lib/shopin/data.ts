@@ -3,6 +3,7 @@ import { serviceClient } from "@/lib/db/service";
 import { validDomain } from "@/lib/hosts";
 import { gaTraffic, type GaTraffic } from "./ga";
 import { usageFromRpc, type Usage } from "@/lib/plans";
+import { demoBrands, type DemoBrand } from "./demoBrand";
 
 /** Datos de Shopin. Solo para el servidor, y solo después de shopinAccess() = ok. */
 
@@ -14,6 +15,9 @@ export const STATUS_LABEL: Record<BrandStatus, string> = {
   suspended: "Suspendida",
   closed: "De baja",
 };
+
+/** Estado que se muestra: una marca demo dice «Demo» aunque en la base siga en piloto. */
+export const statusLabel = (b: { status: BrandStatus; demo: unknown }) => (b.demo ? "Demo" : STATUS_LABEL[b.status]);
 
 export type Window = { orders: number; sales: number };
 
@@ -28,6 +32,8 @@ export type Brand = {
   paidUntil: string | null;
   createdAt: string;
   launchedAt: string | null;
+  /** Marca demo (vive en una subcarpeta nuestra, sin pase a producción); null en las marcas de clientes. */
+  demo: DemoBrand | null;
   lastOrderAt: string | null;
   d7: Window;
   d30: Window;
@@ -72,6 +78,7 @@ export async function listBrands(): Promise<Brand[]> {
   ]);
   const err = [tenants, accounts, orders, manual, alerts, ig, pay].find((r) => r.error)?.error;
   if (err) throw new Error(err.message);
+  const demos = await demoBrands();
 
   const acc = new Map(((accounts.data ?? []) as AccountRow[]).map((a) => [a.tenant_id, a]));
   const docDomain = new Map(((docs.data ?? []) as { tenant_id: string; domain: string | null }[]).map((d) => [d.tenant_id, d.domain ?? ""]));
@@ -123,6 +130,7 @@ export async function listBrands(): Promise<Brand[]> {
       paidUntil: a?.paid_until ?? null,
       createdAt: t.created_at,
       launchedAt: a?.launched_at ?? null,
+      demo: demos.get(t.slug) ?? null,
       lastOrderAt: lastOrder.get(t.id) ?? null,
       d7,
       d30,

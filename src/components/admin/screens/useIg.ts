@@ -7,6 +7,7 @@ import type { CaptionSuggestion } from "@/lib/instagram/caption";
 import { parseVideos } from "@/lib/video";
 import { useAdmin } from "../AdminContext";
 import { useDb } from "../DbContext";
+import { withBase } from "@/lib/basePath";
 
 type IgState = { sel: string[]; converted: string[]; hidden: string[]; syncedAt?: string };
 
@@ -124,7 +125,7 @@ export function useIg() {
       setSt((s) => ({ ...s, syncedAt: new Date().toISOString() }));
       return "Sincronizado: no hay posts nuevos";
     }
-    const res = await fetch("/api/instagram/sync", { method: "POST" });
+    const res = await fetch(withBase("/api/instagram/sync"), { method: "POST" });
     const r = await res.json().catch(() => ({ ok: false, message: "No se pudo sincronizar" }));
     await load();
     if (!r.ok) return r.message || "No se pudo sincronizar";

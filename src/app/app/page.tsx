@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { shopinAccess } from "@/lib/shopin/access";
-import { listBrands, STATUS_LABEL, type Brand } from "@/lib/shopin/data";
+import { listBrands, statusLabel, type Brand } from "@/lib/shopin/data";
 import { ShopinShell, Loading } from "@/components/shopin/ShopinShell";
 import { ShopinLogin } from "@/components/shopin/ShopinLogin";
 import { STATUS_CLASS, ago, money, serverNow } from "@/components/shopin/format";
@@ -64,7 +64,7 @@ async function Marcas() {
                 </span>
               </span>
               <span role="cell">
-                <span className={`st ${STATUS_CLASS[b.status]}`}>{STATUS_LABEL[b.status]}</span>
+                <span className={`st ${STATUS_CLASS[b.status]}`}>{statusLabel(b)}</span>
               </span>
               <span role="cell" className="c-d num" title={b.ga && !b.ga.traffic.ok ? b.ga.traffic.error : undefined}>
                 {visits(b)}

@@ -22,6 +22,7 @@ import {
   APPT_STATUS_LABEL, BOOK_ROUTE, MODALITY_LABEL, agendaProblems, fmtDay, fmtMinutes, fmtTime, fmtWhen, limaDate, limaTime, newAgenda,
   type Agenda, type AgendaType, type AppointmentStatus, type Modality,
 } from "@/lib/agendas";
+import { withBase } from "@/lib/basePath";
 
 type Tab = "agenda" | "agendas";
 type Filter = "next" | "pending" | "past" | "cancelled";
@@ -265,7 +266,7 @@ function CalendarFeed({ host, toast }: { host: string; toast: (m: string) => voi
     setError(null);
     const r = await calendarFeedPath().catch(() => ({ ok: false as const, error: "No se pudo generar el link." }));
     setBusy(false);
-    if (r.ok) setUrl(`https://${host}${r.path}`);
+    if (r.ok) setUrl(`https://${host}${withBase(r.path)}`);
     else setError(r.error === "Sin acceso." ? "Disponible con la tienda conectada a la base." : r.error);
   };
   return (
@@ -405,7 +406,7 @@ function AgendasEditor({ citas: c, host, toast }: { citas: ReturnType<typeof use
               <div className="row g2" style={{ flexWrap: "wrap" }}>
                 <code className="a-cap" style={{ wordBreak: "break-all" }}>{url}</code>
                 <button className="a-btn ghost sm" type="button" onClick={() => { void navigator.clipboard?.writeText(`https://${url}`); toast("Link copiado"); }}>Copiar link</button>
-                <a className="a-btn ghost sm" href={`${BOOK_ROUTE}/${a.id}`} target="_blank" rel="noreferrer">Ver en la tienda</a>
+                <a className="a-btn ghost sm" href={withBase(`${BOOK_ROUTE}/${a.id}`)} target="_blank" rel="noreferrer">Ver en la tienda</a>
               </div>
             )}
           </div>

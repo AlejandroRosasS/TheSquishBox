@@ -10,6 +10,7 @@ import { waTo } from "./screens/OrderView";
 import { ensureOrderRequest, REQUEST_COLUMNS, type RequestRow } from "@/lib/db/reviews";
 import { fillTemplate, reviewPath } from "@/lib/reviews";
 import { whenShort } from "@/lib/db/orders";
+import { browserSiteBase } from "@/lib/basePath";
 
 type Props = {
   /** uuid del pedido en la base. */
@@ -53,7 +54,7 @@ export function OrderReview({ orderId, client, phone, email, productSlugs }: Pro
   if (!db || !tenantId || missing || blocked === null) return null;
 
   const first = client.split(" ")[0];
-  const linkOf = (r: RequestRow) => `${window.location.origin}${reviewPath(r.token)}`;
+  const linkOf = (r: RequestRow) => `${browserSiteBase()}${reviewPath(r.token)}`;
 
   const setAsk = async (ask: boolean) => {
     const { error } = await db.client.from("orders").update({ review_blocked: !ask }).eq("id", orderId);

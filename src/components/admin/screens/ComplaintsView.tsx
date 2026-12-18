@@ -12,6 +12,7 @@ import {
   addBusinessDays, businessOf, complaintDate, complaintSections, fmtDate, isPlaceholder, loadDemoComplaints, RESPONSE_BUSINESS_DAYS, saveDemoComplaints,
   type Complaint,
 } from "@/lib/legal";
+import { withBase } from "@/lib/basePath";
 
 /** Hojas del libro de reclamaciones: de la base (equipo de la marca) o, en la demo, de este navegador. */
 function useComplaints() {
@@ -104,7 +105,7 @@ export function ComplaintsView() {
             Hojas que dejaron tus clientes en la tienda. Por ley debes responder en máximo {RESPONSE_BUSINESS_DAYS} días hábiles y conservarlas 2 años.
           </p>
         </div>
-        <a className="a-btn" href="/libro-de-reclamaciones" target="_blank" rel="noreferrer">Ver en la tienda</a>
+        <a className="a-btn" href={withBase("/libro-de-reclamaciones")} target="_blank" rel="noreferrer">Ver en la tienda</a>
       </div>
 
       {missingBiz && (

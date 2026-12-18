@@ -17,6 +17,7 @@ import { orderCode } from "@/lib/db/orders";
 import { ADMIN_REVIEW_COLUMNS, createManualRequest, type AdminReviewRow } from "@/lib/db/reviews";
 import { fillTemplate, reviewDate, reviewPath, type ReviewStatus } from "@/lib/reviews";
 import { AiTip } from "../ai/AiTip";
+import { withBase, browserSiteBase } from "@/lib/basePath";
 
 const TABS: { id: ReviewStatus; label: string }[] = [
   { id: "pending", label: "Por revisar" },
@@ -136,7 +137,7 @@ function ReviewItem({ r, onSave, suggest }: { r: AdminReviewRow; onSave: (patch:
           <button className="a-btn sm ai-btn" type="button" disabled={aiBusy} onClick={() => void draft()}>{aiBusy ? "Escribiendo…" : r.reply ? "✦ Otra respuesta" : "✦ Sugerir respuesta"}</button>
         )}
         {r.status === "approved" && r.products?.slug && (
-          <a className="a-btn sm ghost" href={`/p/${r.products.slug}#resenas`} target="_blank" rel="noreferrer"><AIEye size="sm" />Ver en la tienda</a>
+          <a className="a-btn sm ghost" href={withBase(`/p/${r.products.slug}#resenas`)} target="_blank" rel="noreferrer"><AIEye size="sm" />Ver en la tienda</a>
         )}
       </div>
     </article>
@@ -190,7 +191,7 @@ function ManualRequest({ client, tenantId }: { client: NonNullable<ReturnType<ty
     setBusy(true);
     try {
       const r = await createManualRequest(client, tenantId, { customer: { name: name.trim(), phone: phone.trim() }, productSlugs: picked });
-      setLink(`${window.location.origin}${reviewPath(r.token)}`);
+      setLink(`${browserSiteBase()}${reviewPath(r.token)}`);
       setTimeout(() => linkRef.current?.select(), 0);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo crear el link.");

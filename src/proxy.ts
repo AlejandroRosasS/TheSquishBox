@@ -35,7 +35,10 @@ export async function proxy(request: NextRequest) {
   if (!preview) {
     // /pronto y las rutas del servidor (cron de Instagram, webhooks) siguen funcionando.
     if (pathname === "/pronto" || pathname.startsWith("/api/")) return NextResponse.next();
-    return NextResponse.rewrite(new URL("/pronto", request.url));
+    // nextUrl conserva la subcarpeta (basePath) de la tienda, si la tiene.
+    const soon = request.nextUrl.clone();
+    soon.pathname = "/pronto";
+    return NextResponse.rewrite(soon);
   }
 
   const res = NextResponse.next();

@@ -19,6 +19,7 @@ import { addDaysIso, longDay, policiesOf } from "@/lib/policies";
 import { closedOn, directionsUrl, fullAddress, groupedHours, pickupLocales, pickupSnapshot } from "@/lib/locales";
 import { authenticate3DS, chargeOrder, deviceFingerprint, openCulqiCheckout, preloadCulqi } from "@/lib/culqi/client";
 import { IconAlert, IconBag, IconChevronLeft, IconLock, IconPin, IconTruck } from "@/components/Icons";
+import { withBase } from "@/lib/basePath";
 
 /* eslint-disable @next/next/no-img-element */
 
@@ -397,7 +398,7 @@ export function CheckoutView() {
               {promoLabel && (
                 <label className="quote-check co-promo">
                   <input type="checkbox" checked={promo} onChange={(e) => setPromo(e.target.checked)} />
-                  <span className="small">{promoLabel} <a href="/privacidad" target="_blank" rel="noopener">Privacidad</a></span>
+                  <span className="small">{promoLabel} <a href={withBase("/privacidad")} target="_blank" rel="noopener">Privacidad</a></span>
                 </label>
               )}
             </section>

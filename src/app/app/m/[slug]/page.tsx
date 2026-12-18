@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { shopinAccess } from "@/lib/shopin/access";
-import { brandDetail, checkDomain, STATUS_LABEL } from "@/lib/shopin/data";
+import { brandDetail, checkDomain, statusLabel } from "@/lib/shopin/data";
 import { ShopinShell, Loading } from "@/components/shopin/ShopinShell";
 import { ShopinLogin } from "@/components/shopin/ShopinLogin";
 import { STATUS_CLASS, ago, date, money, serverNow } from "@/components/shopin/format";
@@ -61,7 +61,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
   }
   const { brand: b } = d;
   const [dom, ins, costs, usage, launch, sp, vercel, services, offered] = await Promise.all([
-    b.domain ? checkDomain(b.domain) : null,
+    b.domain && !b.demo ? checkDomain(b.domain) : null,
     b.ga ? gaInsights(b.ga.propertyId) : null,
     loadCosts(),
     usage30(),
@@ -105,7 +105,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
   );
   const sumDatos = (
     <>
-      {b.domain ?? "Sin dominio"}
+      {b.demo?.url ?? b.domain ?? "Sin dominio"}
       {dom && !dom.ok && <span className="bad">no responde</span>}
       {b.ig ? <span className={b.ig.status === "ok" ? undefined : "warn"}>· @{b.ig.username}{b.ig.status === "ok" ? "" : ` (${b.ig.status})`}</span> : <span className="warn">· sin Instagram</span>}
     </>
@@ -143,11 +143,11 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           </Link>
           <h1 className="a-h1">{b.name}</h1>
           <p className="a-sub">
-            <span className={`st ${STATUS_CLASS[b.status]}`}>{STATUS_LABEL[b.status]}</span> · {b.slug}
+            <span className={`st ${STATUS_CLASS[b.status]}`}>{statusLabel(b)}</span> · {b.slug}
           </p>
         </div>
-        {b.domain && (
-          <a className="a-btn" href={`https://${b.domain}/admin`} target="_blank" rel="noreferrer">
+        {(b.demo || b.domain) && (
+          <a className="a-btn" href={b.demo ? `${b.demo.url}/admin` : `https://${b.domain}/admin`} target="_blank" rel="noreferrer">
             Abrir su admin
           </a>
         )}
@@ -166,7 +166,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
           <dl className="shp-kv">
             <dt>Dominio</dt>
             <dd>
-              {b.domain ?? "Sin dominio"}
+              {b.demo?.url ?? b.domain ?? "Sin dominio"}
               {dom && <span className={dom.ok ? "muted" : "warn"}> · {dom.ok ? "responde" : `no responde${dom.status ? ` (${dom.status})` : ""}`}</span>}
             </dd>
             <dt>Alta en la base</dt>

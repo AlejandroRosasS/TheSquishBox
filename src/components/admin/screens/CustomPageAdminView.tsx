@@ -5,6 +5,7 @@ import { useAdmin } from "../AdminContext";
 import { AdminPage } from "../AdminPage";
 import { ADMIN_PANELS } from "@/custom-pages/admin";
 import { modulesFor } from "@/lib/customPages";
+import { withBase } from "@/lib/basePath";
 
 /**
  * Panel de una página a medida (/admin/a-medida/<módulo>). Va aparte del admin general y se marca como
@@ -42,7 +43,7 @@ export function CustomPageAdminView({ moduleKey }: { moduleKey: string }) {
           <p className="a-sub">{mod.description} Esta sección se hizo especialmente para tu marca y no cambia el resto del panel.</p>
           <div className="row g2" style={{ flexWrap: "wrap" }}>
             <Link className="a-btn" href="/admin/ajustes#modulos">Prender o cambiar el link</Link>
-            {on && <a className="a-btn" href={`/${s!.path}`} target="_blank" rel="noreferrer">Ver en la tienda</a>}
+            {on && <a className="a-btn" href={withBase(`/${s!.path}`)} target="_blank" rel="noreferrer">Ver en la tienda</a>}
           </div>
         </header>
         <Panel />

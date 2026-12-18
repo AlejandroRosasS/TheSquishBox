@@ -3,6 +3,7 @@ import type { PickupLocal } from "@/lib/locales";
 import type { DemoOrder, LogEntry, Note, OrderStatus, PartyRequest, PartyStatus } from "@/lib/admin/types";
 import { publicClient } from "./public";
 import { adClick, gaVisit } from "@/lib/analytics";
+import { withBase } from "@/lib/basePath";
 
 /** Número de pedido visible: 42 → "0042". Las fiestas llevan prefijo: "F-0042"; los mensajes de Contacto, "C-0042". */
 export const orderCode = (n: number) => String(n).padStart(4, "0");
@@ -58,7 +59,7 @@ function saveVisit(orderId: string) {
  */
 export function kickAlerts() {
   if (typeof window === "undefined") return;
-  void fetch("/api/alerts/dispatch", { method: "POST", keepalive: true }).catch(() => {});
+  void fetch(withBase("/api/alerts/dispatch"), { method: "POST", keepalive: true }).catch(() => {});
 }
 
 export type PlacePartyInput = {

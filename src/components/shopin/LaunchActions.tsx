@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { findBrandPlace, goLive, markLaunchStep, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain, setBrandReviewPlace } from "@/app/app/actions";
+import { findBrandPlace, goLive, markDemoBrand, markLaunchStep, resetTestOrders, revealCronSecret, setAlertCron, setBaseDomain, setBrandReviewPlace } from "@/app/app/actions";
 import type { PlaceHit } from "@/lib/shopin/places";
 
 type Msg = { ok: boolean; text: string } | null;
@@ -43,6 +43,48 @@ export function BaseDomainForm({ slug }: { slug: string }) {
       </button>
       <Status msg={msg} />
     </form>
+  );
+}
+
+/** Marca la tienda como DEMO de Shopin: vive en una subcarpeta nuestra y se queda en piloto para siempre. */
+export function DemoMarkForm({ slug }: { slug: string }) {
+  const [url, setUrl] = useState("https://www.prep4sales.com/shopin/demo");
+  const [confirm, setConfirm] = useState("");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <details className="shp-env-d">
+      <summary>¿Es una tienda demo?</summary>
+      <form
+        className="shp-confirm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await markDemoBrand(slug, url, confirm);
+            setMsg(r.ok ? { ok: true, text: "Listo: es una marca demo." } : { ok: false, text: r.message });
+            if (r.ok) router.refresh();
+          });
+        }}
+      >
+        <p className="a-cap">
+          Una marca demo es una tienda real en la base de producción, con marca ficticia, para mostrar a clientes y probar cambios. Vive en una subcarpeta
+          nuestra, se queda en piloto para siempre y no lleva dominio propio ni pase a producción. No se desmarca desde aquí.
+        </p>
+        <div className="a-field">
+          <label htmlFor="dm-url">Dirección de la demo</label>
+          <input id="dm-url" className="a-input" value={url} onChange={(e) => setUrl(e.target.value)} disabled={pending} />
+        </div>
+        <div className="a-field">
+          <label htmlFor="dm-confirm">Escribe «{slug}» para confirmar</label>
+          <input id="dm-confirm" className="a-input" value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={pending} autoComplete="off" />
+        </div>
+        <button type="submit" className="a-btn primary" disabled={pending || confirm.trim() !== slug || !url.trim()}>
+          {pending ? "Guardando…" : "Marcar como demo"}
+        </button>
+        <Status msg={msg} />
+      </form>
+    </details>
   );
 }
 

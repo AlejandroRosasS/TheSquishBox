@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useDb } from "./DbContext";
 import { useAdmin } from "./AdminContext";
 import { AIInstagram } from "./AdminIcons";
+import { withBase } from "@/lib/basePath";
 
 type Acct = { username: string; status: "ok" | "error" | "disconnected"; last_error: string | null; last_sync_at: string | null };
 
@@ -44,11 +45,11 @@ export function IgConnectionRow() {
   } else if (!acct || acct.status === "disconnected") {
     sub = `Aún no conectas @${handle}. Necesitas una cuenta profesional (de empresa o de creador).`;
     chip = ["cancelado", "Sin conectar"];
-    action = <a className="a-btn sm primary" href="/api/instagram/connect">Conectar Instagram</a>;
+    action = <a className="a-btn sm primary" href={withBase("/api/instagram/connect")}>Conectar Instagram</a>;
   } else if (acct.status === "error") {
     sub = `@${acct.username} · ${acct.last_error ?? "No se pudo sincronizar"}`;
     chip = ["error", "Con problemas"];
-    action = <a className="a-btn sm" href="/api/instagram/connect">Volver a conectar</a>;
+    action = <a className="a-btn sm" href={withBase("/api/instagram/connect")}>Volver a conectar</a>;
   } else {
     sub = `@${acct.username} · última sincronización ${ago(acct.last_sync_at)}`;
     chip = ["pagado", "Conectado"];

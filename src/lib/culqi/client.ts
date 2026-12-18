@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/basePath";
 
 /**
  * Culqi en el navegador: Culqi Checkout (ventana segura donde el cliente escribe su tarjeta)
@@ -158,7 +159,7 @@ export async function authenticate3DS(o: { publicKey: string; tokenId: string; a
 export type ChargeResponse = { ok: true; number: number } | { ok: false; review?: boolean; message?: string; code?: string };
 
 export async function chargeOrder(orderId: string, token: string, deviceId: string | null, authentication3DS?: Record<string, unknown>): Promise<ChargeResponse> {
-  const res = await fetch("/api/culqi/charge", {
+  const res = await fetch(withBase("/api/culqi/charge"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ orderId, token, deviceId, authentication3DS }),

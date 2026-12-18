@@ -25,6 +25,7 @@ import type { CategorySuggestion } from "@/lib/ai/server";
 import { catalogDiagnosis, type Issue } from "@/lib/googleShopping";
 import { validDomain } from "@/lib/hosts";
 import type { GoogleCategory } from "@/lib/types";
+import { withBase } from "@/lib/basePath";
 
 function Counted({ label, value, onChange, max, placeholder, long, hint }: { label: string; value: string; onChange: (v: string) => void; max: number; placeholder?: string; long?: boolean; hint?: string }) {
   const id = useId();
@@ -492,7 +493,7 @@ export function SeoView() {
                 </div>
                 <p className="a-cap">Se arma solo con la portada, el catálogo, cada producto publicado, Contacto y las páginas legales. En Search Console, envía <code>sitemap.xml</code> en la sección Sitemaps.</p>
               </div>
-              <a className="a-btn sm" href="/sitemap.xml" target="_blank" rel="noreferrer">Ver sitemap</a>
+              <a className="a-btn sm" href={withBase("/sitemap.xml")} target="_blank" rel="noreferrer">Ver sitemap</a>
             </div>
             <div className="row between g3">
               <div>
@@ -513,7 +514,7 @@ export function SeoView() {
                 </div>
                 <p className="a-cap">Link para Merchant Center: <code>{feedUrl}</code>. Google lo descarga solo cada día.</p>
               </div>
-              <a className="a-btn sm" href="/feeds/google.xml" target="_blank" rel="noreferrer">Ver feed</a>
+              <a className="a-btn sm" href={withBase("/feeds/google.xml")} target="_blank" rel="noreferrer">Ver feed</a>
             </div>
           </section>
 

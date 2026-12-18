@@ -9,6 +9,7 @@ import { PARTY_ROUTE, isContactForm } from "./customOrder";
 import { enabledCustomPages } from "./customPages";
 import { LOCALES_ROUTE, localPath, publicLocales } from "./locales";
 import { isPreviewHost, storeLive, validDomain } from "./hosts";
+import { BASE_PATH, absoluteFrom } from "@/lib/basePath";
 
 /** Rutas que nunca se indexan: admin, servidor y pasos de compra. */
 export const PRIVATE_PATHS = ["/admin", "/api/", "/carrito", "/checkout", "/pedido/", "/resena/", "/cita/"];
@@ -28,7 +29,7 @@ export function exposure(host: string, bundle: TenantBundle): Exposure {
 
 /** Origen público: el dominio de la marca si está definido; si no, el host que pidió el archivo. */
 export function siteOrigin(host: string, bundle: TenantBundle): string {
-  return `https://${validDomain(bundle.tenant.domain) ?? host}`;
+  return `https://${validDomain(bundle.tenant.domain) ?? host}${BASE_PATH}`;
 }
 
 /** La fecha más reciente (ISO) de las que hay; undefined si ninguna es válida. */
@@ -79,7 +80,7 @@ export function sitemapEntries(bundle: TenantBundle, origin: string, mode: Expos
   for (const p of products) {
     const images = p.images.map((src) => {
       const a = asset(tenant.slug, src);
-      return a.startsWith("/") && !a.startsWith("//") ? `${origin}${a}` : a;
+      return a.startsWith("/") && !a.startsWith("//") ? absoluteFrom(origin, a) : a;
     });
     entries.push({ url: url(productPath(p)), ...lastmod(dates.get(p.id)), images: images.length ? images : undefined });
   }

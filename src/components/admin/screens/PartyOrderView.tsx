@@ -13,6 +13,7 @@ import { AICheck, AIInfo, AIWhatsApp } from "../AdminIcons";
 import { waTo } from "./OrderView";
 import { ArrangementOrderDetail } from "@/custom-pages/configurador-arreglos/OrderDetail";
 import { AiTip } from "../ai/AiTip";
+import { withBase } from "@/lib/basePath";
 
 /** Detalle de un pedido para fiesta (cotización) o de un mensaje del formulario de Contacto. Vive dentro de Pedidos: /admin/pedidos/<id>. */
 export function PartyOrderView({ id }: { id: string }) {
@@ -66,7 +67,7 @@ export function PartyOrderView({ id }: { id: string }) {
             <ArrangementOrderDetail req={cur} dbId={(cur as { dbId?: string }).dbId} />
           ) : cur.quote ? (
             <dl className="kv">
-              <dt>Producto</dt><dd>{cur.quote.productId ? <a href={`/p/${cur.quote.productId}`} target="_blank" rel="noreferrer">{cur.quote.product}</a> : cur.quote.product}</dd>
+              <dt>Producto</dt><dd>{cur.quote.productId ? <a href={withBase(`/p/${cur.quote.productId}`)} target="_blank" rel="noreferrer">{cur.quote.product}</a> : cur.quote.product}</dd>
               {cur.quote.answers.map((a, i) => <Fragment key={i}><dt>{a.q}</dt><dd>{a.a}</dd></Fragment>)}
               <dt>Para cuándo</dt><dd>{cur.date || "—"}</dd>
               <dt>Presupuesto</dt><dd>{cur.quote.budget || "—"}</dd>
