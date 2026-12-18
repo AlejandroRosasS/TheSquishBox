@@ -5,7 +5,7 @@ import { brandDetail, checkDomain, statusLabel } from "@/lib/shopin/data";
 import { ShopinShell, Loading } from "@/components/shopin/ShopinShell";
 import { ShopinLogin } from "@/components/shopin/ShopinLogin";
 import { STATUS_CLASS, ago, date, money, serverNow } from "@/components/shopin/format";
-import { roleLabel, isRole } from "@/lib/team/roles";
+import { roleLabel, isMemberRole } from "@/lib/team/roles";
 import { AIBack } from "@/components/admin/AdminIcons";
 import { GaPropertyForm } from "@/components/shopin/GaPropertyForm";
 import { gaConfigured, gaInsights, gaServiceEmail } from "@/lib/shopin/ga";
@@ -315,7 +315,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ slug: string 
                   <strong>{m.name ?? m.email}</strong>
                   {m.name && <span className="a-cap">{m.email}</span>}
                 </span>
-                <span className="a-cap">{isRole(m.role) ? roleLabel(m.role) : m.role}</span>
+                <span className="a-cap">{isMemberRole(m.role) ? roleLabel(m.role) : m.role}</span>
               </li>
             ))}
             {d.members.length === 0 && <li className="muted">Sin usuarios.</li>}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { useAdmin, useAdminCatalog, useOrders, useParty } from "./AdminContext";
@@ -13,7 +13,7 @@ import { useToday } from "@/lib/useToday";
 import { useRole } from "./useRole";
 import { AskPanel } from "./ai/AskPanel";
 import { useDb } from "./DbContext";
-import { canSee, isManager } from "@/lib/team/roles";
+import { canSee, isManager, REVIEWER_HOME } from "@/lib/team/roles";
 import { AIMore, AISidebar, AIExternal, AIDown } from "./AdminIcons";
 import { adminNav, filterNav, flatNav, isOn, isOnTree, type NavGroup, type NavItem } from "./adminNav";
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
@@ -107,6 +107,12 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const inventoryOn = useInventory().data.enabled;
   const inventory = mounted && inventoryOn;
   const role = useRole();
+  const router = useRouter();
+  const reviewer = role === "reviewer";
+  // El Revisor solo ve Ajustes: cualquier otra ruta (incluido el inicio) lo lleva ahí.
+  useEffect(() => {
+    if (reviewer && !canSee(role, path || "/admin")) router.replace(REVIEWER_HOME);
+  }, [reviewer, role, path, router]);
   const db = useDb();
   const meUser = db?.state.phase === "ready" ? db.state.user : null;
   const [mini, setMini] = useSideCollapsed();
@@ -127,7 +133,7 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
   const tabs = ["/admin", "/admin/pedidos", "/admin/productos", "/admin/instagram"].map(byHref).filter((i): i is NavItem => !!i);
   const moreOn = !tabs.some((t) => isOn(path, t));
   // El perfil Ventas no entra a Ajustes: su «Más» lleva a Mi perfil, que lista sus secciones.
-  const moreHref = isManager(role) ? "/admin/ajustes" : "/admin/perfil";
+  const moreHref = isManager(role) || reviewer ? "/admin/ajustes" : "/admin/perfil";
   const [closed, toggleGroup] = useClosedGroups();
   const activeGroup = groups.find((g) => g.label && g.items.some((i) => isOnTree(path, i)))?.key;
   useEffect(() => {
@@ -205,13 +211,13 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
           {groups.map(group)}
         </nav>
         <div className="a-side-foot stack g2">
-          <Link className={`a-me ${isOn(path, { href: "/admin/perfil" }) ? "on" : ""}`} href="/admin/perfil" aria-current={isOn(path, { href: "/admin/perfil" }) ? "page" : undefined} title={mini ? `${meName} · Mi perfil` : undefined}>
+          {!reviewer && <Link className={`a-me ${isOn(path, { href: "/admin/perfil" }) ? "on" : ""}`} href="/admin/perfil" aria-current={isOn(path, { href: "/admin/perfil" }) ? "page" : undefined} title={mini ? `${meName} · Mi perfil` : undefined}>
             <span className="a-me-av" aria-hidden="true">{initials(meName)}</span>
             <span className="a-me-txt">
               <b>{meName}</b>
               <span className="a-cap">Mi perfil</span>
             </span>
-          </Link>
+          </Link>}
           <a className="a-btn sm" href={withBase("/")} target="_blank" rel="noreferrer" title={mini ? "Ver tienda" : undefined}>
             <AIExternal size="sm" />
             <span className="a-lbl">Ver tienda</span>

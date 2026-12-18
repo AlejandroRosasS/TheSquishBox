@@ -6,7 +6,7 @@ import { serverClient } from "@/lib/db/server";
 import { dbConfigured } from "@/lib/db/env";
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { tenantSlug } from "@/lib/tenant";
-import { isRole, roleLabel, type Role } from "@/lib/team/roles";
+import { isMemberRole, isRole, roleLabel, type Role } from "@/lib/team/roles";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
 import { storeMailLook } from "@/lib/mail/look";
 import { envSiteUrl } from "@/lib/siteUrl";
@@ -115,7 +115,7 @@ export async function listTeam(): Promise<TeamList> {
       userId: r.user_id as string,
       email: u?.email ?? "(cuenta borrada)",
       name: u ? displayName(u) : "",
-      role: isRole(r.role) ? r.role : "staff",
+      role: isMemberRole(r.role) ? r.role : "staff",
       pending: !u?.last_sign_in_at,
       lastSignIn: u?.last_sign_in_at ?? null,
       addedAt: r.created_at as string,

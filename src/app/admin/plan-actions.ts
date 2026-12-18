@@ -17,7 +17,8 @@ async function owner(): Promise<{ userId: string; tenantId: string } | string> {
   if (!me) return "Inicia sesión con una cuenta del equipo.";
   if (!serviceConfigured()) return "Falta configurar la base en el servidor.";
   const { data } = await serviceClient().from("tenant_members").select("role").eq("tenant_id", me.tenantId).eq("user_id", me.userId).maybeSingle();
-  if (data?.role !== "owner") return "Solo el dueño de la tienda puede cambiar el plan o la tarjeta.";
+  // «reviewer»: perfil oculto para que la pasarela revise el cobro de planes (ver src/lib/team/roles.ts).
+  if (data?.role !== "owner" && data?.role !== "reviewer") return "Solo el dueño de la tienda puede cambiar el plan o la tarjeta.";
   return { userId: me.userId, tenantId: me.tenantId };
 }
 

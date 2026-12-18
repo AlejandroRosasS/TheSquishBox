@@ -11,6 +11,7 @@ import { IgConnectionRow } from "../IgConnectionRow";
 import { YapeSettings } from "../YapeSettings";
 import { CustomPagesSettings } from "../CustomPagesSettings";
 import { SubscriptionPanel } from "../SubscriptionPanel";
+import { useRole } from "../useRole";
 import { PaymentFeesPanel } from "./PaymentFeesPanel";
 import { DeliveryRatesPanel } from "./DeliveryRatesPanel";
 import { BlockedDaysPanel } from "./BlockedDaysPanel";
@@ -34,6 +35,19 @@ type TabId = (typeof TABS)[number]["id"];
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
 export function SettingsView() {
+  // Perfil oculto «Revisor» (p. ej. Culqi revisando el cobro de planes): solo ve su suscripción.
+  if (useRole() === "reviewer") {
+    return (
+      <AdminPage title="Suscripción">
+        <div className="a-head"><div className="stack g1"><h1 className="a-h1">Suscripción</h1><p className="a-sub">Tu plan, tu tarjeta y tus comprobantes.</p></div></div>
+        <SubscriptionPanel />
+      </AdminPage>
+    );
+  }
+  return <FullSettings />;
+}
+
+function FullSettings() {
   const { bundle } = useAdmin();
   const { tenant } = bundle;
   // Lo publicado (o el borrador) de Textos, para mostrar los datos de la empresa al día.

@@ -6,7 +6,7 @@ import { dbConfigured } from "@/lib/db/env";
 import { browserClient } from "@/lib/db/browser";
 import type { Doc } from "@/lib/admin/storage";
 import { refreshStore } from "@/app/admin/actions";
-import { isRole, type Role } from "@/lib/team/roles";
+import { isMemberRole, type Role } from "@/lib/team/roles";
 import { touchProductsForSeo } from "@/lib/admin/seoTouch";
 import type { Seo } from "@/lib/types";
 
@@ -73,7 +73,7 @@ function DbProviderInner({ slug, children }: { slug: string; children: ReactNode
       if (!t) return setState({ phase: "error", message: `La marca «${slug}» no está cargada en la base de datos.` });
       const { data: member } = await client.from("tenant_members").select("role").eq("tenant_id", t.id).eq("user_id", user.id).maybeSingle();
       if (!member) return setState({ phase: "no-access", user });
-      const role: Role = isRole(member.role) ? member.role : "staff";
+      const role: Role = isMemberRole(member.role) ? member.role : "staff";
       const { data: rows, error: e2 } = await client
         .from("site_docs")
         .select("kind, stage, body, updated_at")
