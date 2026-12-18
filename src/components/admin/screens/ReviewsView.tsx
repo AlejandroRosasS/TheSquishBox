@@ -8,6 +8,10 @@ import { AdminPage, DemoNote } from "../AdminPage";
 import { AICheck, AICopy, AIEye, AIWhatsApp } from "../AdminIcons";
 import { waTo } from "./OrderView";
 import { HelpLink } from "../HelpLink";
+import { AiBuyDialog } from "../AiBuyDialog";
+import { useAiCall, useAiVisible } from "../ai/useAiCall";
+import { ReviewGoalCard } from "../ai/ReviewsAi";
+import { aiReplyAction } from "@/app/admin/ai-actions";
 import { refreshStore } from "@/app/admin/actions";
 import { orderCode } from "@/lib/db/orders";
 import { ADMIN_REVIEW_COLUMNS, createManualRequest, type AdminReviewRow } from "@/lib/db/reviews";
@@ -67,9 +71,22 @@ function useReviews() {
   return { list, state, save, tenantId, client: db?.client ?? null };
 }
 
-function ReviewItem({ r, onSave }: { r: AdminReviewRow; onSave: (patch: Partial<Pick<AdminReviewRow, "status" | "reply">>, done: string) => Promise<boolean> }) {
+function ReviewItem({ r, onSave, suggest }: { r: AdminReviewRow; onSave: (patch: Partial<Pick<AdminReviewRow, "status" | "reply">>, done: string) => Promise<boolean>; suggest: ((id: string) => Promise<{ reply: string; tip: string } | null>) | null }) {
   const [reply, setReply] = useState(r.reply ?? "");
   const [open, setOpen] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [tip, setTip] = useState("");
+  const draft = async () => {
+    if (!suggest) return;
+    setAiBusy(true);
+    const d = await suggest(r.id);
+    setAiBusy(false);
+    if (d) {
+      setReply(d.reply);
+      setTip(d.tip);
+      setOpen(true);
+    }
+  };
   const customer = r.review_requests?.customer?.name;
   const orderId = r.review_requests?.order_id;
   const dirty = reply.trim() !== (r.reply ?? "");
@@ -96,6 +113,7 @@ function ReviewItem({ r, onSave }: { r: AdminReviewRow; onSave: (patch: Partial<
         <div className="a-field">
           <label htmlFor={`rp-${r.id}`}>Respuesta pública de la tienda</label>
           <textarea id={`rp-${r.id}`} className="a-textarea" maxLength={1500} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Ej.: ¡Gracias, Ana! Nos alegra que le haya encantado." />
+          {tip && <p className="a-cap" style={{ margin: 0 }}>✦ {tip}</p>}
           <div className="row g2 wrap-row">
             <button className="a-btn sm primary" type="button" disabled={!dirty} onClick={() => void onSave({ reply: reply.trim() || null }, reply.trim() ? "Respuesta publicada" : "Respuesta quitada")}>Guardar respuesta</button>
             {!r.reply && <button className="a-btn sm ghost" type="button" onClick={() => { setOpen(false); setReply(""); }}>Cancelar</button>}
@@ -112,6 +130,9 @@ function ReviewItem({ r, onSave }: { r: AdminReviewRow; onSave: (patch: Partial<
         )}
         {r.status === "approved" && !r.reply && !open && (
           <button className="a-btn sm ghost" type="button" onClick={() => setOpen(true)}>Responder</button>
+        )}
+        {r.status === "approved" && suggest && (
+          <button className="a-btn sm ai-btn" type="button" disabled={aiBusy} onClick={() => void draft()}>{aiBusy ? "Escribiendo…" : r.reply ? "✦ Otra respuesta" : "✦ Sugerir respuesta"}</button>
         )}
         {r.status === "approved" && r.products?.slug && (
           <a className="a-btn sm ghost" href={`/p/${r.products.slug}#resenas`} target="_blank" rel="noreferrer"><AIEye size="sm" />Ver en la tienda</a>
@@ -281,6 +302,12 @@ function GoogleRequest() {
 
 export function ReviewsView() {
   const { list, state, save, tenantId, client } = useReviews();
+  const ai = useAiVisible()?.show ?? false;
+  const { err: replyErr, ref: replyRef, call: replyCall } = useAiCall();
+  const suggest = async (id: string) => {
+    const r = await replyCall(() => aiReplyAction(id));
+    return r?.ok && r.data ? r.data : null;
+  };
   const [tab, setTab] = useState<ReviewStatus>("pending");
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, list.filter((r) => r.status === t.id).length])) as Record<ReviewStatus, number>, [list]);
   const shown = list.filter((r) => r.status === tab);
@@ -314,11 +341,13 @@ export function ReviewsView() {
                 {tab === "pending" ? "No hay reseñas por revisar." : tab === "approved" ? "Todavía no publicas reseñas." : "No hay reseñas ocultas."}
               </p>
             )}
-            {shown.map((r) => <ReviewItem key={`${r.id}-${r.status}`} r={r} onSave={(patch, done) => save(r, patch, done)} />)}
+            {shown.map((r) => <ReviewItem key={`${r.id}-${r.status}`} r={r} onSave={(patch, done) => save(r, patch, done)} suggest={ai ? suggest : null} />)}
+            {replyErr && <p className="a-err" role="status">{replyErr}</p>}
           </div>
         </div>
 
         <div className="stack g5">
+          {state === "ready" && <ReviewGoalCard />}
           {client && tenantId && <ManualRequest client={client} tenantId={tenantId} />}
           <GoogleRequest />
           <section className="a-card stack g2" aria-labelledby="rv-rules">
@@ -330,6 +359,7 @@ export function ReviewsView() {
               <li>No regales descuentos a cambio de reseñas ni escribas reseñas tú mismo.</li>
             </ul>
           </section>
+          <AiBuyDialog ref={replyRef} what="Tu Asesor IA escribe la respuesta pública de cada reseña: cálida en las buenas y, en las malas, con disculpa y solución sin discutir. Responder bien da más confianza que esconderla." />
           {state === "demo" && <DemoNote>Las reseñas necesitan la base de datos: en la demo no hay reseñas.</DemoNote>}
         </div>
       </div>

@@ -17,6 +17,7 @@ import { usePaymentFees } from "../AdminFees";
 import { fairOn } from "@/lib/fairs";
 import { useFairs } from "../AdminFairs";
 import { FairsSection } from "./FairsSection";
+import { SalesAi } from "../ai/SalesAi";
 
 export const CHANNELS: [string, string][] = [["web", "Web"], ["ig", "Instagram"], ["feria", "Ferias"], ["otros", "Otros"]];
 
@@ -205,6 +206,7 @@ export function SalesView() {
         <div className="kpi"><span className="l">Unidades</span><span className="v">{units}</span><span className="a-cap">Ticket prom. {orders ? moneyShort(rev / orders) : "—"}</span></div>
         <div className="kpi"><span className="l">Resultado delivery</span><span className="v money" style={{ color: del >= 0 ? "#1F6B35" : "#B42318" }}>{del >= 0 ? "+ " : "− "}{moneyShort(Math.abs(del))}</span><span className="a-cap">Cobrado {moneyShort(sum(f, "dIn"))} · costó {moneyShort(sum(f, "dOut"))}{sum(f, "dCut") > 0 ? ` · IGV y comisión ${moneyShort(sum(f, "dCut"))}` : ""}</span></div>
       </div>
+      {fromDb && <SalesAi />}
       <div className="a-cols even">
         <section className="a-card" aria-labelledby="v-ch">
           <div className="a-card-h"><h2 className="a-h2" id="v-ch">Por canal</h2><div className="legend"><span><i style={{ background: "#C9CFC3" }} />Ingresos</span><span><i style={{ background: "#1F2A22" }} />Contribución</span></div></div>

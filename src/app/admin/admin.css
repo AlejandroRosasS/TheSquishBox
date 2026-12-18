@@ -971,3 +971,27 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
   .kb-show { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; margin-right: -16px; padding-right: 16px; }
   .kb-chip { flex: none; }
 }
+
+/* ── IA, Fase A: «Pregúntale a tu negocio», números gratis, Ventas, Reseñas y Pedidos ── */
+.ai-fab { position: fixed; right: 20px; bottom: 20px; z-index: 20; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: linear-gradient(90deg, #BE185D, var(--a-blue)); color: #fff; font: 600 14px/1 var(--sans); box-shadow: 0 8px 24px rgba(23,60,158,.3); cursor: pointer; }
+.ai-fab:hover { filter: brightness(1.08); }
+.ai-fab:focus-visible { outline: 3px solid var(--a-ink); outline-offset: 3px; }
+.ai-fab > span[aria-hidden] { font-size: 18px; }
+@media (max-width: 759px) { .ai-fab { bottom: 84px; right: 14px; padding: 0 14px; } .ai-fab-txt { display: none; } }
+.ai-ask { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(480px, 100vw); border: 0; padding: 0; background: var(--a-surface); color: var(--a-text); font-family: var(--sans); box-shadow: -12px 0 40px rgba(0,0,0,.2); }
+.ai-ask::backdrop { background: rgba(20,22,20,.35); }
+.ai-ask-in { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 18px; box-sizing: border-box; }
+.ai-ask-log { flex: 1; overflow-y: auto; padding-right: 4px; }
+.ai-q { margin: 0; align-self: flex-end; max-width: 85%; background: var(--a-blue-bg); color: #173C9E; border-radius: 14px 14px 4px 14px; padding: 8px 12px; font-weight: 600; }
+.ai-a { border: 1px solid #C7D5FA; border-radius: 4px 14px 14px 14px; padding: 12px 14px; background: linear-gradient(180deg, var(--a-blue-bg), var(--a-surface) 60%); }
+.ai-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 0; }
+.ai-nums > div { background: var(--a-surface); border: 1px solid var(--a-border); border-radius: 10px; padding: 8px 10px; }
+.ai-nums dt { font-size: 12px; color: var(--a-text-2); }
+.ai-nums dd { margin: 2px 0 0; font-weight: 700; font-size: 16px; }
+.biz-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.biz-table th, .biz-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--a-border); vertical-align: top; }
+.biz-table th { font-size: 12px; color: var(--a-text-2); font-weight: 600; }
+.biz-table td.n, .biz-table th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.biz-scroll { overflow-x: auto; }
+.biz-meter { height: 8px; border-radius: 99px; background: var(--a-border); overflow: hidden; }
+.biz-meter > span { display: block; height: 100%; background: linear-gradient(90deg, #BE185D, var(--a-blue)); border-radius: 99px; }

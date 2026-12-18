@@ -16,6 +16,7 @@ import { useOrdersFromDb } from "../AdminOrders";
 import { PlanBanner } from "../SubscriptionPanel";
 import { SeoHomeBanner } from "../SeoHomeBanner";
 import { CrmHomeBanner } from "../CrmHomeBanner";
+import { AskHomeCard } from "../ai/AskHomeCard";
 
 export function HomeAdminView() {
   const { bundle, demo } = useAdmin();
@@ -57,6 +58,7 @@ export function HomeAdminView() {
       <PlanBanner />
       <SeoHomeBanner />
       <CrmHomeBanner />
+      <AskHomeCard />
       <div className="a-head">
         <div className="stack g1">
           <h1 className="a-h1">Hola, equipo</h1>

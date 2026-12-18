@@ -14,6 +14,7 @@ import { AdminPage, BackLink, DemoNote } from "../AdminPage";
 import { AIAlert, AICheck, AIInfo, AILink, AIWhatsApp } from "../AdminIcons";
 import { deliveryState, orderTotal } from "./OrdersView";
 import { OrderReview } from "../OrderReview";
+import { AiOrderMessage } from "../ai/AiOrderMessage";
 
 /** Pasos del pedido. «Esperando delivery» y «En tránsito» solo aplican cuando se envía (no en recojo). */
 const FLOW: OrderStatus[] = ["nuevo", "prep", "listo", "espera", "transito", "entregado"];
@@ -84,6 +85,7 @@ export function OrderView({ id }: { id: string }) {
             <button className="a-btn" type="button" onClick={() => { update(o.id, { paymentStatus: "paid", log: addLog("Pago confirmado por el equipo") }); toast(`Pedido #${o.id}: pago recibido`); }}>Marcar pago recibido</button>
           )}
           <button className="a-btn" type="button" onClick={() => window.print()}>Imprimir tarjeta</button>
+          {fromDb && "dbId" in o && typeof o.dbId === "string" && <AiOrderMessage orderId={o.dbId} phone={o.phone} />}
         </div>
       </div>
 
