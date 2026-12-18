@@ -12,6 +12,8 @@ import { useAdmin } from "../AdminContext";
 import { useDb } from "../DbContext";
 import { AdminPage, Switch } from "../AdminPage";
 import { AIAlert, AIGear, AIMail, AITelegram, AIWhatsApp } from "../AdminIcons";
+import { useAiVisible } from "../ai/useAiCall";
+import { AiWeeklyNote } from "../ai/AiWeeklyNote";
 
 type Status = { server: boolean; ready: Record<ChannelKey, boolean>; bot: string | null; whatsappTemplate: boolean };
 type OutRow = { id: number; channel: ChannelKey; label: string; status: string; last_error: string | null; created_at: string; event: string; orders: { number: number; kind: string; party?: unknown } | null };
@@ -37,6 +39,7 @@ export function NotificationsLive() {
   const { tenant } = bundle;
   const tenantId = db.state.phase === "ready" ? db.state.tenantId : "";
   const [cfg, setCfg] = useState<AlertConfig | null>(null);
+  const aiVis = useAiVisible();
   const [status, setStatus] = useState<Status | null>(null);
   const [recent, setRecent] = useState<OutRow[]>([]);
   const [failCount, setFailCount] = useState(0);
@@ -305,9 +308,10 @@ export function NotificationsLive() {
           <section className="a-card" aria-labelledby="n-ev">
             <h2 className="a-h2" id="n-ev">¿Qué nos avisa?</h2>
             <p className="a-cap">Vale para todos los canales. Con «Configurar» en cada canal eliges qué le llega a ese canal.</p>
-            {EVENT_GROUPS.map((g) => (
+            {EVENT_GROUPS.filter((g) => g.title !== "Asesor IA" || aiVis?.show).map((g) => (
               <div key={g.title} className="ev-group">
                 <h3 className="a-label ev-title">{g.title}</h3>
+                {g.title === "Asesor IA" && <AiWeeklyNote active={aiVis?.active ?? false} on={cfg.events.ai_weekly} />}
                 {g.events.map((e) => (
                   <div className="ev" key={e.key}>
                     <div><b>{e.label}</b><p className="a-cap">{e.desc}</p></div>

@@ -28,9 +28,9 @@ import {
   setItemStatus,
   type AiState,
 } from "@/lib/ai/server";
-import { askBusiness, businessNumbers, customerMessage, explainSales, pushAdvice, recentChats, replyReview, reviewPlan, type AskScreen, type ChatItem } from "@/lib/ai/biz";
+import { askBusiness, businessNumbers, customerMessage, explainSales, pushAdvice, recentChats, replyReview, reviewPlan, whoToWrite, type AskScreen, type ChatItem } from "@/lib/ai/biz";
 import type { FreeNumbers } from "@/lib/ai/metrics";
-import type { AskAnswer, CustomerMessage, PushAdvice, ReviewPlan, ReviewReply, SalesInsight } from "@/lib/ai/config";
+import type { AskAnswer, CustomerMessage, PushAdvice, ReviewPlan, ReviewReply, SalesInsight, WritePick } from "@/lib/ai/config";
 import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
 
 /**
@@ -302,4 +302,11 @@ export async function aiVisibleAction(): Promise<{ show: boolean; active: boolea
   const cfg = await aiConfig(db);
   const { ready, status } = await aiStatus(db, m.tenantId, cfg);
   return { show: ready && (cfg.enabled || status.active), active: ready && status.active };
+}
+
+/** Clientes › «¿A quién le escribo esta semana?». */
+export async function aiWhoToWriteAction(): Promise<AiRes<{ headline: string; picks: WritePick[]; credits: number }>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return whoToWrite(ctxOf(m));
 }

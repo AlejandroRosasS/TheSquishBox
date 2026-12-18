@@ -264,6 +264,24 @@ Tarea: plan para conseguir más reseñas, con los números de reseñas (promedio
 - steps: de 3 a 5 pasos concretos (cuándo pedirla, por dónde, qué hacer con las malas, Google Business). Nunca sugerir regalos o descuentos a cambio de reseñas.
 - message: el mensaje de WhatsApp para pedir la reseña, con {nombre} donde va el nombre del cliente y {link} donde va el link de la reseña.
 - who: hasta 10 pedidos (ref tal cual) a los que conviene pedírsela primero, con why corto (ej. «entregado hace 3 días»).`,
+  whoToWrite: `${BIZ}
+
+Tarea: «¿A quién le escribo esta semana?». De la lista de clientes que aceptaron promociones, elige de 5 a 10 a los que más conviene escribirles ahora:
+- recompra probable (compró algo que se repone o se regala de nuevo, y ya pasó el tiempo normal),
+- buenos clientes (2 o más compras) que no vuelven hace tiempo,
+- primera compra hace unos 30 días (para que vuelvan),
+- sin escribirle en las últimas semanas.
+Para cada uno: id tal cual de la lista, why corto con el dato («compró 3 veces, la última hace 70 días») y message: un WhatsApp cálido de 2 a 4 líneas con su nombre de pila, que mencione lo que compró, una novedad o producto del catálogo que le puede gustar y, si hay cupón, el cupón. Firma con el nombre de la tienda. Máximo 2 emojis.
+headline: una frase con el porqué de esta selección. Si nadie conviene esta semana, picks vacío y dilo en headline.`,
+  weekly: `${BIZ}
+
+Tarea: «Tu semana con IA», el informe de los lunes que le llega al dueño por Telegram. Compara la semana pasada (lunes a domingo) con la anterior.
+- headline: una frase con el resultado de la semana y su número (ventas y variación).
+- best / worst: hasta 3 puntos cada uno (productos, canales, distritos, días), con números.
+- google: una frase sobre Google (clics e impresiones contra la semana anterior); si no hay datos, dilo en una frase.
+- reviews: una frase sobre reseñas (nuevas, promedio, cuántas faltan para la meta).
+- todo: las 3 cosas que conviene hacer ESTA semana, concretas, con su porqué.
+Es para leer en el celular: frases muy cortas, sin markdown.`,
 };
 
 const prio = { type: "string", enum: ["restock", "push", "raise", "clear", "keep"] };
@@ -274,4 +292,6 @@ export const BIZ_SCHEMAS = {
   message: obj({ message: str, why: str }),
   reply: obj({ reply: str, tip: str }),
   reviewPlan: obj({ headline: str, steps: strList, message: str, who: { type: "array", items: obj({ ref: str, why: str }) } }),
+  whoToWrite: obj({ headline: str, picks: { type: "array", items: obj({ id: str, why: str, message: str }) } }),
+  weekly: obj({ headline: str, best: strList, worst: strList, google: str, reviews: str, todo: { type: "array", items: obj({ title: str, why: str }) } }),
 };

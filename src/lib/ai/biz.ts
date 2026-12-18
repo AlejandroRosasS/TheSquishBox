@@ -5,7 +5,8 @@ import { orderCode, partyCode } from "@/lib/db/orders";
 import { coverageText, deliveryDistricts, presenceOf } from "@/lib/presence";
 import { reportFrom } from "@/lib/seo/report";
 import { claudeJson, claudeTools, type AiTool } from "./claude";
-import type { AskAnswer, CustomerMessage, PushAdvice, ReviewPlan, ReviewReply, SalesInsight } from "./config";
+import type { AskAnswer, CustomerMessage, PushAdvice, ReviewPlan, ReviewReply, SalesInsight, WhoToWrite, WritePick } from "./config";
+import { crmAccessFrom, crmCan, customersFrom, daysSince, firstName, hasConsent, type Customer } from "@/lib/crm";
 import { BIZ_SCHEMAS, BIZ_SYSTEM } from "./prompts";
 import { loadBusiness } from "./business";
 import { addDays, customerStats, freeNumbers, periodTotals, productStats, reviewGoal, salesSeries, type BizSnapshot, type FreeNumbers } from "./metrics";
@@ -24,7 +25,7 @@ export async function businessNumbers(tenantId: string): Promise<FreeNumbers> {
 }
 
 /** Contexto estable de la marca para el asesor de negocio (va en caché). */
-async function bizContext(db: SupabaseClient, c: Ctx, snap: BizSnapshot): Promise<string> {
+export async function bizContext(db: SupabaseClient, c: Ctx, snap: BizSnapshot): Promise<string> {
   const b = await loadBundleFromDb(c.slug);
   const prof = await loadProfile(db, c.tenantId);
   const presence = b ? presenceOf(b.tenant) : null;
@@ -345,3 +346,39 @@ export async function replyReview(c: Ctx, reviewId: string): Promise<R<ReviewRep
 }
 
 export { freeNumbers, type FreeNumbers };
+
+// ─────────── Clientes ───────────
+
+/**
+ * «¿A quién le escribo esta semana?». Solo clientes con permiso de promociones y con el plan que abre «Escribir».
+ * Claude recibe alias (c1, c2…), nombre de pila, compras y fechas; el celular se agrega aquí al volver.
+ */
+export async function whoToWrite(c: Ctx): Promise<R<{ headline: string; picks: WritePick[]; credits: number }>> {
+  const db = serviceClient();
+  const acc = await db.rpc("crm_access", { tenant_slug: c.slug });
+  if (acc.error || !acc.data) return { ok: false, message: "Clientes aún no está activado (falta la migración 0045)." };
+  if (!crmCan(crmAccessFrom(acc.data), "write")) return { ok: false, message: "«Escribir» a tus clientes se abre con un plan superior (Ajustes › Suscripción)." };
+  const g = await gate(db, c, "whoToWrite", false);
+  if (!g.ok) return g;
+  const [list, settings] = await Promise.all([db.rpc("crm_customers", { tenant_slug: c.slug }), db.from("crm_settings").select("coupon").eq("tenant_id", c.tenantId).maybeSingle()]);
+  const now = Date.now();
+  const all = customersFrom(list.data).filter(hasConsent);
+  if (!all.length) return { ok: false, message: "Todavía ningún cliente aceptó promociones. Se marca en el checkout o a mano en Clientes." };
+  // Los 40 más interesantes: más compras y más días sin volver primero; los que ya recibieron mensaje hace poco al final.
+  const score = (x: Customer) => (daysSince(x.lastAt, now) ?? 0) + x.orders * 25 - (x.contactedAt && (daysSince(x.contactedAt, now) ?? 99) < 21 ? 200 : 0);
+  const cand = [...all].sort((a, b) => score(b) - score(a)).slice(0, 40);
+  const alias = new Map(cand.map((x, i) => [`c${i + 1}`, x]));
+  const rows = cand.map((x, i) => ({ id: `c${i + 1}`, nombre: firstName(x.name) || "(sin nombre)", compras: x.orders, gastado: x.spent, primera: x.firstAt?.slice(0, 10), ultima: x.lastAt?.slice(0, 10), diasSinComprar: daysSince(x.lastAt, now), ultimoMensajeHaceDias: daysSince(x.contactedAt, now), productos: x.products.slice(0, 6) }));
+  const snap = await loadBusiness(db, c.tenantId, 120);
+  const context = await bizContext(db, c, snap);
+  const model = g.cfg.models.whoToWrite;
+  const coupon = (settings.data?.coupon as string | null) ?? "";
+  const r = await claudeJson<WhoToWrite>({ model, system: BIZ_SYSTEM.whoToWrite, context, task: `Cupón vigente: ${coupon || "(ninguno)"}\nClientes con permiso (JSON): ${JSON.stringify(rows)}\n\n¿A quién le escribo esta semana?`, schema: BIZ_SCHEMAS.whoToWrite, effort: "medium" });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "whoToWrite", model, r, true);
+  if (!r.ok) return r;
+  const picks = r.data.picks.slice(0, 10).flatMap((p) => {
+    const x = alias.get(p.id);
+    return x ? [{ name: x.name ?? "", phone: x.phone, why: p.why, message: p.message }] : [];
+  });
+  return { ok: true, message: `Listo (${credits} créditos).`, data: { headline: r.data.headline, picks, credits } };
+}

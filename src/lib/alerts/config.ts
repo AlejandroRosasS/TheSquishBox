@@ -9,7 +9,7 @@ export type ChannelKey = (typeof CHANNELS)[number];
 
 export const EVENTS = [
   "order_new", "order_paid", "order_preparing", "order_ready", "order_awaiting_courier", "order_in_transit", "order_delivered", "order_cancelled",
-  "party_new", "review_new", "appt_digest", "seo_report",
+  "party_new", "review_new", "appt_digest", "seo_report", "ai_weekly",
 ] as const;
 export type AlertEvent = (typeof EVENTS)[number];
 
@@ -52,7 +52,16 @@ export const EVENT_GROUPS: { title: string; events: { key: AlertEvent; label: st
       { key: "seo_report", label: "Informe de Google", desc: "Cómo te va en Google (semanal en Pro, mensual en Free), cuando Google empieza a mostrarte por una palabra clave y alertas. Solo por Telegram" },
     ],
   },
+  {
+    title: "Asesor IA",
+    events: [
+      { key: "ai_weekly", label: "Tu semana con IA", desc: "Cada lunes a las 8:00, tu Asesor IA te cuenta cómo te fue: ventas contra la semana anterior, lo mejor y lo peor, Google, reseñas y las 3 cosas que conviene hacer esta semana. Solo por Telegram" },
+    ],
+  },
 ];
+
+/** Avisos que usan créditos IA: empiezan apagados y los prende la marca. */
+export const OPT_IN_EVENTS: AlertEvent[] = ["ai_weekly"];
 
 export const EVENT_LABEL = Object.fromEntries(EVENT_GROUPS.flatMap((g) => g.events.map((e) => [e.key, e.label]))) as Record<AlertEvent, string>;
 
@@ -71,7 +80,7 @@ export const EMPTY_CONFIG: AlertConfig = {
     email: { on: false, recipients: [], events: ALL_ON },
     whatsapp: { on: false, recipients: [], events: ALL_ON },
   },
-  events: ALL_ON,
+  events: { ...ALL_ON, ...Object.fromEntries(OPT_IN_EVENTS.map((e) => [e, false])) },
 };
 
 /** Completa lo que falte (documentos viejos o vacíos). */
@@ -88,7 +97,8 @@ export function normalizeConfig(raw: unknown): AlertConfig {
       events: { ...ALL_ON, ...(c?.events ?? {}) },
     };
   }
-  return { channels, events: { ...ALL_ON, ...(r.events ?? {}) } };
+  const optIn = Object.fromEntries(OPT_IN_EVENTS.map((e) => [e, false]));
+  return { channels, events: { ...ALL_ON, ...optIn, ...(r.events ?? {}) } };
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

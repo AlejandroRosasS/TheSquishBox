@@ -8,6 +8,7 @@ import { sendGaPurchases, sendGaRefunds } from "@/lib/gaPurchase";
 import { ensureWebhook } from "@/lib/telegram/bot";
 import { sendAppointmentDigest } from "@/lib/appointmentDigest";
 import { sendSeoDigest } from "@/lib/seo/digest";
+import { sendAiWeekly } from "@/lib/ai/weekly";
 
 /** Una vez por instancia: confirma que el bot de Telegram apunta a este despliegue (para /citas, /vta…). */
 let webhookChecked = false;
@@ -58,10 +59,12 @@ export async function GET(req: NextRequest) {
     const digest = await sendAppointmentDigest(db, siteOrigin(req)).catch((e) => (console.error("appt digest", e), 0));
     // Inteligencia SEO por Telegram: prueba de Pro, informes y alertas (una vez al día).
     const seo = await sendSeoDigest(db, siteOrigin(req)).catch((e) => (console.error("seo digest", e), 0));
+    // «Tu semana con IA» (lunes 8:00, solo si la marca lo prendió): pide el informe a la Batch API y lo envía al terminar.
+    const aiWeekly = await sendAiWeekly(db, siteOrigin(req)).catch((e) => (console.error("ai weekly", e), 0));
     const ga = await sendGaPurchases(db).catch(() => ({ sent: 0, failed: 0 }));
     // Cancelados o devueltos después de contarse como compra → devolución en Analytics.
     const refunds = await sendGaRefunds(db).catch(() => ({ sent: 0, failed: 0 }));
-    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, appointmentEmails: appts, appointmentDigest: digest, seoDigest: seo, expiredHolds: expired, gaPurchases: ga, gaRefunds: refunds });
+    return NextResponse.json({ ok: true, ...r, reviewEmails: reviews, appointmentEmails: appts, appointmentDigest: digest, seoDigest: seo, aiWeekly, expiredHolds: expired, gaPurchases: ga, gaRefunds: refunds });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "" }, { status: 500 });
   }
