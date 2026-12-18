@@ -118,12 +118,14 @@ export async function launchState(b: Brand): Promise<Launch> {
   const notif = (doc.notifications ?? {}) as { channels?: { telegram?: { recipients?: unknown[] } } };
 
   // Marcas lanzadas antes de Shopin (Squish) no tienen base_domain: sale del dominio que usa la tienda.
-  const base = (acct.data?.base_domain as string | null) ?? (b.domain ? b.domain.replace(/^(www|demo)\./, "") : null);
-  const demoHost = base ? `demo.${base}` : null;
+  // La marca demo no tiene dominio propio: su «demo» es su dirección en subcarpeta y no hay www (ni Google, ni pase a producción).
+  const base = b.demo ? null : ((acct.data?.base_domain as string | null) ?? (b.domain ? b.domain.replace(/^(www|demo)\./, "") : null));
+  const demoHost = b.demo ? `${b.demo.host}${b.demo.basePath}` : base ? `demo.${base}` : null;
   const wwwHost = base ? `www.${base}` : null;
   const brandHosts = new Set([demoHost, wwwHost, b.domain].filter(Boolean) as string[]);
   const cron = ((crons.data ?? []) as CronRow[]).find((c) => brandHosts.has(hostOf(c.url) ?? "") || c.jobname === `alertas-${b.slug}`) ?? null;
-  const cronHost = hostOf(cron?.url ?? null);
+  // La demo recibe el cron en su subcarpeta: se prueba ahí, no en la raíz del dominio que la aloja.
+  const cronHost = b.demo && cron ? demoHost : hostOf(cron?.url ?? null);
   const secretValue = typeof cronSecret.data === "string" ? cronSecret.data : null;
 
   const NO_DNS: DnsState = { www: null, demo: null, gscTxt: null, resendDkim: null, resendSpf: null };
