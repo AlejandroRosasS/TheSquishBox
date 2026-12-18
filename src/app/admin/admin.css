@@ -895,3 +895,21 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 /* Consejo del Asesor IA para título y descripción (SEO › Ajustes) */
 .seo-ai { border: 1px solid #C7D5FA; background: color-mix(in srgb, var(--a-blue-bg) 55%, var(--a-surface)); border-radius: 10px; padding: 12px 14px; }
 .seo-ai-opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--a-surface); border: 1px solid var(--a-border); border-radius: 8px; padding: 8px 10px; }
+
+/* IA en todo el admin: botones ✦, tarjetas y listas del Asesor IA */
+.a-btn.ai-btn { border-color: #C7D5FA; background: var(--a-blue-bg); color: #173C9E; }
+.a-btn.ai-btn:hover:not(:disabled) { background: #DCE6FC; }
+.st.ai-pill { background: linear-gradient(90deg, #BE185D, var(--a-blue)); color: #fff; }
+.ai-teaser, .ai-card { border: 1px solid #C7D5FA; background: linear-gradient(180deg, var(--a-blue-bg), var(--a-surface) 70%); }
+.ai-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.ai-dx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ai-dx-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 10px; border-radius: 10px; background: var(--a-surface); border: 1px solid var(--a-border); border-left: 4px solid var(--a-border); }
+.ai-dx-list li .a-cap { flex-basis: 100%; }
+.ai-dx-list li.prio-alta { border-left-color: #BE185D; }
+.ai-dx-list li.prio-media { border-left-color: var(--a-blue); }
+.ai-dx-list li.prio-baja { border-left-color: var(--a-teal); }
+.ai-dx-list li.transito { border-left-color: var(--a-sky); }
+.ai-kw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ai-kw-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--a-surface); border: 1px solid var(--a-border); }
+.ai-before { text-decoration: line-through; opacity: .75; }
+.lib-heavy { color: var(--a-amber); font-weight: 700; }

@@ -3,8 +3,31 @@
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { currentMember } from "@/lib/instagram/auth";
 import { isRole, type Role } from "@/lib/team/roles";
-import { AI_PACK_IDS, type AiPackId, type AiProfileData, type SeoTextAdvice } from "@/lib/ai/config";
-import { aiConfig, aiState, aiStatus, draftProduct, suggestCategories, adviseSeoText, type CategorySuggestion, type SeoTarget, draftReport, editProfile, runEvaluation, saveAnswers, setItemStatus, type AiState } from "@/lib/ai/server";
+import { AI_PACK_IDS, type AiPackId, type AiProfileData, type FixAdvice, type KeywordIdea, type LocalAdvice, type SeoTextAdvice, type TextSuggestion } from "@/lib/ai/config";
+import {
+  aiConfig,
+  aiState,
+  aiStatus,
+  draftProduct,
+  suggestCategories,
+  adviseSeoText,
+  adviseFix,
+  suggestKeywords,
+  draftTexts,
+  reviewPhoto,
+  adviseLocal,
+  type CategorySuggestion,
+  type SeoTarget,
+  type FixInput,
+  type TextField,
+  type PhotoReview,
+  draftReport,
+  editProfile,
+  runEvaluation,
+  saveAnswers,
+  setItemStatus,
+  type AiState,
+} from "@/lib/ai/server";
 import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
 
 /**
@@ -145,4 +168,60 @@ export async function aiSeoTextAction(target: SeoTarget, current: { title: strin
   if (!ok) return { ok: false, message: "Página no válida." };
   const s = (v: unknown) => String(v ?? "").slice(0, 400);
   return adviseSeoText({ tenantId: m.tenantId, slug: m.slug, userId: m.userId }, target, { title: s(current?.title), description: s(current?.description) });
+}
+
+/** Respuesta de los botones IA del admin: sin pack activo, `needsPack` abre la ventana para comprarlo. */
+type AiRes<T> = { ok: boolean; message: string; data?: T; needsPack?: boolean };
+
+/** Dueño o Administrador con pack activo. */
+async function withPack(): Promise<Me | AiRes<never>> {
+  const m = await manager();
+  if (typeof m === "string") return { ok: false, message: m };
+  const db = serviceClient();
+  const { ready, status } = await aiStatus(db, m.tenantId, await aiConfig(db));
+  if (!ready || !status.active) return { ok: false, message: "Esto lo hace el Asesor IA.", needsPack: true };
+  return m;
+}
+const ctxOf = (m: Me) => ({ tenantId: m.tenantId, slug: m.slug, userId: m.userId });
+const txt = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+
+/** Admin › SEO › Qué mejorar: cómo resolver una recomendación (unida al diagnóstico). */
+export async function aiFixAction(reco: FixInput): Promise<AiRes<FixAdvice>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (!reco || typeof reco !== "object" || !reco.title) return { ok: false, message: "Recomendación inválida." };
+  return adviseFix(ctxOf(m), { tag: txt(reco.tag, 60), level: txt(reco.level, 10), title: txt(reco.title, 200), fact: txt(reco.fact, 600), why: txt(reco.why, 600), action: txt(reco.action, 600), edit: reco.edit ? txt(reco.edit, 200) : undefined });
+}
+
+/** Admin › SEO › Palabras clave: el asesor recomienda búsquedas para seguir. */
+export async function aiKeywordsAction(): Promise<AiRes<KeywordIdea[]>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  return suggestKeywords(ctxOf(m));
+}
+
+/** Admin › Textos: cambios propuestos para los textos de una sección. */
+export async function aiTextsAction(section: { title: string; where: string }, fields: TextField[]): Promise<AiRes<TextSuggestion[]>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (!Array.isArray(fields) || !fields.length) return { ok: false, message: "Esta sección no tiene textos para mejorar." };
+  const clean = fields.slice(0, 60).filter((f) => f && typeof f.path === "string").map((f) => ({ path: txt(f.path, 120), label: txt(f.label, 120), value: txt(f.value, 1500) }));
+  return draftTexts(ctxOf(m), { title: txt(section?.title, 80), where: txt(section?.where, 200) }, clean);
+}
+
+/** Admin › Fotos: revisión de una foto con la vista de Claude. */
+export async function aiPhotoAction(src: string, info: { use: string; width: number | null; height: number | null }): Promise<AiRes<PhotoReview>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (typeof src !== "string" || src.length > 500) return { ok: false, message: "Foto inválida." };
+  const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);
+  return reviewPhoto(ctxOf(m), src, { use: txt(info?.use, 300), width: n(info?.width), height: n(info?.height) });
+}
+
+/** Admin › Tiendas físicas: consejos para la ficha de Google Business del local. */
+export async function aiLocalAction(local: Record<string, unknown>): Promise<AiRes<LocalAdvice>> {
+  const m = await withPack();
+  if ("ok" in m) return m;
+  if (!local || typeof local !== "object") return { ok: false, message: "Local inválido." };
+  return adviseLocal(ctxOf(m), local);
 }

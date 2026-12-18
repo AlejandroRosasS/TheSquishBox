@@ -49,7 +49,7 @@ export function AiSeoHelper({ target, title, description, onTitle, onDescription
   return (
     <div className="stack g2">
       <div>
-        <button type="button" className="a-btn sm" disabled={busy} onClick={run}>{busy ? "El asesor está revisando tus datos…" : advice ? "Pedir otro consejo" : "✦ Pedir consejo al Asesor IA"}</button>
+        <button type="button" className="a-btn sm ai-btn" disabled={busy} onClick={run}>{busy ? "El asesor está revisando tus datos…" : advice ? "Pedir otro consejo" : "✦ Pedir consejo al Asesor IA"}</button>
       </div>
       {err && <p className="a-err" role="status">{err}</p>}
       {advice && v && (
