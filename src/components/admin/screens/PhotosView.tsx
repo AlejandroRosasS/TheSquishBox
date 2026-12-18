@@ -12,6 +12,7 @@ import { FrameEditor, type FrameTarget } from "../FrameEditor";
 import { OriginTag, Thumb, UploadButton } from "../PhotoPicker";
 import { StorePhotos } from "./StorePhotos";
 import { AICrop, AITrash } from "../AdminIcons";
+import { AiPhotoReview, HEAVY_KB, fmtKb, usePhotoWeights } from "../ai/AiPhotoReview";
 
 type Use = { label: string; href: string; format: FormatId; formatM?: FormatId; mobile?: boolean };
 type Filter = "all" | "ig" | "upload" | "unused";
@@ -38,6 +39,7 @@ export function PhotosView() {
   };
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<string | null>(null);
+  const [review, setReview] = useState<string | null>(null);
   const [texts] = useStoredDoc<Storefront>("texts");
   // Cuenta tanto lo publicado como el borrador de Textos, para no borrar una foto que está por publicarse.
   const docs = useMemo(() => [texts.draft, texts.published ?? bundle.storefront].filter(Boolean) as Storefront[], [texts, bundle.storefront]);
@@ -66,6 +68,9 @@ export function PhotosView() {
   }, [catalog.products, docs]);
 
   const items = list.filter((m) => (filter === "all" ? true : filter === "unused" ? !uses[m.src] : m.origin === filter));
+  const weights = usePhotoWeights(tab === "galeria" ? items.map((m) => m.src) : []);
+  const heavy = items.filter((m) => (weights[m.src] ?? 0) / 1024 > HEAVY_KB).length;
+  const reviewing = review ? list.find((m) => m.src === review) : undefined;
   const counts = { all: list.length, ig: list.filter((m) => m.origin === "ig").length, upload: list.filter((m) => m.origin === "upload").length, unused: list.filter((m) => !uses[m.src]).length };
 
   /** Formatos donde se ve la foto (sin repetir). Si no se usa todavía, el de producto. */
@@ -122,6 +127,29 @@ export function PhotosView() {
         </section>
       )}
 
+      {heavy > 0 && (
+        <p className="a-banner info" role="status">{heavy === 1 ? "1 foto pesa" : `${heavy} fotos pesan`} más de {HEAVY_KB} KB: en el celular tardan en cargar y Google lo toma en cuenta. Las que subes desde aquí se achican solas; las más pesadas suelen venir de Instagram o de subidas antiguas.</p>
+      )}
+
+      {reviewing && (
+        <section className="a-card stack g3" aria-label="Revisar foto">
+          <div className="row g3 wrap-row" style={{ alignItems: "flex-start" }}>
+            <div className="lib-ph" style={{ width: 140, flex: "0 0 140px" }}><Thumb src={reviewing.src} alt={reviewing.alt ?? ""} /></div>
+            <div className="grow stack g2" style={{ minWidth: 220 }}>
+              <h2 className="a-h2">Revisar foto</h2>
+              <AiPhotoReview
+                key={reviewing.src}
+                src={reviewing.src}
+                use={(uses[reviewing.src] ?? []).map((u) => u.label).join(", ")}
+                width={reviewing.width}
+                height={reviewing.height}
+                onClose={() => setReview(null)}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
       {items.length ? (
         <div className="lib-grid">
           {items.map((m) => {
@@ -134,12 +162,14 @@ export function PhotosView() {
                 </div>
                 <span className="a-cap" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {m.width ? `${m.width} × ${m.height} px` : m.name ?? m.src.split("/").pop()}
+                  {weights[m.src] ? <> · <span className={weights[m.src] / 1024 > HEAVY_KB ? "lib-heavy" : undefined}>{fmtKb(weights[m.src])}</span></> : null}
                 </span>
                 <span className="a-cap">
                   {u.length ? <>En <Link href={u[0].href} style={{ color: "inherit" }}>{u[0].label}</Link>{u.length > 1 ? ` y ${u.length - 1} más` : ""}</> : "Sin usar"}
                 </span>
                 <div className="row g2">
                   <button className="a-btn sm grow" type="button" aria-pressed={open === m.src} onClick={() => setOpen(open === m.src ? null : m.src)}><AICrop size="sm" /> Encuadrar</button>
+                  <button className="a-btn sm ai-btn" type="button" style={{ width: 44, padding: 0 }} aria-label="Revisar foto con el Asesor IA" title="Revisar con el Asesor IA" aria-pressed={review === m.src} onClick={() => { setReview(review === m.src ? null : m.src); window.scrollTo({ top: 0, behavior: "smooth" }); }}>✦</button>
                   {m.origin === "upload" && (
                     <button className="a-btn sm ghost danger" type="button" style={{ width: 44, padding: 0 }} aria-label="Borrar foto" onClick={() => del(m)}><AITrash size="sm" /></button>
                   )}

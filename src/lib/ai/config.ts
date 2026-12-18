@@ -20,7 +20,7 @@ export const AI_MODE_LABEL: Record<AiMode, string> = { monthly: "Mes a mes", ann
 export type AiPack = { id: AiPackId; name: string; credits: number; monthly: number; annual: number };
 
 /** Acciones del asesor. `model` se elige en Shopin; `credits` es el estimado que se muestra antes de usarla. */
-export type AiActionId = "evaluate" | "profile" | "product" | "report" | "category" | "seoText";
+export type AiActionId = "evaluate" | "profile" | "product" | "report" | "category" | "seoText" | "fix" | "keywords" | "texts" | "photo" | "local";
 export const AI_ACTIONS: { id: AiActionId; label: string; hint: string }[] = [
   { id: "evaluate", label: "Evaluación inicial", hint: "Lee toda la tienda y Google, y arma el diagnóstico con preguntas para el dueño." },
   { id: "profile", label: "Perfil de la marca y plan de 30 días", hint: "Junta la evaluación con las respuestas del dueño." },
@@ -28,6 +28,11 @@ export const AI_ACTIONS: { id: AiActionId; label: string; hint: string }[] = [
   { id: "report", label: "Informe interpretado", hint: "Qué subió, qué bajó, por qué y las 3 cosas que conviene hacer." },
   { id: "seoText", label: "Título y descripción con datos", hint: "Para inicio, otras páginas o un producto: mira clics, etapa y cambios recientes antes de proponer." },
   { id: "category", label: "Categorías de Google Shopping", hint: "Elige la categoría oficial de Google de cada línea y de los productos que van en otra." },
+  { id: "fix", label: "Resolver una oportunidad", hint: "Qué mejorar: el asesor dice si conviene ahora o esperar, los pasos y los textos listos." },
+  { id: "keywords", label: "Recomendar palabras clave", hint: "Palabras clave: búsquedas reales a ganar, con grupo, prioridad y página." },
+  { id: "texts", label: "Mejorar textos de la tienda", hint: "Textos: propone cambios campo por campo de una sección." },
+  { id: "local", label: "Consejos de Google Business", hint: "Tiendas físicas: qué completar y mejorar en la ficha de Google de cada local." },
+  { id: "photo", label: "Revisar una foto", hint: "Fotos: textos encima, fondo, nitidez, tamaño del producto y peso del archivo." },
 ];
 
 export type AiModelId = "claude-sonnet-5-5" | "claude-haiku-5-5" | "claude-opus-5-5";
@@ -90,8 +95,8 @@ export const DEFAULT_AI: AiConfig = {
   freeOnboarding: true,
   diagnosis: { enabled: true, price: 9.9, creditDays: 30 },
   fx: 3.65,
-  models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5", category: "claude-sonnet-5-5", seoText: "claude-sonnet-5-5" },
-  estimate: { evaluate: 60, profile: 15, product: 4, report: 12, category: 5, seoText: 4 },
+  models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5", category: "claude-sonnet-5-5", seoText: "claude-sonnet-5-5", fix: "claude-sonnet-5-5", keywords: "claude-sonnet-5-5", texts: "claude-sonnet-5-5", photo: "claude-sonnet-5-5", local: "claude-sonnet-5-5" },
+  estimate: { evaluate: 60, profile: 15, product: 4, report: 12, category: 5, seoText: 4, fix: 3, keywords: 4, texts: 4, photo: 2, local: 4 },
   maturity: DEFAULT_MATURITY,
 };
 
@@ -264,6 +269,46 @@ export const VERDICT_SEO: Record<SeoTextAdvice["verdict"], { label: string; st: 
   improve: { label: "Conviene mejorarlo", st: "prio-media" },
   revert: { label: "Vuelve a lo anterior", st: "prio-alta" },
 };
+/** Qué mejorar: cómo resolver una oportunidad o un punto del puntaje, unido al diagnóstico y la etapa. */
+export type FixAdvice = {
+  verdict: "now" | "soon" | "normal" | "skip";
+  headline: string;
+  reasoning: string;
+  steps: string[];
+  drafts: { label: string; text: string }[];
+  keywords: string[];
+};
+export const VERDICT_FIX: Record<FixAdvice["verdict"], { label: string; st: string }> = {
+  now: { label: "Hazlo ahora", st: "prio-alta" },
+  soon: { label: "Hazlo este mes", st: "prio-media" },
+  normal: { label: "Normal para tu etapa", st: "transito" },
+  skip: { label: "No vale la pena", st: "prio-baja" },
+};
+/** Palabras clave que recomienda el asesor (se agregan con un clic). */
+export type KeywordIdea = { phrase: string; why: string; group: string; priority: 1 | 2 | 3; target: string | null; brand: boolean };
+/** Textos: cambio propuesto para un campo de la sección (path = ruta del campo, ej. "hero.title"). */
+export type TextSuggestion = { path: string; value: string; why: string };
+/** Fotos: revisión de una foto con la vista de Claude. */
+export type PhotoAdvice = {
+  verdict: "good" | "improve" | "replace";
+  headline: string;
+  issues: { title: string; detail: string; level: "alta" | "media" | "baja" }[];
+  googleOk: boolean;
+  alt: string;
+};
+export const VERDICT_PHOTO: Record<PhotoAdvice["verdict"], { label: string; st: string }> = {
+  good: { label: "Buena foto", st: "listo" },
+  improve: { label: "Se puede mejorar", st: "prio-media" },
+  replace: { label: "Conviene cambiarla", st: "prio-alta" },
+};
+/** Tiendas físicas: consejos para la ficha de Google Business de un local. */
+export type LocalAdvice = {
+  headline: string;
+  checklist: { title: string; detail: string; level: "alta" | "media" | "baja"; done: boolean }[];
+  description: string;
+  categories: string[];
+  posts: string[];
+};
 export type ReportDraft = { headline: string; up: string[]; down: string[]; why: string; todo: { title: string; why: string }[] };
 export type AiItem = { id: number; kind: "product" | "report"; target: string | null; status: "new" | "applied" | "discarded"; createdAt: string; credits: number; content: ProductDraft | ReportDraft };
 
@@ -293,3 +338,6 @@ export function diagnosisCredit(cfg: AiConfig, d: { paidAt: string | null; price
   return r2(Math.max(0, Math.min(d.price, price - MIN_CHARGE_SOLES)));
 }
 
+
+/** Clase de la pill de prioridad (alta fucsia, media azul, baja verde azulado). */
+export const PRIO_ST: Record<AiFinding["level"], string> = { alta: "prio-alta", media: "prio-media", baja: "prio-baja" };

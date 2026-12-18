@@ -71,13 +71,89 @@ Con pocos datos (tienda que recién arranca o página con muy pocas impresiones)
 - description: una descripción que invite a hacer clic, dentro del límite; descriptionWhy: por qué, en una frase.
 - revert: solo si verdict = revert y hay una versión anterior; si no, null.
 Aunque recomiendes esperar o dejarlo así, igual da las opciones (el dueño decide).`,
+  fix: `${BASE}
+
+Tarea: ayudar al dueño a resolver UNA recomendación de la pantalla «Qué mejorar» (una oportunidad de Google o un punto del puntaje SEO). Júntala con lo que ya sabes: el diagnóstico (hallazgos de la evaluación), el perfil de la marca y la etapa de la tienda («madurez»).
+- verdict: now (le conviene hacerlo ya: es rápido o le hace perder ventas), soon (este mes), normal (es normal para su etapa: dilo y di cuándo volver a mirarlo) o skip (con sus datos no vale la pena; explica por qué).
+- headline: una frase con la conclusión.
+- reasoning: 2 o 3 frases pedagógicas con los números de la recomendación y, si aplica, el hallazgo del diagnóstico relacionado.
+- steps: de 2 a 5 pasos concretos, en orden, que digan en qué pantalla del admin se hace (Productos, Textos, SEO › Ajustes, SEO › Palabras clave, Fotos, Google Search Console, Google Business…).
+- drafts: textos listos para copiar si el paso los necesita (título para Google de máximo 60 caracteres, descripción de 120 a 160, un párrafo para la ficha, una respuesta de pregunta frecuente…). label dice dónde va. Vacío si no hace falta.
+- keywords: búsquedas para agregar a «Palabras clave» si la recomendación trata de búsquedas (máximo 5, como las escribe la gente en Perú). Vacío si no aplica.`,
+  keywords: `${BASE}
+
+Tarea: recomendar palabras clave (búsquedas de Google) que la tienda debería seguir y ganar.
+- Mira las búsquedas reales de Search Console (las que ya traen impresiones y las que están cerca de la primera página), el catálogo, las zonas de entrega, el perfil de la marca y la etapa de la tienda. En una tienda nueva prioriza búsquedas específicas y con menos competencia (ej. producto + uso, producto + ciudad), no las genéricas más peleadas.
+- No repitas las palabras clave que ya tiene (lista «yaTiene»).
+- Entre 8 y 15 ideas. phrase en minúsculas, como la escribe la gente en Perú (sin tildes de más ni signos).
+- group: un grupo corto para ordenarlas (ej. «Marca», «Productos», «Regalos», «Zona»). Si ya existe un grupo que encaja, usa exactamente su nombre.
+- priority: 1 alta, 2 media, 3 baja (según el potencial de ventas y qué tan alcanzable es en su etapa).
+- target: la ruta de la página que debería salir (de la lista «paginas») o null.
+- brand: true solo si la búsqueda incluye el nombre de la marca.
+- why: una frase con el dato que la respalda (impresiones, posición, o por qué tiene sentido aunque aún no haya datos).`,
+  texts: `${BASE}
+
+Tarea: mejorar los textos de UNA sección de la tienda. Te damos la lista de campos con su ruta (path), qué es y su texto actual.
+- Propón cambios solo donde mejoren de verdad: claridad, beneficio para el cliente, búsquedas reales del perfil o de Google, llamado a la acción, y GEO (frases que una IA pueda citar: qué vende, a quién, dónde entrega). Si un campo está bien, no lo incluyas.
+- Respeta el largo aproximado de cada campo (un título corto sigue corto; un botón, de 1 a 4 palabras) y el tono de la marca.
+- Nunca inventes datos (precios, plazos, premios, horarios, teléfonos). Si el texto actual tiene un dato, consérvalo tal cual.
+- Conserva tal cual las variables entre llaves ({nombre}, {marca}, {link}…) y los saltos de línea que separan párrafos.
+- suggestions: path exacto de la lista, value con el texto nuevo, why con el porqué en una frase. Máximo 8.`,
+  photo: `${BASE}
+
+Tarea: revisar UNA foto de la tienda como la vería Google (Google Shopping, resultados de imágenes) y un cliente en el celular. Te damos la foto, dónde se usa y su peso y medidas.
+Revisa:
+- textos, logos, marcas de agua, precios o stickers encima de la foto (Google Shopping no los acepta en la foto principal de un producto);
+- que el producto se vea completo, centrado y ocupando buena parte de la foto (en Google Shopping, entre 75% y 90%);
+- fondo: limpio y que no distraiga (en la foto principal de un producto, ideal liso o claro);
+- luz, nitidez, foco y colores reales;
+- collages o varias fotos juntas en una sola;
+- peso y medidas: más de 500 KB pesa para el celular; menos de 800 px en el lado corto se ve borrosa en pantallas grandes; Google pide al menos 100×100 (250×250 en ropa).
+- verdict: good, improve o replace. headline: una frase. issues: los problemas encontrados (máximo 5), con title corto, detail con qué hacer y level alta/media/baja. Si está bien, issues puede ir vacío.
+- googleOk: true si sirve como foto principal en Google Shopping.
+- alt: texto alternativo de la foto (máximo 120 caracteres) que describa lo que se ve, útil para Google y para personas que no ven bien.
+No inventes lo que no se ve en la foto.`,
+  local: `${BASE}
+
+Tarea: consejos para la ficha de Google Business (Google Maps) de UN local físico de la tienda, para que aparezca en búsquedas como «tienda de X cerca de mí» o «X en <distrito>». Te damos los datos del local tal como están en la web.
+- headline: una frase con lo más importante.
+- checklist: de 6 a 10 puntos de lo que una buena ficha de Google Business debe tener, ordenados por impacto: categoría principal correcta, nombre real sin palabras de relleno (Google penaliza), dirección y pin exactos, horario y feriados al día, teléfono o WhatsApp, link a la web, fotos (fachada, interior, productos, equipo; nuevas cada mes), descripción, productos en la ficha, reseñas (pedirlas y responderlas todas), publicaciones semanales, preguntas y respuestas, atributos (estacionamiento, accesible, recojo). done = true solo si los datos que te damos muestran que ya está (ej. tiene horario, tiene link de Maps, tiene fotos); lo que no puedes ver, done = false y en detail di cómo revisarlo. Que la dirección y el horario de la web coincidan con Google es clave: dilo.
+- description: descripción para la ficha de Google Business (máximo 750 caracteres, sin links, sin precios ni promociones, sin inventar datos), que diga qué vende, para quién y dónde.
+- categories: 1 categoría principal y hasta 3 secundarias, como se llaman en Google Business en español (la primera es la principal).
+- posts: 3 ideas de publicaciones cortas para la ficha (novedad, producto, temporada), sin inventar precios ni promociones.`,
 } as const;
 
 const str = { type: "string" };
 const strList = { type: "array", items: str };
 const obj = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
-export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report" | "categoryTop" | "category" | "seoText", Record<string, unknown>> = {
+export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report" | "categoryTop" | "category" | "seoText" | "fix" | "keywords" | "texts" | "photo" | "local", Record<string, unknown>> = {
+  fix: obj({
+    verdict: { type: "string", enum: ["now", "soon", "normal", "skip"] },
+    headline: str,
+    reasoning: str,
+    steps: strList,
+    drafts: { type: "array", items: obj({ label: str, text: str }) },
+    keywords: strList,
+  }),
+  keywords: obj({
+    ideas: { type: "array", items: obj({ phrase: str, why: str, group: str, priority: { type: "integer", enum: [1, 2, 3] }, target: { type: ["string", "null"] }, brand: { type: "boolean" } }) },
+  }),
+  local: obj({
+    headline: str,
+    checklist: { type: "array", items: obj({ title: str, detail: str, level: { type: "string", enum: ["alta", "media", "baja"] }, done: { type: "boolean" } }) },
+    description: str,
+    categories: strList,
+    posts: strList,
+  }),
+  texts: obj({ suggestions: { type: "array", items: obj({ path: str, value: str, why: str }) } }),
+  photo: obj({
+    verdict: { type: "string", enum: ["good", "improve", "replace"] },
+    headline: str,
+    issues: { type: "array", items: obj({ title: str, detail: str, level: { type: "string", enum: ["alta", "media", "baja"] } }) },
+    googleOk: { type: "boolean" },
+    alt: str,
+  }),
   seoText: obj({
     verdict: { type: "string", enum: ["keep", "wait", "improve", "revert"] },
     headline: str,

@@ -7,7 +7,9 @@ import { coverageText, deliveryDistricts, presenceOf } from "@/lib/presence";
 import { seoAudit } from "@/lib/seo/audit";
 import { reportFrom, type SeoReport } from "@/lib/seo/report";
 import { plainText } from "@/lib/format";
-import { SEO_LIMITS } from "@/lib/seo";
+import { SEO_LIMITS, linePath, productPath } from "@/lib/seo";
+import { normPhrase } from "@/lib/seo/report";
+import { SUPABASE_URL } from "@/lib/db/env";
 import { parseTaxonomy, taxonomyUrl, type TaxonomyEntry } from "@/lib/googleTaxonomy";
 import { todayLima } from "@/lib/news";
 import { claudeJson, type ClaudeJson } from "./claude";
@@ -31,6 +33,11 @@ import {
   type ProductDraft,
   type ReportDraft,
   type SeoTextAdvice,
+  type FixAdvice,
+  type KeywordIdea,
+  type TextSuggestion,
+  type PhotoAdvice,
+  type LocalAdvice,
 } from "./config";
 import { SCHEMAS, SYSTEM } from "./prompts";
 import { maturityForAi, maturityFrom, type DayRow, type Maturity, type MaturityConfig } from "./maturity";
@@ -592,6 +599,150 @@ export async function adviseSeoText(c: Ctx, target: SeoTarget, current: { title:
   if (!r.ok) return r;
   const data: SeoTextAdvice = { ...r.data, titleOptions: r.data.titleOptions.slice(0, 3), revert: r.data.verdict === "revert" ? r.data.revert : null };
   return { ok: true, message: `Listo (${credits} créditos).`, data };
+}
+
+// ─────────── IA en todo el admin (un clic) ───────────
+
+/** Hallazgos del diagnóstico para juntarlos con la tarea (lo que el asesor ya vio de la tienda). */
+const diagnosisOf = (p: AiProfileFull) =>
+  p.evaluation
+    ? { puntaje: p.evaluation.score, resumen: p.evaluation.summary, hallazgos: p.evaluation.findings.map((f) => ({ tema: f.title, detalle: cut(f.detail, 300), atencion: f.level, normalParaSuEtapa: f.expected ?? false })) }
+    : "todavía no hay diagnóstico de la tienda";
+
+export type FixInput = { tag: string; level: string; title: string; fact: string; why: string; action: string; edit?: string };
+
+/** Qué mejorar: cómo resolver una recomendación, unida al diagnóstico, el perfil y la etapa. No guarda nada. */
+export async function adviseFix(c: Ctx, reco: FixInput): Promise<Result<FixAdvice>> {
+  const db = serviceClient();
+  const g = await gate(db, c, "fix", false);
+  if (!g.ok) return g;
+  const prof = await loadProfile(db, c.tenantId);
+  const ctx = await loadContext(db, c.slug, prof.profile, c.tenantId);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const task = { recomendacion: { origen: reco.tag, prioridadDeLaPantalla: reco.level, tema: reco.title, quePasa: reco.fact, porQue: reco.why, queHacer: reco.action, dondeSeEdita: reco.edit ?? null }, diagnostico: diagnosisOf(prof) };
+  const model = g.cfg.models.fix;
+  const r = await claudeJson<FixAdvice>({ model, system: SYSTEM.fix, context: ctx.context, task: `Recomendación a resolver (JSON): ${JSON.stringify(task)}`, schema: SCHEMAS.fix, effort: "medium", maxTokens: 8000 });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "fix", model, r, true);
+  if (!r.ok) return r;
+  const data: FixAdvice = { ...r.data, steps: r.data.steps.slice(0, 6), drafts: r.data.drafts.slice(0, 5), keywords: [...new Set(r.data.keywords.map(normPhrase).filter((k) => k.length >= 3))].slice(0, 5) };
+  return { ok: true, message: `Listo (${credits} créditos).`, data };
+}
+
+/** Palabras clave: el asesor recomienda búsquedas a ganar (sin repetir las que ya tiene). No guarda nada. */
+export async function suggestKeywords(c: Ctx): Promise<Result<KeywordIdea[]>> {
+  const db = serviceClient();
+  const g = await gate(db, c, "keywords", false);
+  if (!g.ok) return g;
+  const prof = await loadProfile(db, c.tenantId);
+  const ctx = await loadContext(db, c.slug, prof.profile, c.tenantId);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const [{ data: kws }, { data: groups }] = await Promise.all([
+    db.from("seo_keywords").select("phrase").eq("tenant_id", c.tenantId),
+    db.from("seo_keyword_groups").select("name, is_brand").eq("tenant_id", c.tenantId),
+  ]);
+  const taken = new Set((kws ?? []).map((k) => normPhrase(String(k.phrase))));
+  const { catalog } = ctx.bundle;
+  const live = catalog.products.filter((p) => p.status !== "draft");
+  const paginas = ["/", "/tienda", ...catalog.lines.filter((l) => live.some((p) => p.line === l.id)).map(linePath), ...live.slice(0, 60).map(productPath)];
+  const task = { yaTiene: [...taken], grupos: (groups ?? []).map((x) => ({ nombre: x.name, deMarca: x.is_brand })), paginas };
+  const model = g.cfg.models.keywords;
+  const r = await claudeJson<{ ideas: KeywordIdea[] }>({ model, system: SYSTEM.keywords, context: ctx.context, task: `Datos para recomendar (JSON): ${JSON.stringify(task)}`, schema: SCHEMAS.keywords, effort: "medium", maxTokens: 8000 });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "keywords", model, r, true);
+  if (!r.ok) return r;
+  const seen = new Set(taken);
+  const ideas = r.data.ideas
+    .map((k) => ({ ...k, phrase: normPhrase(String(k.phrase ?? "")).slice(0, 120), group: String(k.group ?? "").trim().slice(0, 60), why: String(k.why ?? "").trim().slice(0, 240), priority: ([1, 2, 3].includes(k.priority) ? k.priority : 2) as 1 | 2 | 3, target: k.target && paginas.includes(k.target) ? k.target : null, brand: k.brand === true }))
+    .filter((k) => k.phrase.length >= 3 && !seen.has(k.phrase) && seen.add(k.phrase))
+    .slice(0, 15);
+  if (!ideas.length) return { ok: false, message: "El asesor no encontró palabras nuevas para recomendarte. Prueba en unas semanas, con más datos de Google." };
+  return { ok: true, message: `El asesor te recomienda ${ideas.length} palabras clave (${credits} créditos).`, data: ideas };
+}
+
+export type TextField = { path: string; label: string; value: string };
+
+/** Textos: cambios propuestos campo por campo para una sección. No guarda nada. */
+export async function draftTexts(c: Ctx, section: { title: string; where: string }, fields: TextField[]): Promise<Result<TextSuggestion[]>> {
+  const db = serviceClient();
+  const g = await gate(db, c, "texts", false);
+  if (!g.ok) return g;
+  const prof = await loadProfile(db, c.tenantId);
+  const ctx = await loadContext(db, c.slug, prof.profile, c.tenantId);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const byPath = new Map(fields.map((f) => [f.path, f]));
+  const task = { seccion: section.title, dondeSeVe: section.where, campos: fields.map((f) => ({ path: f.path, que: f.label, actual: f.value || "(vacío)", largo: f.value.length })) };
+  const model = g.cfg.models.texts;
+  const r = await claudeJson<{ suggestions: TextSuggestion[] }>({ model, system: SYSTEM.texts, context: ctx.context, task: `Sección a mejorar (JSON): ${JSON.stringify(task)}`, schema: SCHEMAS.texts, effort: "medium", maxTokens: 8000 });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "texts", model, r, true);
+  if (!r.ok) return r;
+  const out = r.data.suggestions
+    .filter((x) => byPath.has(x.path))
+    .map((x) => ({ path: x.path, value: String(x.value ?? "").trim().slice(0, Math.max(80, byPath.get(x.path)!.value.length * 3 + 120)), why: String(x.why ?? "").trim().slice(0, 240) }))
+    .filter((x) => x.value && x.value !== byPath.get(x.path)!.value)
+    // Las variables ({nombre}, {link}…) se reemplazan solas: si el asesor perdió alguna, se descarta la propuesta.
+    .filter((x) => (byPath.get(x.path)!.value.match(/\{\w+\}/g) ?? []).every((v) => x.value.includes(v)))
+    .slice(0, 8);
+  if (!out.length) return { ok: true, message: `El asesor revisó esta sección y no ve cambios que valgan la pena (${credits} créditos).`, data: [] };
+  return { ok: true, message: `El asesor propone ${out.length} ${out.length === 1 ? "cambio" : "cambios"} (${credits} créditos). Revisa y usa los que te gusten.`, data: out };
+}
+
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+
+/** Solo fotos de la marca en el almacenamiento de Shopin (nada de URLs de afuera). */
+function photoUrl(slug: string, src: string): string | null {
+  if (!SUPABASE_URL) return null;
+  try {
+    const u = new URL(src);
+    const base = new URL(SUPABASE_URL);
+    return u.origin === base.origin && u.pathname.startsWith(`/storage/v1/object/public/media/${slug}/`) ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export type PhotoReview = PhotoAdvice & { bytes: number };
+
+/** Fotos: Claude mira la foto (textos encima, fondo, nitidez, encuadre) junto con su peso y medidas. */
+export async function reviewPhoto(c: Ctx, src: string, info: { use: string; width: number | null; height: number | null }): Promise<Result<PhotoReview>> {
+  const url = photoUrl(c.slug, src);
+  if (!url) return { ok: false, message: "Esta foto todavía no se puede revisar (solo las que están guardadas en tu tienda)." };
+  const db = serviceClient();
+  const g = await gate(db, c, "photo", false);
+  if (!g.ok) return g;
+  let bytes: ArrayBuffer;
+  let type: string;
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return { ok: false, message: "No pudimos abrir la foto." };
+    type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+    bytes = await res.arrayBuffer();
+  } catch {
+    return { ok: false, message: "No pudimos abrir la foto." };
+  }
+  if (!PHOTO_TYPES.includes(type as (typeof PHOTO_TYPES)[number])) return { ok: false, message: "Ese formato de foto no se puede revisar." };
+  if (bytes.byteLength > 3_700_000) return { ok: false, message: `La foto pesa ${(bytes.byteLength / 1_000_000).toFixed(1)} MB: es demasiado para el celular. Súbela de nuevo (el admin la achica sola) y vuelve a revisarla.` };
+  const b = await loadBundleFromDb(c.slug);
+  const context = `Tienda: ${b?.tenant.name ?? c.slug}. Vende: ${(b?.catalog.lines ?? []).map((l) => l.name).join(", ") || "productos varios"}.`;
+  const task = `Foto a revisar. Se usa en: ${info.use || "todavía no se usa"}. Peso: ${Math.round(bytes.byteLength / 1024)} KB. Medidas: ${info.width && info.height ? `${info.width} × ${info.height} px` : "no las sabemos"}.`;
+  const model = g.cfg.models.photo;
+  const r = await claudeJson<PhotoAdvice>({ model, system: SYSTEM.photo, context, task, schema: SCHEMAS.photo, effort: "low", maxTokens: 4000, image: { data: Buffer.from(bytes).toString("base64"), mediaType: type as (typeof PHOTO_TYPES)[number] } });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "photo", model, r, true);
+  if (!r.ok) return r;
+  return { ok: true, message: `Listo (${credits} créditos).`, data: { ...r.data, issues: r.data.issues.slice(0, 5), alt: r.data.alt.slice(0, 125), bytes: bytes.byteLength } };
+}
+
+/** Tiendas físicas: consejos para la ficha de Google Business de un local (con los datos que tiene en la web). */
+export async function adviseLocal(c: Ctx, local: Record<string, unknown>): Promise<Result<LocalAdvice>> {
+  const db = serviceClient();
+  const g = await gate(db, c, "local", false);
+  if (!g.ok) return g;
+  const prof = await loadProfile(db, c.tenantId);
+  const ctx = await loadContext(db, c.slug, prof.profile, c.tenantId);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const model = g.cfg.models.local;
+  const r = await claudeJson<LocalAdvice>({ model, system: SYSTEM.local, context: ctx.context, task: `Local (JSON, como está en la web): ${cut(JSON.stringify(local), 5000)}`, schema: SCHEMAS.local, effort: "medium", maxTokens: 8000 });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "local", model, r, true);
+  if (!r.ok) return r;
+  return { ok: true, message: `Listo (${credits} créditos).`, data: { ...r.data, checklist: r.data.checklist.slice(0, 12), description: r.data.description.slice(0, 750), categories: r.data.categories.slice(0, 4), posts: r.data.posts.slice(0, 3) } };
 }
 
 export async function setItemStatus(tenantId: string, id: number, status: "applied" | "discarded"): Promise<Result> {

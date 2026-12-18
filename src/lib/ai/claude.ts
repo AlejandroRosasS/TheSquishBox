@@ -28,6 +28,8 @@ export type JsonCall = {
   schema: Record<string, unknown>;
   maxTokens?: number;
   effort?: "low" | "medium" | "high";
+  /** Foto para que Claude la mire (base64), antes del pedido. */
+  image?: { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" };
 };
 
 const usageOf = (u: Anthropic.Usage): TokenUsage => ({
@@ -54,6 +56,7 @@ export async function claudeJson<T>(c: JsonCall, apiKey?: string | null): Promis
           content: [
             // El contexto de la marca se repite entre acciones: con caché cuesta 5% en las siguientes llamadas.
             { type: "text", text: c.context, cache_control: { type: "ephemeral" } },
+            ...(c.image ? [{ type: "image" as const, source: { type: "base64" as const, media_type: c.image.mediaType, data: c.image.data } }] : []),
             { type: "text", text: c.task },
           ],
         },

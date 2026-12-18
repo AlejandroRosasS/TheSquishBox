@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AiLocalAdvice } from "../ai/AiLocalAdvice";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminPage, Switch } from "../AdminPage";
@@ -372,6 +373,8 @@ function LocalEditor({ local: l, others, host, count, onChange, onRemove }: { lo
         <div className="row between g3"><span>Accesible en silla de ruedas</span><Switch on={!!l.accessible} onChange={(v) => onChange({ accessible: v })} label="Accesible en silla de ruedas" /></div>
         <div className="row between g3"><div><span>Visible en la tienda</span><p className="a-cap">Apágalo para preparar un local antes de abrirlo.</p></div><Switch on={l.visible} onChange={(v) => onChange({ visible: v })} label="Local visible en la tienda" /></div>
       </fieldset>
+
+      <AiLocalAdvice local={l} />
 
       <div className="row between g2" style={{ flexWrap: "wrap" }}>
         {l.visible && !localProblems(l).length ? <a className="a-btn ghost sm" href={localPath(l, count)} target="_blank" rel="noreferrer">Ver como quedó (tras guardar)</a> : <span />}
