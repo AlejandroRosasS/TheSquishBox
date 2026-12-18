@@ -4,6 +4,7 @@ import { todayLima } from "@/lib/news";
 import { soles } from "@/lib/plans";
 import { addDays, servicePeriodEnd } from "@/lib/billing/math";
 import { aiRenewal, aiRenewed } from "@/lib/ai/billing";
+import { waRenewal, waRenewed } from "@/lib/whatsapp/server";
 import { platformCulqi } from "@/lib/billing/culqi";
 import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, notifyBilling, settings } from "@/lib/billing/server";
 import { BILLING_LABEL, OPEN_STATUSES, SERVICE_COLS, priceText, serviceFromRow, type Delivery, type PayMethod, type Service, type ServiceBilling, type ServiceOrder } from "@/lib/services";
@@ -309,8 +310,9 @@ export async function runServiceRenewals(today = todayLima()): Promise<ServiceLi
   for (const o of (data ?? []) as OrderRow[]) {
     const until = o.paid_until!;
     const now = new Date().toISOString();
-    // Asesor IA: el monto incluye el exceso del mes que termina y el pack nuevo si bajó (null = otro servicio).
-    const ai = await aiRenewal(db, o.id, until);
+    // Asesor IA o paquete de WhatsApp: el monto incluye el exceso del mes que termina y el pack nuevo si bajó
+    // (null = otro servicio).
+    const ai = (await aiRenewal(db, o.id, until)) ?? (await waRenewal(db, o.id, until));
     if (o.cancel_at_end) {
       await db.from("service_orders").update({ status: "cancelled", closed_at: now, updated_at: now }).eq("id", o.id);
       out.push({ order: o.id, line: ai?.overage ? `no renovar: cerrado (exceso pendiente ${soles(ai.overage)}: cobrar a mano)` : "no renovar: cerrado" });
@@ -355,7 +357,10 @@ export async function runServiceRenewals(today = todayLima()): Promise<ServiceLi
         if (paid) await applyServicePaid(db, paid, r.charge);
         else {
           await db.from("service_orders").update({ paid_until: end, pay_state: "ok", updated_at: now }).eq("id", o.id);
-          if (ai) await aiRenewed(db, o.id, until);
+          if (ai) {
+            await aiRenewed(db, o.id, until);
+            await waRenewed(db, o.id, until);
+          }
         }
         out.push({ order: o.id, line: `renovado ${soles(amount)} hasta ${end}` });
         continue;

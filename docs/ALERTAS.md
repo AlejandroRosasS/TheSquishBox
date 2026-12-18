@@ -72,7 +72,11 @@ Se usa la misma app de Meta de Instagram.
 
    Las variables son siempre {{1}} marca, {{2}} título del aviso y {{3}} resumen en una línea. Si el idioma no es `es`, ponlo en `WHATSAPP_TEMPLATE_LANG`.
 
-Costo: Meta cobra cada plantilla de utilidad que se envía (en Perú, unos centavos de dólar por mensaje). Telegram y correo son gratis.
+Pon las 3 variables (y `WHATSAPP_TEMPLATE_LANG` si hace falta) como **variables compartidas del team** en Vercel, enlazadas a todos los proyectos de marca y a Shopin: cualquier despliegue puede enviar los WhatsApp de cualquier marca.
+
+Costo: Meta cobra cada plantilla de utilidad **entregada** (en Perú, S/ 0.0998 desde el 1 de octubre de 2026; baja hasta 25% por volumen sumando todas las marcas). Telegram y correo son gratis.
+
+**WhatsApp se vende aparte (migración 0049).** Nunca viene incluido en un plan: cualquier marca (Free incluido) compra un paquete de avisos en Admin › Notificaciones › WhatsApp, anual con pago mensual o mes a mes, con exceso opcional con tope. Sin paquete activo, o con los avisos del mes agotados, la cola marca el aviso de WhatsApp como fallido («Sin avisos de WhatsApp: …») sin enviarlo; Telegram y correo avisan igual y la marca recibe un aviso único cuando se le acaban. Precios, margen mínimo (70%), tarifa de Meta y pilotos sin costo: Shopin › WhatsApp.
 
 ## Base de datos
 
