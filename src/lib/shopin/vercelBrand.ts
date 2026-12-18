@@ -35,8 +35,23 @@ export async function saveVercelLink(slug: string, link: VercelLink | null) {
 }
 
 /** Variables propias de la marca para el host dado (demo.<dominio> en piloto, www.<dominio> en producción). */
-export function brandEnv(slug: string, host: string | null, opts: { cronSecret?: string | null; live?: boolean } = {}): EnvVar[] {
+export function brandEnv(
+  slug: string,
+  host: string | null,
+  opts: { cronSecret?: string | null; live?: boolean; demo?: { url: string; basePath: string } | null } = {},
+): EnvVar[] {
   const env: EnvVar[] = [{ key: "TENANT", value: slug }];
+  if (opts.demo) {
+    // Marca demo: la tienda vive en la subcarpeta de su dirección y nunca se lanza (STORE_LIVE=0 siempre).
+    env.push(
+      { key: "NEXT_PUBLIC_BASE_PATH", value: opts.demo.basePath },
+      { key: "SITE_URL", value: opts.demo.url },
+      { key: "INSTAGRAM_REDIRECT_URI", value: `${opts.demo.url}/api/instagram/callback` },
+    );
+    if (opts.cronSecret) env.push({ key: "CRON_SECRET", value: opts.cronSecret, secret: true });
+    env.push({ key: "STORE_LIVE", value: "0" });
+    return env;
+  }
   if (host) {
     env.push({ key: "SITE_URL", value: `https://${host}` }, { key: "INSTAGRAM_REDIRECT_URI", value: `https://${host}/api/instagram/callback` });
   }

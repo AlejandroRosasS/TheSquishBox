@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { shopinAccess } from "@/lib/shopin/access";
-import { listBrands, STATUS_LABEL } from "@/lib/shopin/data";
+import { listBrands, statusLabel } from "@/lib/shopin/data";
 import { gaInsights } from "@/lib/shopin/ga";
 import { opportunities } from "@/lib/shopin/opportunities";
 import { offeredServices } from "@/lib/shopin/services";
@@ -44,7 +44,7 @@ async function Oportunidades() {
             <h2 className="a-h2">
               <Link href={`/app/m/${b.slug}`}>{b.name}</Link>
             </h2>
-            <span className={`st ${STATUS_CLASS[b.status]}`}>{STATUS_LABEL[b.status]}</span>
+            <span className={`st ${STATUS_CLASS[b.status]}`}>{statusLabel(b)}</span>
           </div>
           <Opportunities list={list} services={services} />
         </section>

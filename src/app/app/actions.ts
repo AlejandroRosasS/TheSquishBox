@@ -12,6 +12,7 @@ import { newBrandDocs, normalizeDomain, validateNewBrand, type NewBrandInput } f
 import { launchMarksKey } from "@/lib/shopin/launch";
 import { addDomain, createProject, getProject, linkShared, projectEnvValue, redeploy, vercelConfigured } from "@/lib/shopin/vercel";
 import { brandEnv, brandVercelLink, pushBrandEnv, saveVercelLink } from "@/lib/shopin/vercelBrand";
+import { DEMO_NO_LIVE, demoBrand, demoKey, parseDemoUrl, type DemoBrand } from "@/lib/shopin/demoBrand";
 import { prepareSearchConsole, refreshStoreAt, setSeoField, setupAnalytics, submitSitemap, verifySearchConsole } from "@/lib/shopin/googleSetup";
 import { setupMerchant } from "@/lib/shopin/merchant";
 import { isPlaceId, reviewLinkFor, searchPlaces, type PlaceHit } from "@/lib/shopin/places";
@@ -221,6 +222,7 @@ export async function revealCronSecret(slug: string): Promise<{ ok: true; secret
 export async function setBaseDomain(slug: string, raw: string): Promise<Result> {
   const o = await ownerOnly();
   if (!o.ok) return o;
+  if (await demoBrand(slug)) return { ok: false, message: DEMO_NO_LIVE };
   const base = normalizeDomain(raw);
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(base)) return { ok: false, message: "El dominio va sin https ni www, por ejemplo «marca.com»." };
   const db = serviceClient();
@@ -262,6 +264,7 @@ export async function goLive(slug: string, confirm: string): Promise<{ ok: true;
   const o = await ownerOnly();
   if (!o.ok) return o;
   if (confirm.trim() !== slug) return { ok: false, message: `Escribe «${slug}» para confirmar.` };
+  if (await demoBrand(slug)) return { ok: false, message: DEMO_NO_LIVE };
   const db = serviceClient();
   const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
   if (!t) return { ok: false, message: "No existe esa marca." };
@@ -445,7 +448,7 @@ export async function saveCulqiKeys(publicKey: string, secretKey: string): Promi
 
 /* ── Vercel: el proyecto de cada marca ── */
 
-type BrandCtx = { id: string; slug: string; name: string; base: string | null; live: boolean; host: string | null; www: string | null };
+type BrandCtx = { id: string; slug: string; name: string; base: string | null; live: boolean; host: string | null; www: string | null; demo: DemoBrand | null };
 
 /** Marca, dominio base y el host que usa hoy (demo.<dominio> en piloto, www.<dominio> en producción). */
 async function brandCtx(slug: string): Promise<BrandCtx | null> {
@@ -460,10 +463,13 @@ async function brandCtx(slug: string): Promise<BrandCtx | null> {
   const fallback = [(doc as { domain?: string | null } | null)?.domain, ...((t.domains as string[] | null) ?? [])]
     .map((d) => (d ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^(www|demo)\./, ""))
     .find((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d));
+  const demo = await demoBrand(slug);
+  // La marca demo no tiene dominio propio ni pase a producción: vive en la subcarpeta de su dirección demo.
+  if (demo) return { id: t.id, slug: t.slug, name: t.name, base: null, live: false, www: null, host: null, demo };
   const base = (acct?.base_domain as string | null) ?? fallback ?? null;
   const live = acct?.status === "active";
   const www = base ? `www.${base}` : null;
-  return { id: t.id, slug: t.slug, name: t.name, base, live, www, host: base ? (live ? www : `demo.${base}`) : null };
+  return { id: t.id, slug: t.slug, name: t.name, base, live, www, host: base ? (live ? www : `demo.${base}`) : null, demo: null };
 }
 
 async function cronSecretOf(slug: string): Promise<string | null> {
@@ -475,6 +481,7 @@ const needsVercel = (): Result | null => (vercelConfigured() ? null : { ok: fals
 
 /** Dominios de la marca en su proyecto: demo y www (en piloto) y el dominio pelado redirigiendo a www. */
 async function addBrandDomains(projectId: string, c: BrandCtx): Promise<string[]> {
+  if (c.demo) return [];
   if (!c.base) return ["Falta el dominio de la marca: agrega los dominios después."];
   const warnings: string[] = [];
   const list: [string, string | undefined][] = [
@@ -502,7 +509,7 @@ export async function vercelCreateProject(slug: string): Promise<{ ok: true; war
   if (!c) return { ok: false, message: "No existe esa marca." };
   if (await brandVercelLink(slug)) return { ok: false, message: "Esta marca ya tiene un proyecto de Vercel vinculado." };
 
-  const env = brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live });
+  const env = brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live, demo: c.demo });
   const p = await createProject(slug, env);
   if (!p.ok) return { ok: false, message: p.error };
   await saveVercelLink(slug, { projectId: p.data.id, name: p.data.name, at: new Date().toISOString() });
@@ -571,12 +578,13 @@ export async function vercelAction(slug: string, kind: "shared" | "domains" | "e
     return { ok: true, text: `${r.data.linked.length ? `Enlazadas: ${r.data.linked.join(", ")}.` : "Ya estaban todas enlazadas."}${miss} Haz Redeploy para que tomen efecto.` };
   }
   if (kind === "domains") {
+    if (c.demo) return { ok: false, message: DEMO_NO_LIVE };
     const w = await addBrandDomains(link.projectId, c);
     await audit(o.userId, "vercel.domains_added", c.id, { warnings: w });
     return w.length ? { ok: false, message: w.join(" · ") } : { ok: true, text: "Dominios agregados. Falta que el DNS apunte a Vercel (abajo están los valores)." };
   }
   if (kind === "env") {
-    const p = await pushBrandEnv(slug, brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live }));
+    const p = await pushBrandEnv(slug, brandEnv(slug, c.host, { cronSecret: await cronSecretOf(slug), live: c.live, demo: c.demo }));
     if (!p.ok) return { ok: false, message: p.message };
     await audit(o.userId, "vercel.env_synced", c.id, { host: c.host, live: c.live });
     return { ok: true, text: "Variables puestas y redeploy en curso (tarda 2 a 4 minutos)." };
@@ -1020,4 +1028,32 @@ export async function setBrandReviewPlace(slug: string, placeId: string, placeNa
   const c = await brandCtx(slug);
   const refreshed = c?.host ? await refreshStoreAt(c.host, await cronSecretOf(slug)) : false;
   return { ok: true, text: `Listo: el link de reseñas de «${placeName.slice(0, 80)}» quedó en Textos › Reseñas.${refreshed ? "" : " El admin de la marca lo ve en la próxima hora."}` };
+}
+
+/**
+ * Marca una marca en piloto como DEMO: vive en una subcarpeta nuestra (p. ej. https://www.prep4sales.com/shopin/demo),
+ * se queda en piloto para siempre y Shopin le bloquea el pase a producción y los dominios propios.
+ * No se desmarca desde el panel. Pide escribir el identificador.
+ */
+export async function markDemoBrand(slug: string, rawUrl: string, confirm: string): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  if (confirm.trim() !== slug) return { ok: false, message: `Escribe «${slug}» para confirmar.` };
+  const demo = parseDemoUrl(rawUrl);
+  if (!demo) return { ok: false, message: "La dirección va con https y una subcarpeta, por ejemplo https://www.prep4sales.com/shopin/demo." };
+  const db = serviceClient();
+  const { data: t } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
+  if (!t) return { ok: false, message: "No existe esa marca." };
+  const { data: acct } = await db.from("tenant_accounts").select("status, base_domain").eq("tenant_id", t.id).maybeSingle();
+  if (acct && acct.status !== "pilot") return { ok: false, message: "Solo una marca en piloto puede ser demo." };
+  if (acct?.base_domain) return { ok: false, message: "Esta marca ya tiene dominio propio: una demo no lleva dominio." };
+  const { error } = await db.from("platform_settings").upsert({ key: demoKey(slug), value: { url: demo.url, at: new Date().toISOString() }, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: missing(error.message) };
+  // Los enlaces de la tienda (SEO, correos, link de pago) usan su dirección demo.
+  const { data: docs } = await db.from("site_docs").select("stage, body").eq("tenant_id", t.id).eq("kind", "tenant");
+  for (const d of docs ?? []) {
+    await db.from("site_docs").update({ body: { ...(d.body as object), domain: demo.host }, updated_at: new Date().toISOString() }).eq("tenant_id", t.id).eq("kind", "tenant").eq("stage", d.stage);
+  }
+  await audit(o.userId, "tenant.demo_marked", t.id, { url: demo.url });
+  return { ok: true };
 }

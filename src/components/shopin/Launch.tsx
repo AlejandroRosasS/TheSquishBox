@@ -2,7 +2,7 @@ import { FoldCard } from "./FoldCard";
 import type { Brand } from "@/lib/shopin/data";
 import type { Launch, Step } from "@/lib/shopin/launch";
 import { vercelEnv } from "@/lib/shopin/newBrand";
-import { BaseDomainForm, ConfirmAction, CronButton, EnvBlock, MarkStep, PlaceSearch, RecheckButton } from "./LaunchActions";
+import { BaseDomainForm, ConfirmAction, CronButton, DemoMarkForm, EnvBlock, MarkStep, PlaceSearch, RecheckButton } from "./LaunchActions";
 import { GoogleButton } from "./VercelActions";
 
 const WHO: Record<Step["who"], string> = { shopin: "Shopin", alejandro: "Tú", marca: "La marca" };
@@ -46,6 +46,15 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
         </>
       }
     >
+      {b.demo && (
+        <p className="shp-ok" role="note">
+          Marca demo: vive en{" "}
+          <a href={b.demo.url} target="_blank" rel="noreferrer">
+            {b.demo.url}
+          </a>{" "}
+          y se queda en piloto. No tiene dominio propio ni pase a producción; los módulos y el plan se prenden y apagan desde esta ficha como en cualquier marca.
+        </p>
+      )}
       <div className="shp-launch">
         {l.phases.map((p) => (
           <div key={p.title} className="stack g2">
@@ -90,7 +99,8 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
 
       {canEdit && (
         <div className="shp-launch-acts">
-          {!l.baseDomain && pilot && <BaseDomainForm slug={b.slug} />}
+          {!l.baseDomain && pilot && !b.demo && <BaseDomainForm slug={b.slug} />}
+          {!l.baseDomain && pilot && !b.demo && <DemoMarkForm slug={b.slug} />}
           {l.baseDomain && state("ga4") !== "done" && <GoogleButton slug={b.slug} kind="ga" />}
           {l.baseDomain && state("gsc") !== "done" && <GoogleButton slug={b.slug} kind="gsc" />}
           {l.baseDomain && b.status === "active" && state("gsc-sitemap") !== "done" && state("gsc") === "done" && <GoogleButton slug={b.slug} kind="sitemap" />}
@@ -117,7 +127,7 @@ export function LaunchCard({ b, l, canEdit, vercelLinked = false, merchantReady 
               warning="Borra todos los pedidos de esta marca (con sus avisos e historial) y el próximo pedido vuelve a ser el #0001. Queda un respaldo en el historial de Shopin."
             />
           )}
-          {pilot && l.baseDomain && (
+          {pilot && l.baseDomain && !b.demo && (
             <ConfirmAction
               slug={b.slug}
               kind="golive"
