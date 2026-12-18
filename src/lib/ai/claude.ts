@@ -126,6 +126,7 @@ export async function claudeTools<T>(c: ToolsCall, apiKey?: string | null): Prom
   let usage: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, webSearches: 0 };
   const used: string[] = [];
   const rounds = c.maxRounds ?? 6;
+  const tools = c.tools.map((t) => ({ ...t, input_schema: t.input_schema as Anthropic.Tool.InputSchema }));
   try {
     for (let round = 0; round <= rounds; round++) {
       const res = await client.messages
@@ -134,8 +135,10 @@ export async function claudeTools<T>(c: ToolsCall, apiKey?: string | null): Prom
           max_tokens: c.maxTokens ?? 16000,
           output_config: { effort: c.effort ?? "medium", format: { type: "json_schema", schema: c.schema } },
           system: [{ type: "text", text: c.system }],
-          // En la última vuelta ya no hay herramientas: tiene que responder con lo que juntó.
-          ...(round < rounds ? { tools: c.tools.map((t) => ({ ...t, input_schema: t.input_schema as Anthropic.Tool.InputSchema })) } : {}),
+          // Las herramientas van IGUAL en todas las vueltas: el razonamiento (thinking) que se devuelve queda atado a la
+          // lista de herramientas con la que se creó, y si cambia Claude rechaza el pedido (400). Para cerrar, en la
+          // última vuelta se le pide por texto que responda con lo que ya juntó.
+          tools,
           messages,
         })
         .finalMessage();
@@ -143,7 +146,7 @@ export async function claudeTools<T>(c: ToolsCall, apiKey?: string | null): Prom
       const costUsd = usageCostUsd(c.model, usage);
       if (res.stop_reason === "refusal") return { ok: false, message: "Claude no quiso responder esta vez. Prueba con otra pregunta.", usage, costUsd };
       if (res.stop_reason === "max_tokens") return { ok: false, message: "La respuesta salió demasiado larga. Pregunta algo más puntual.", usage, costUsd };
-      if (res.stop_reason === "tool_use") {
+      if (res.stop_reason === "tool_use" && round < rounds) {
         // Se devuelve el contenido tal cual (con el razonamiento) y luego los resultados.
         messages.push({ role: "assistant", content: res.content });
         const results: Anthropic.ToolResultBlockParam[] = [];
@@ -158,9 +161,11 @@ export async function claudeTools<T>(c: ToolsCall, apiKey?: string | null): Prom
           }
           results.push({ type: "tool_result", tool_use_id: b.id, content: out.slice(0, 60_000) });
         }
-        messages.push({ role: "user", content: results });
+        const closing: Anthropic.TextBlockParam[] = round + 1 >= rounds ? [{ type: "text", text: "Ya no puedes pedir más datos: responde ahora con lo que tienes, sin usar herramientas." }] : [];
+        messages.push({ role: "user", content: [...results, ...closing] });
         continue;
       }
+      if (res.stop_reason === "tool_use") break;
       const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
       try {
         return { ok: true, data: JSON.parse(text) as T, usage, costUsd, tools: used };
