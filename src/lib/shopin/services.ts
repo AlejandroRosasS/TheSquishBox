@@ -6,7 +6,7 @@ import { addDays, servicePeriodEnd } from "@/lib/billing/math";
 import { aiRenewal, aiRenewed } from "@/lib/ai/billing";
 import { waRenewal, waRenewed } from "@/lib/whatsapp/server";
 import { platformCulqi } from "@/lib/billing/culqi";
-import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, notifyBilling, settings } from "@/lib/billing/server";
+import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, inDemo, notifyBilling, settings } from "@/lib/billing/server";
 import { BILLING_LABEL, OPEN_STATUSES, SERVICE_COLS, priceText, serviceFromRow, type Delivery, type PayMethod, type Service, type ServiceBilling, type ServiceOrder } from "@/lib/services";
 
 /**
@@ -336,6 +336,11 @@ export async function runServiceRenewals(today = todayLima()): Promise<ServiceLi
     }
     if (!k) {
       out.push({ order: o.id, line: "cobro con tarjeta apagado: no se renueva" });
+      continue;
+    }
+    if (await inDemo(db, o.tenant_id)) {
+      // Marca en demo: no se cobra ni se pausa (decidido por Alejandro 2026-12-18).
+      out.push({ order: o.id, line: "marca en demo: sin cobro" });
       continue;
     }
     if (await hasOpenAttempt(db, o.tenant_id)) {
