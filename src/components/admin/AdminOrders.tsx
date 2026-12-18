@@ -12,7 +12,9 @@ import { useAdmin } from "./AdminContext";
 import { useDb } from "./DbContext";
 
 export type OrderPatch = Partial<DemoOrder> & { link?: string; refund?: string; paymentStatus?: string; /** Costo de delivery acordado con el cliente (pedidos «a coordinar»). */ agreeDelivery?: number };
-export type AdminOrder = DemoOrder & { link: string; refund: string; dbId?: string; paymentStatus?: string; createdIso?: string };
+/** `deliveredIso`: cuándo pasó a Entregado. `reviewAskedAt`/`reviewDoneAt`: se pidió la reseña (WhatsApp o correo) / el cliente la dejó. */
+export type AdminOrder = DemoOrder & { link: string; refund: string; dbId?: string; paymentStatus?: string; createdIso?: string; deliveredIso?: string; reviewAskedAt?: string; reviewDoneAt?: string };
+type ReviewReq = { order_id: string; whatsapp_at: string | null; email_at: string | null; submitted_at: string | null };
 
 type Ctx = {
   orders: DbOrder[];
@@ -40,6 +42,8 @@ function OrdersProviderInner({ children }: { children: ReactNode }) {
   const tenantId = state.phase === "ready" ? state.tenantId : null;
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
+  const [reviews, setReviews] = useState<ReviewReq[]>([]);
+  const [justDelivered, setJustDelivered] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
   const rowsRef = useRef(rows);
   useEffect(() => {
@@ -63,8 +67,16 @@ function OrdersProviderInner({ children }: { children: ReactNode }) {
       if (res.error) toast(`No se pudo cargar la actividad: ${res.error.message}`);
       evs = (res.data ?? []) as EventRow[];
     }
+    // Pedidos de reseña (para el tablero: «Reseña pedida»). Si la tabla no existe, simplemente no hay.
+    let revs: ReviewReq[] = [];
+    const delivered = list.filter((r) => r.kind === "store" && r.status === "delivered").map((r) => r.id);
+    if (delivered.length) {
+      const rr = await client.from("review_requests").select("order_id, whatsapp_at, email_at, submitted_at").in("order_id", delivered);
+      revs = (rr.data ?? []) as ReviewReq[];
+    }
     setRows(list);
     setEvents(evs);
+    setReviews(revs);
     setLoaded(true);
     // Respaldo del cron: si algún aviso quedó pendiente, se envía ahora.
     kickAlerts();
@@ -136,7 +148,17 @@ function OrdersProviderInner({ children }: { children: ReactNode }) {
     [client, state, tenantId, toast],
   );
 
-  const orders = useMemo(() => rows.filter((r) => r.kind === "store").map((r) => toAdminOrder(r, events, bundle.catalog)), [rows, events, bundle.catalog]);
+  const orders = useMemo(
+    () =>
+      rows.filter((r) => r.kind === "store").map((r) => {
+        const o = toAdminOrder(r, events, bundle.catalog);
+        const rv = reviews.find((x) => x.order_id === r.id);
+        const asked = [rv?.whatsapp_at, rv?.email_at].filter(Boolean).sort()[0];
+        const deliveredIso = o.deliveredIso ?? (r.status === "delivered" ? justDelivered[r.id] : undefined);
+        return { ...o, ...(deliveredIso ? { deliveredIso } : {}), ...(asked ? { reviewAskedAt: asked } : {}), ...(rv?.submitted_at ? { reviewDoneAt: rv.submitted_at } : {}) };
+      }),
+    [rows, events, reviews, justDelivered, bundle.catalog],
+  );
   const parties = useMemo(() => rows.filter((r) => r.kind === "party").map(toAdminParty), [rows]);
 
   const updateOrder = useCallback(
@@ -145,7 +167,11 @@ function OrdersProviderInner({ children }: { children: ReactNode }) {
       if (!row) return;
       const current = toAdminOrder(row, events, bundle.catalog);
       const cols: Partial<OrderRow> = {};
-      if (patch.status && patch.status !== current.status) cols.status = STATUS_TO_DB[patch.status];
+      if (patch.status && patch.status !== current.status) {
+        cols.status = STATUS_TO_DB[patch.status];
+        // La base lo marca con un trigger; aquí se anota para que el tablero lo vea al instante.
+        if (patch.status === "entregado") setJustDelivered((m) => ({ ...m, [row.id]: new Date().toISOString() }));
+      }
       if ("deliveryReal" in patch) cols.delivery_cost = patch.deliveryReal ?? null;
       if (patch.link !== undefined || patch.refund !== undefined) {
         cols.delivery = {

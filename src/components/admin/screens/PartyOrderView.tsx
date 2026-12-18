@@ -39,7 +39,7 @@ export function PartyOrderView({ id }: { id: string }) {
   const tag = ap ? "Cita" : cur.quote ? "Cotización" : label;
 
   return (
-    <AdminPage title={title} back={{ href: "/admin/pedidos", label: "Pedidos" }}>
+    <AdminPage title={title} back={ap ? { href: "/admin/citas", label: "Citas" } : cur.contact ? { href: "/admin/mensajes", label: "Mensajes" } : { href: "/admin/pedidos", label: "Pedidos" }}>
       <div className="a-head">
         <div className="stack g1">
           <h1 className="a-h1">{title} <span className="st nuevo" style={{ verticalAlign: "middle" }}>{tag}</span></h1>

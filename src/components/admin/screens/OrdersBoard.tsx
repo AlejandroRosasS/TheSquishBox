@@ -12,6 +12,24 @@ export type Group = OrderStatus | "party";
 
 /** El flujo, de arriba hacia abajo: lo nuevo primero. */
 export const LANE_ORDER: OrderStatus[] = ["nuevo", "prep", "listo", "espera", "transito", "entregado", "cancelado"];
+/** Carriles del tablero: los estados + «Reseña pedida» (entregados a los que ya se les pidió reseña). */
+type Lane = OrderStatus | "resena";
+const BOARD_LANES: Lane[] = ["nuevo", "prep", "listo", "espera", "transito", "entregado", "resena", "cancelado"];
+const LANE_LABEL: Partial<Record<Lane, string>> = { entregado: "Entregado · pide su reseña", resena: "Entregado · reseña pedida" };
+/** Días que un entregado sigue en el tablero (para pedir la reseña) y que dura «Reseña pedida». */
+export const DELIVERED_DAYS = 7;
+const DAY = 86_400_000;
+
+export type BoardOrder = DemoOrder & { paymentStatus?: string; createdIso?: string; deliveredIso?: string; reviewAskedAt?: string; reviewDoneAt?: string };
+
+const orderLane = (o: BoardOrder): Lane => (o.status === "entregado" && (o.reviewAskedAt || o.reviewDoneAt) ? "resena" : o.status);
+
+/** Entregado hace más de una semana (o con la reseña pedida hace más de una semana): ya no es accionable y sale del tablero. */
+export function isStale(o: BoardOrder, now: number) {
+  if (o.status !== "entregado" || !now) return false;
+  const since = orderLane(o) === "resena" ? o.reviewAskedAt ?? o.reviewDoneAt : o.deliveredIso ?? o.createdIso;
+  return !!since && now - Date.parse(since) > DELIVERED_DAYS * DAY;
+}
 const SHIP_ONLY: OrderStatus[] = ["espera", "transito"];
 /** Carriles «cerrados»: muestran los más recientes y el resto a un toque. */
 const CAP = 8;
@@ -32,18 +50,24 @@ export function partyGroup(r: PartyRequest): OrderStatus {
 const isPickup = (o: DemoOrder) => o.district.toLowerCase().includes("recojo");
 
 type Props = {
-  orders: DemoOrder[];
+  orders: BoardOrder[];
   parties: PartyRequest[];
   hidden: Group[];
-  showParties: boolean;
+  /** Título de la sección de solicitudes (cotizaciones, a medida, mensajes); null = sin sección. */
+  partyTitle: string | null;
   partyLabel: string;
-  contactForm: boolean;
+  /** Carriles de mensajes (Por responder / Respondido) en vez de cotización (Nuevo / Cotizado / Aceptado). */
+  contactLanes: boolean;
   itemsOf: (o: DemoOrder) => string;
+  /** Solo la sección de solicitudes (pantalla Mensajes). */
+  onlyParties?: boolean;
 };
 
 type Drag = { kind: "order" | "party"; id: string } | null;
 
-export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, contactForm, itemsOf }: Props) {
+export function OrdersBoard({ orders, parties, hidden, partyTitle, partyLabel, contactLanes, itemsOf, onlyParties }: Props) {
+  const contactForm = contactLanes;
+  const showParties = partyTitle !== null;
   const { toast } = useAdmin();
   const { orders: all, update } = useOrders();
   const { requests, update: updateParty } = useParty();
@@ -75,14 +99,14 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
     const d = drag;
     setDrag(null);
     if (!d) return;
-    if (d.kind === "order" && !lane.startsWith("p:")) moveOrder(d.id, lane as OrderStatus);
+    if (d.kind === "order" && !lane.startsWith("p:") && lane !== "resena") moveOrder(d.id, lane as OrderStatus);
     if (d.kind === "party" && lane.startsWith("p:")) moveParty(d.id, lane.slice(2) as PartyStatus);
   };
   /** ¿Se puede soltar lo que se está arrastrando en este carril? */
   const accepts = (lane: string) => {
     if (!drag) return false;
     if (drag.kind === "party") return lane.startsWith("p:");
-    if (lane.startsWith("p:")) return false;
+    if (lane.startsWith("p:") || lane === "resena") return false;
     const o = all.find((x) => x.id === drag.id);
     return !(o && isPickup(o) && SHIP_ONLY.includes(lane as OrderStatus));
   };
@@ -106,7 +130,7 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
     const d = Math.round(h / 24);
     return d === 1 ? "ayer" : `hace ${d} días`;
   };
-  const payPill = (o: DemoOrder & { paymentStatus?: string }): [string, string] => {
+  const payPill = (o: BoardOrder): [string, string] => {
     const s = o.paymentStatus ?? (o.payment.startsWith("Pagado") ? "paid" : o.payment === "Devuelto" ? "refunded" : "pending");
     if (s === "paid") return ["Pagado", "pagado"];
     if (s === "refunded") return ["Devuelto", "devuelto"];
@@ -120,7 +144,7 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
       <button className="a-btn sm ghost kb-more" type="button" onClick={() => setOpen((v) => [...v, lane])}>Ver {total - CAP} más</button>
     ) : null;
 
-  const storeLanes = LANE_ORDER.filter((k) => !hidden.includes(k));
+  const storeLanes = onlyParties ? [] : BOARD_LANES.filter((k) => !hidden.includes(k === "resena" ? "entregado" : k));
   const partyLanes: [PartyStatus, string, OrderStatus][] = (
     [
       ["nueva", contactForm ? "Por responder" : "Nuevo", "nuevo"],
@@ -132,14 +156,16 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
 
   return (
     <div className="kb">
-      <section className="kb-board" aria-label="Pedidos de la tienda">
+      {!onlyParties && <section className="kb-board" aria-label="Pedidos de la tienda">
         {storeLanes.map((k) => {
-          const list = orders.filter((o) => o.status === k);
-          const closed = k === "entregado" || k === "cancelado";
-          const [label] = ORDER_STATUS[k];
+          const list = orders.filter((o) => orderLane(o) === k);
+          if (k === "resena" && !list.length) return null;
+          const closed = k === "resena" || k === "cancelado";
+          const label = LANE_LABEL[k] ?? ORDER_STATUS[k][0];
           const lane = k;
+          const st: OrderStatus = k === "resena" ? "entregado" : k;
           return (
-            <section key={k} className={`kb-lane ${over === lane ? "over" : ""} ${drag && !accepts(lane) ? "no" : ""} ${list.length ? "" : "empty"}`} data-st={k} aria-label={`${label}: ${list.length}`} {...laneProps(lane)}>
+            <section key={k} className={`kb-lane ${over === lane ? "over" : ""} ${drag && !accepts(lane) ? "no" : ""} ${list.length ? "" : "empty"}`} data-st={st} aria-label={`${label}: ${list.length}`} {...laneProps(lane)}>
               <h2 className="kb-lane-h"><span className="kb-dot" aria-hidden="true" />{label}<span className="n">{list.length}</span></h2>
               <div className="kb-cards">
                 {capped(lane, list, closed).map((o) => {
@@ -160,11 +186,13 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
                         <b className="money">{money(orderTotal(o))}</b>
                         {k !== "cancelado" && <span className={`st ${pc}`}>{pl}</span>}
                         {diff && k !== "cancelado" && <span className={`st ${dc}`}>{dl}</span>}
+                        {k === "entregado" && <span className="st pend">Falta pedir reseña</span>}
+                        {k === "resena" && (o.reviewDoneAt ? <span className="st pagado">Ya dejó reseña</span> : <span className="st listo">Reseña pedida</span>)}
                       </div>
                       <label className="kb-move">
                         <span className="sr-only">Mover pedido #{o.id} a</span>
-                        <select className={`st ${k}`} value={k} onChange={(e) => moveOrder(o.id, e.target.value as OrderStatus)}>
-                          {LANE_ORDER.filter((s) => s === k || !(pickup && SHIP_ONLY.includes(s))).map((s) => <option key={s} value={s}>{ORDER_STATUS[s][0]}</option>)}
+                        <select className={`st ${st}`} value={st} onChange={(e) => moveOrder(o.id, e.target.value as OrderStatus)}>
+                          {LANE_ORDER.filter((s) => s === st || !(pickup && SHIP_ONLY.includes(s))).map((s) => <option key={s} value={s}>{ORDER_STATUS[s][0]}</option>)}
                         </select>
                       </label>
                     </article>
@@ -176,11 +204,11 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
             </section>
           );
         })}
-      </section>
+      </section>}
 
       {showParties && (
-        <section className="kb-board" aria-labelledby="kb-party">
-          <h2 className="a-h2 kb-sec" id="kb-party">{partyLabel}</h2>
+        <section className="kb-board" {...(onlyParties ? { "aria-label": partyTitle ?? "" } : { "aria-labelledby": "kb-party" })}>
+          {!onlyParties && <h2 className="a-h2 kb-sec" id="kb-party">{partyTitle}</h2>}
           {partyLanes.map(([k, label, g]) => {
             const list = parties.filter((r) => partyLane(r) === k);
             const lane = `p:${k}`;
@@ -224,7 +252,6 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
               </section>
             );
           })}
-          <p className="a-cap">Las citas cambian de estado desde su ficha.</p>
         </section>
       )}
     </div>
@@ -234,6 +261,6 @@ export function OrdersBoard({ orders, parties, hidden, showParties, partyLabel, 
 /** Hora actual (al minuto) solo en el navegador: en el prerender vale 0 y no se muestra «hace…». */
 const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
 const subscribeMinute = (cb: () => void) => { const t = setInterval(cb, 60_000); return () => clearInterval(t); };
-function useNow() {
+export function useNow() {
   return useSyncExternalStore(subscribeMinute, minuteNow, () => 0);
 }
