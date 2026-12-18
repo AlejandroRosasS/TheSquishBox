@@ -421,6 +421,7 @@ body.no-scroll { overflow: hidden; }
 .field .err-msg { margin: 0; }
 .drop { cursor: pointer; }
 .drop input[type=file] { display: none; }
+.demo-banner { margin: 0; background: var(--text); color: var(--bg); font-size: 13px; line-height: 1.4; text-align: center; padding: 8px 16px; }
 .demo-note { border: 1px dashed var(--primary-line); border-radius: var(--r-md); padding: 10px 14px; font-size: 12px; color: var(--text-2); }
 .palette-demo { position: fixed; left: 12px; bottom: 12px; z-index: 40; display: flex; gap: 6px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 10px; box-shadow: var(--shadow); font-size: 12px; }
 .palette-demo select { border: 0; background: transparent; font: inherit; color: var(--text); min-height: 32px; }

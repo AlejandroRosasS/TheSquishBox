@@ -93,6 +93,11 @@ export function CulqiSettings() {
         <span className="a-cap">Se guarda en el servidor y no se vuelve a mostrar. No la compartas por chat ni correo.</span>
       </div>
       <div className="row between"><div><b>Cobrar con tarjeta en la tienda</b><p className="a-cap">Apagado, la tienda no muestra la opción de tarjeta.</p></div><Switch on={on} onChange={setOn} label="Cobrar con tarjeta" /></div>
+      {bundle.demo && acct?.live && (
+        <div className="a-banner warn" style={{ fontSize: 13, padding: "10px 12px" }}>
+          <span>Tu tienda está en demo: con llaves de producción la tarjeta no aparece ni cobra. Empieza a cobrar cuando la tienda pase a producción. Para probar ahora, usa las llaves de prueba (pk_test / sk_test).</span>
+        </div>
+      )}
       {acct && !acct.live && <div className="a-banner warn" style={{ fontSize: 13, padding: "10px 12px" }}><span>Llaves de prueba: no se cobra dinero real. Cambia a las llaves de producción (pk_live / sk_live) antes de lanzar.</span></div>}
       <div className="a-field">
         <label htmlFor="cq-wh">URL del webhook (CulqiPanel › Eventos › Webhook)</label>

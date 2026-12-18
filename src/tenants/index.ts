@@ -43,6 +43,8 @@ export type TenantBundle = {
   agendas?: PublicAgenda[];
   /** Fecha de publicación (ISO) de cada documento de la tienda (solo con Supabase): storefront = Textos. */
   docDates?: Partial<Record<string, string>>;
+  /** La marca está en demo (aún no pasó a producción): ver src/lib/demo.ts. Lo pone StoreShell. */
+  demo?: boolean;
 };
 
 /**

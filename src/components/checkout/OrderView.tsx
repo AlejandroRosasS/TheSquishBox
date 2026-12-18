@@ -21,7 +21,7 @@ const PAY_NAMES: Record<string, string> = { yape: "Yape", tarjeta: "tarjeta" };
 
 /** `demo`: pedido de ejemplo (vista previa del admin) en vez del guardado en el navegador. */
 export function OrderView({ id, demo }: { id: string; demo?: Order }) {
-  const { tenant, storefront: sf, seo } = useStore();
+  const { tenant, storefront: sf, seo, demo: demoStore } = useStore();
   const [stored, setOrder] = useState<Order | null | undefined>(undefined);
   const order = demo ?? stored;
   const cur = tenant.currency;
@@ -88,6 +88,7 @@ export function OrderView({ id, demo }: { id: string; demo?: Order }) {
             <p className="eyebrow">Pedido N.º {order.id} · {yapePending ? "Pago con Yape por confirmar" : `Pagado con ${PAY_NAMES[order.payment.method] ?? order.payment.method}`}</p>
             <h1 className="h1"><Rich text={fill(sf.confirmation.title, { name: firstName })} /></h1>
             <p className="lead">{fill(sf.confirmation.lead, { email: order.customer.email })}</p>
+            {demoStore && <p className="demo-note">Tienda en demostración: este pedido es de prueba. No yapees ni pagues nada.</p>}
 
             <div className="stack g3" style={{ background: "var(--primary-soft)", borderRadius: 20, padding: 24 }}>
               <p className="h4">Próximos pasos</p>
