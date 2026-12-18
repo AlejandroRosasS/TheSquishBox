@@ -3,14 +3,15 @@
 import { MODALITY_LABEL, fmtTime, limaDate, limaTime, type Modality } from "@/lib/agendas";
 import { dayLabel } from "@/lib/db/orders";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { DELIVERY_STATUS, money, ORDER_STATUS, partyStatus } from "@/lib/admin/format";
-import type { DemoOrder, PartyRequest } from "@/lib/admin/types";
+import type { DemoOrder, OrderStatus, PartyRequest } from "@/lib/admin/types";
 import { useAdmin, useAdminCatalog, useOrders, useParty } from "../AdminContext";
 import { AdminPage } from "../AdminPage";
 import { AIBell, AIPlus, AISearch } from "../AdminIcons";
 import { useInventory } from "../AdminInventory";
 import { useToday } from "@/lib/useToday";
+import { OrdersBoard, LANE_ORDER, partyGroup, type Group } from "./OrdersBoard";
 
 export const orderTotal = (o: DemoOrder) => o.lines.reduce((s, l) => s + l.price * l.qty, 0) + o.deliveryFee;
 
@@ -25,9 +26,21 @@ export function deliveryState(o: DemoOrder & { link?: string; refund?: string })
   return o.refund === "devuelto" ? [`Devuelto ${money(-diff)}`, "devuelto"] : [`Devolver ${money(-diff)}`, "devuelto"];
 }
 
-/** Filtros: estado del pedido; «fiestas» muestra solo los pedidos para fiestas. Las fiestas «nueva» cuentan como nuevos. */
-type Filter = "all" | "nuevo" | "prep" | "listo" | "espera" | "transito" | "entregado" | "cancelado" | "fiestas";
-const PARTY_AS: Record<string, Filter> = { nueva: "nuevo", cotizada: "prep", aceptada: "prep", descartada: "cancelado" };
+/** Grupos de estado que se pueden mostrar u ocultar (los mensajes de Contacto, citas y cotizaciones caen en el grupo equivalente). */
+const HIDE_KEY = "admin:orders-hide";
+const VIEW_KEY = "admin:orders-view";
+/** Por defecto se esconden los cancelados y descartados: la pantalla muestra lo que hay que atender. */
+const DEFAULT_HIDDEN: Group[] = ["cancelado"];
+
+/** Preferencia guardada en este navegador (localStorage), sin romper la hidratación. */
+const prefListeners = new Set<() => void>();
+function usePref(key: string, fallback: string): [string, (v: string) => void] {
+  const subscribe = (cb: () => void) => { prefListeners.add(cb); return () => { prefListeners.delete(cb); }; };
+  const read = () => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
+  const value = useSyncExternalStore(subscribe, read, () => fallback);
+  const set = (v: string) => { try { localStorage.setItem(key, v); } catch { /* modo privado */ } prefListeners.forEach((cb) => cb()); };
+  return [value, set];
+}
 
 export function OrdersView() {
   const { bundle } = useAdmin();
@@ -36,28 +49,39 @@ export function OrdersView() {
   const { requests } = useParty();
   const parties: PartyRequest[] = customOrder.enabled ? requests : [];
   const partyLabel = customOrder.adminShort ?? customOrder.label;
+  const contactForm = customOrder.form === "contact";
   const { catalog } = useAdminCatalog();
-  const [f, setF] = useState<Filter>("all");
+  const [hiddenRaw, setHiddenRaw] = usePref(HIDE_KEY, DEFAULT_HIDDEN.join(","));
+  const hidden = (hiddenRaw ? hiddenRaw.split(",") : []) as Group[];
+  const [viewRaw, pickView] = usePref(VIEW_KEY, "board");
+  const view = viewRaw === "list" ? "list" : "board";
   const [q, setQ] = useState("");
+  const toggle = (g: Group) => setHiddenRaw((hidden.includes(g) ? hidden.filter((x) => x !== g) : [...hidden, g]).join(","));
   const items = (o: DemoOrder) => o.lines.map((l) => `${catalog.products.find((p) => p.id === l.productId)?.name ?? l.name ?? l.productId}${l.qty > 1 ? ` ×${l.qty}` : ""}`).join(" + ");
-  const defs: [Filter, string][] = [
-    ["all", "Todos"], ["nuevo", "Nuevo"], ["prep", "En preparación"], ["listo", "Listo"], ["espera", "Esperando delivery"], ["transito", "En tránsito"], ["entregado", "Entregado"], ["cancelado", "Cancelado"],
-    ...(parties.length ? ([["fiestas", partyLabel]] as [Filter, string][]) : []),
-  ];
   const match = (text: string) => !q || text.toLowerCase().includes(q.toLowerCase().replace("#", ""));
-  const orderIn = (o: DemoOrder, k: Filter) => k === "all" || o.status === k;
-  const partyIn = (r: PartyRequest, k: Filter) => k === "all" || k === "fiestas" || PARTY_AS[r.status] === k;
-  const count = (k: Filter) => (k === "fiestas" ? 0 : orders.filter((o) => orderIn(o, k)).length) + parties.filter((r) => partyIn(r, k)).length;
+  const pGroup = (r: PartyRequest) => partyGroup(r);
+  const showParties = parties.length > 0 && !hidden.includes("party");
 
-  const orderRows = f === "fiestas" ? [] : orders.filter((o) => orderIn(o, f) && match(`${o.id} ${o.client} ${o.phone}`));
-  const partyRows = parties.filter((r) => partyIn(r, f) && match(`${r.id} ${r.name} ${r.phone}`));
+  const groups: [OrderStatus, string][] = [
+    ["nuevo", "Nuevo"], ["prep", "En preparación"], ["listo", "Listo"], ["espera", "Esperando delivery"], ["transito", "En tránsito"], ["entregado", parties.length ? "Entregado o cerrado" : "Entregado"], ["cancelado", parties.length ? "Cancelado o descartado" : "Cancelado"],
+  ];
+  const count = (g: OrderStatus) => orders.filter((o) => o.status === g).length + parties.filter((r) => pGroup(r) === g).length;
+
+  const orderRows = orders.filter((o) => !hidden.includes(o.status) && match(`${o.id} ${o.client} ${o.phone}`));
+  const partyRows = showParties ? parties.filter((r) => !hidden.includes(pGroup(r)) && match(`${r.id} ${r.name} ${r.phone}`)) : [];
   const nNew = orders.filter((o) => o.status === "nuevo").length;
-  const nParty = parties.filter((r) => r.status === "nueva").length;
-  const nDiff = orders.filter((o) => deliveryState(o)[1] === "pend" || deliveryState(o)[0].startsWith("Devolver")).length;
+  const nPay = orders.filter((o) => o.status !== "cancelado" && (o as AdminOrderLike).paymentStatus === "pending").length;
+  const nParty = parties.filter((r) => pGroup(r) === "nuevo").length;
+  const nDiff = orders.filter((o) => o.status !== "cancelado" && (deliveryState(o)[1] === "pend" || deliveryState(o)[0].startsWith("Devolver"))).length;
+  const nHidden = orders.length + parties.length - orderRows.length - partyRows.length;
   const cols = { gridTemplateColumns: "90px minmax(0, 1.4fr) minmax(0, 1fr) 110px 150px 130px" };
   // Con el inventario prendido, el cotizador queda a un toque (se conoce recién en el navegador).
   const mounted = !!useToday();
   const quotesOn = useInventory().data.enabled && mounted;
+  // En la lista también van primero los nuevos, luego el resto del flujo.
+  const rank = (g: OrderStatus) => LANE_ORDER.indexOf(g);
+  const listOrders = [...orderRows].sort((a, b) => rank(a.status) - rank(b.status));
+  const listParties = [...partyRows].sort((a, b) => rank(pGroup(a)) - rank(pGroup(b)));
 
   return (
     <AdminPage title="Pedidos" topRight={<Link className="a-btn ghost sm" href="/admin/notificaciones" aria-label="Notificaciones"><AIBell /></Link>}>
@@ -65,7 +89,7 @@ export function OrdersView() {
         <div className="stack g1">
           <h1 className="a-h1">Pedidos</h1>
           <p className="a-sub">
-            {nNew} nuevos{parties.length ? ` · ${nParty} de ${partyLabel.toLowerCase()} ${customOrder.form === "contact" ? "por responder" : "por cotizar"}` : ""} · {nDiff} diferencias de delivery por resolver
+            {nNew} nuevos{nPay ? ` · ${nPay} con pago por confirmar` : ""}{parties.length ? ` · ${nParty} de ${partyLabel.toLowerCase()} ${contactForm ? "por responder" : "por cotizar"}` : ""} · {nDiff} diferencias de delivery por resolver
           </p>
         </div>
         <div className="row g2" style={{ flexWrap: "wrap" }}>
@@ -73,42 +97,34 @@ export function OrdersView() {
           <div className="a-search"><AISearch size="sm" /><input placeholder="Buscar por N.º, cliente o celular" aria-label="Buscar pedidos" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         </div>
       </div>
-      <div className="a-scroll-x" role="group" aria-label="Filtrar pedidos">
-        {defs.map(([k, label]) => (
-          <button key={k} className={`a-chip ${f === k ? "on" : ""}`} type="button" aria-pressed={f === k} onClick={() => setF(k)}>
-            {label} <span className="n">{count(k)}</span>
-          </button>
-        ))}
+      <div className="kb-bar">
+        <div className="kb-show" role="group" aria-label="Estados que se muestran">
+          <span className="a-cap">Mostrar:</span>
+          {groups.map(([g, label]) => (
+            <button key={g} className={`a-chip kb-chip ${hidden.includes(g) ? "" : "on"}`} data-st={g} type="button" aria-pressed={!hidden.includes(g)} onClick={() => toggle(g)}>
+              {label} <span className="n">{count(g)}</span>
+            </button>
+          ))}
+          {parties.length > 0 && (
+            <button className={`a-chip kb-chip ${hidden.includes("party") ? "" : "on"}`} data-st="party" type="button" aria-pressed={!hidden.includes("party")} onClick={() => toggle("party")}>
+              {partyLabel} <span className="n">{parties.length}</span>
+            </button>
+          )}
+        </div>
+        <div className="kb-view" role="group" aria-label="Vista">
+          <button className={`a-chip ${view === "board" ? "on" : ""}`} type="button" aria-pressed={view === "board"} onClick={() => pickView("board")}>Tablero</button>
+          <button className={`a-chip ${view === "list" ? "on" : ""}`} type="button" aria-pressed={view === "list"} onClick={() => pickView("list")}>Lista</button>
+        </div>
       </div>
+      {nHidden > 0 && <p className="a-cap">{nHidden === 1 ? "1 pedido oculto" : `${nHidden} pedidos ocultos`} por los estados que no estás mostrando{q ? " o por la búsqueda" : ""}.</p>}
+
+      {view === "board" ? (
+        <OrdersBoard orders={orderRows} parties={partyRows} hidden={hidden} showParties={showParties} partyLabel={partyLabel} contactForm={contactForm} itemsOf={items} />
+      ) : (
       <section className="a-card flush">
         <div className="a-table">
           <div className="a-tr head" style={cols}><span>Pedido</span><span>Cliente y productos</span><span>Entrega</span><span>Total</span><span>Delivery</span><span>Estado</span></div>
-          {partyRows.map((r) => {
-            const [sl, sc] = partyStatus(r);
-            const total = (parseFloat(r.price) || 0) + (parseFloat(r.deliveryFee) || 0);
-            return (
-              <Link key={r.id} className="a-tr" href={`/admin/pedidos/${r.id}`} style={cols}>
-                <span className="c-d" style={{ fontWeight: 700 }}>#{r.id}</span>
-                <span className="stack">
-                  <span className="row g2"><b>{r.name}</b><span className="st nuevo">{r.appointment ? "Cita" : r.arrangement ? "A medida" : r.quote ? "Cotización" : partyLabel}</span></span>
-                  {r.contact ? (
-                    <span className="a-cap" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[r.reason, r.idea].filter(Boolean).join(" · ")}</span>
-                  ) : (
-                    <span className="a-cap">{r.appointment ? [r.appointment.type, r.appointment.agenda, r.appointment.product].filter(Boolean).join(" · ") : r.quote ? [r.quote.product, r.quote.budget, r.idea].filter(Boolean).join(" · ") : r.arrangement ? [r.arrangement.band, r.arrangement.estimate ? `aprox. ${money(r.arrangement.estimate)}` : ""].filter(Boolean).join(" · ") : `${r.qty} · ${r.size}`}</span>
-                  )}
-                  <span className="c-m a-cap" style={{ marginTop: 2 }}>#{r.id}{r.contact ? "" : r.appointment ? ` · ${apptWhen(r.appointment.startsAt)}` : r.quote ? (r.date ? ` · ${r.date}` : "") : ` · ${r.district} · ${r.date}`}</span>
-                </span>
-                <span className="c-d stack">{r.appointment ? <><span>{MODALITY_LABEL[r.appointment.modality as Modality] ?? ""}</span><span className="a-cap">{apptWhen(r.appointment.startsAt)}</span></> : r.contact || (r.quote && !r.date) ? <span className="a-cap">—</span> : r.quote ? <span className="a-cap">{r.date}</span> : <><span>{r.district}</span><span className="a-cap">{r.date}</span></>}</span>
-                <span className="money" style={{ fontWeight: 700, textAlign: "right" }}>
-                  {total ? money(total) : <span className="a-cap">{r.appointment ? "Cita" : r.contact ? "Por responder" : "Por cotizar"}</span>}
-                  <span className="c-m" style={{ marginTop: 6 }}><span className={`st ${sc}`}>{sl}</span></span>
-                </span>
-                <span className="c-d"><span className="a-cap">Recibido {r.when}</span></span>
-                <span className="c-d"><span className={`st ${sc}`}>{sl}</span></span>
-              </Link>
-            );
-          })}
-          {orderRows.map((o) => {
+          {listOrders.map((o) => {
             const [sl, sc] = ORDER_STATUS[o.status];
             const [dl, dc] = deliveryState(o);
             return (
@@ -122,11 +138,55 @@ export function OrdersView() {
               </Link>
             );
           })}
-          {!orderRows.length && !partyRows.length && <p className="a-cap" style={{ padding: 20 }}>No hay pedidos con ese filtro.</p>}
+          {listParties.map((r) => {
+            const [sl, sc] = partyStatus(r);
+            const total = (parseFloat(r.price) || 0) + (parseFloat(r.deliveryFee) || 0);
+            return (
+              <Link key={r.id} className="a-tr" href={`/admin/pedidos/${r.id}`} style={cols}>
+                <span className="c-d" style={{ fontWeight: 700 }}>#{r.id}</span>
+                <span className="stack">
+                  <span className="row g2"><b>{r.name}</b><span className="st nuevo">{partyKind(r, partyLabel)}</span></span>
+                  <span className="a-cap" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{partySummary(r)}</span>
+                  <span className="c-m a-cap" style={{ marginTop: 2 }}>#{r.id}{partyWhen(r) ? ` · ${partyWhen(r)}` : ""}</span>
+                </span>
+                <span className="c-d stack">{r.appointment ? <><span>{MODALITY_LABEL[r.appointment.modality as Modality] ?? ""}</span><span className="a-cap">{apptWhen(r.appointment.startsAt)}</span></> : r.contact || (r.quote && !r.date) ? <span className="a-cap">—</span> : r.quote ? <span className="a-cap">{r.date}</span> : <><span>{r.district}</span><span className="a-cap">{r.date}</span></>}</span>
+                <span className="money" style={{ fontWeight: 700, textAlign: "right" }}>
+                  {total ? money(total) : <span className="a-cap">{r.appointment ? "Cita" : r.contact ? "Por responder" : "Por cotizar"}</span>}
+                  <span className="c-m" style={{ marginTop: 6 }}><span className={`st ${sc}`}>{sl}</span></span>
+                </span>
+                <span className="c-d"><span className="a-cap">Recibido {r.when}</span></span>
+                <span className="c-d"><span className={`st ${sc}`}>{sl}</span></span>
+              </Link>
+            );
+          })}
+          {!orderRows.length && !partyRows.length && <p className="a-cap" style={{ padding: 20 }}>No hay pedidos en los estados que estás mostrando.</p>}
         </div>
       </section>
+      )}
     </AdminPage>
   );
 }
 
-const apptWhen = (iso: string) => (iso ? `${dayLabel(limaDate(Date.parse(iso)))}, ${fmtTime(limaTime(Date.parse(iso)))}` : "");
+type AdminOrderLike = DemoOrder & { paymentStatus?: string };
+
+/** Etiqueta corta del tipo de solicitud (cita, cotización, contacto, a medida). */
+export const partyKind = (r: PartyRequest, partyLabel: string) => (r.appointment ? "Cita" : r.arrangement ? "A medida" : r.quote ? "Cotización" : r.contact ? "Contacto" : partyLabel);
+
+/** Resumen de una línea: motivo y mensaje, o lo que pidió. */
+export function partySummary(r: PartyRequest) {
+  if (r.contact) return [r.reason, r.idea].filter(Boolean).join(" · ");
+  if (r.appointment) return [r.appointment.type, r.appointment.agenda, r.appointment.product].filter(Boolean).join(" · ");
+  if (r.quote) return [r.quote.product, r.quote.budget, r.idea].filter(Boolean).join(" · ");
+  if (r.arrangement) return [r.arrangement.band, r.arrangement.estimate ? `aprox. ${money(r.arrangement.estimate)}` : ""].filter(Boolean).join(" · ");
+  return [r.qty, r.size].filter(Boolean).join(" · ");
+}
+
+/** Cuándo es (cita o fecha pedida), si aplica. */
+export function partyWhen(r: PartyRequest) {
+  if (r.contact) return "";
+  if (r.appointment) return apptWhen(r.appointment.startsAt);
+  if (r.quote) return r.date ?? "";
+  return [r.district, r.date].filter(Boolean).join(" · ");
+}
+
+export const apptWhen = (iso: string) => (iso ? `${dayLabel(limaDate(Date.parse(iso)))}, ${fmtTime(limaTime(Date.parse(iso)))}` : "");
