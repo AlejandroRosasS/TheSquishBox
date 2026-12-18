@@ -112,6 +112,8 @@ Revisa:
 - verdict: good, improve o replace. headline: una frase. issues: los problemas encontrados (máximo 5), con title corto, detail con qué hacer y level alta/media/baja. Si está bien, issues puede ir vacío.
 - googleOk: true si sirve como foto principal en Google Shopping.
 - alt: texto alternativo de la foto (máximo 120 caracteres) que describa lo que se ve, útil para Google y para personas que no ven bien.
+- style: describe en 1 o 2 frases el estilo de la foto (tipo de toma, ángulo, luz, fondo, props, colores dominantes, ambiente) y si encaja con los colores de la marca.
+- editPrompt: si verdict es improve o replace, un prompt en español, listo para pegar en la herramienta de imágenes que use la marca (ChatGPT, Gemini, Canva u otra) junto con ESTA foto, para corregir los problemas que encontraste. Empieza con «Edita esta foto de producto:». Pide solo cambios de presentación (fondo, luz, encuadre, centrar, quitar textos o stickers encima, nitidez, formato). Exige conservar el producto EXACTAMENTE igual: forma, colores, tamaño, textos y logos impresos en el propio producto, sin agregar ni quitar piezas, para que la foto siga mostrando lo que el cliente recibe. Primero describe en el prompt el producto y el estilo que tiene la foto (luz, ángulo, ambiente) para que la herramienta lo mantenga, y propone un fondo y una luz que vayan con ese estilo y con los colores de la marca (escribe los colores con palabras, no en código). Si hace falta, indica la forma final (por ejemplo 4:5 vertical o 1:1 cuadrada) según dónde se usa. Máximo 900 caracteres. Si verdict es good, cadena vacía.
 No inventes lo que no se ve en la foto.`,
   local: `${BASE}
 
@@ -153,6 +155,8 @@ export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report" | "ca
     issues: { type: "array", items: obj({ title: str, detail: str, level: { type: "string", enum: ["alta", "media", "baja"] } }) },
     googleOk: { type: "boolean" },
     alt: str,
+    style: str,
+    editPrompt: str,
   }),
   seoText: obj({
     verdict: { type: "string", enum: ["keep", "wait", "improve", "revert"] },

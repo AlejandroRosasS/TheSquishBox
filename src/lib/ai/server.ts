@@ -724,7 +724,9 @@ export async function reviewPhoto(c: Ctx, src: string, info: { use: string; widt
   if (!PHOTO_TYPES.includes(type as (typeof PHOTO_TYPES)[number])) return { ok: false, message: "Ese formato de foto no se puede revisar." };
   if (bytes.byteLength > 3_700_000) return { ok: false, message: `La foto pesa ${(bytes.byteLength / 1_000_000).toFixed(1)} MB: es demasiado para el celular. Súbela de nuevo (el admin la achica sola) y vuelve a revisarla.` };
   const b = await loadBundleFromDb(c.slug);
-  const context = `Tienda: ${b?.tenant.name ?? c.slug}. Vende: ${(b?.catalog.lines ?? []).map((l) => l.name).join(", ") || "productos varios"}.`;
+  const pal = b ? (b.tenant.palettes[b.tenant.defaultPalette] ?? Object.values(b.tenant.palettes)[0]) : null;
+  const colors = pal ? `Colores de la marca: fondo ${pal.bg}, principal ${pal.primary}, acento ${pal.accent}, texto ${pal.text}.` : "";
+  const context = `Tienda: ${b?.tenant.name ?? c.slug}. Vende: ${(b?.catalog.lines ?? []).map((l) => l.name).join(", ") || "productos varios"}. ${colors}`.trim();
   const task = `Foto a revisar. Se usa en: ${info.use || "todavía no se usa"}. Peso: ${Math.round(bytes.byteLength / 1024)} KB. Medidas: ${info.width && info.height ? `${info.width} × ${info.height} px` : "no las sabemos"}.`;
   const model = g.cfg.models.photo;
   const r = await claudeJson<PhotoAdvice>({ model, system: SYSTEM.photo, context, task, schema: SCHEMAS.photo, effort: "low", maxTokens: 4000, image: { data: Buffer.from(bytes).toString("base64"), mediaType: type as (typeof PHOTO_TYPES)[number] } });

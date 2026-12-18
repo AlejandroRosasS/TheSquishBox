@@ -45,6 +45,7 @@ export function AiPhotoReview({ src, use, width, height, onClose }: { src: strin
   const { busy, err, ref, call } = useAiCall();
   const [res, setRes] = useState<PhotoReview | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const run = async () => {
     const r = await call(() => aiPhotoAction(src, { use, width: width ?? null, height: height ?? null }));
     if (r?.ok && r.data) setRes(r.data);
@@ -81,13 +82,24 @@ export function AiPhotoReview({ src, use, width, height, onClose }: { src: strin
               <button type="button" className="a-btn sm" onClick={async () => setCopied(await copyText(res.alt))}>{copied ? "Copiado ✓" : "Copiar"}</button>
             </div>
           )}
+          {res.style && <p className="a-cap"><b>Estilo:</b> {res.style}</p>}
+          {res.editPrompt && (
+            <div className="seo-ai-opt">
+              <span className="stack g1">
+                <span className="a-label">Prompt para mejorarla con tu herramienta de IA</span>
+                <span className="ai-prompt">{res.editPrompt}</span>
+                <span className="a-cap">Cópialo y pégalo en ChatGPT, Gemini, Canva u otra herramienta de imágenes junto con esta foto. Revisa que el producto se vea igual al real antes de subir la nueva.</span>
+              </span>
+              <button type="button" className="a-btn sm" onClick={async () => setCopiedPrompt(await copyText(res.editPrompt ?? ""))}>{copiedPrompt ? "Copiado ✓" : "Copiar prompt"}</button>
+            </div>
+          )}
           <div className="row g2 wrap-row">
             <button type="button" className="a-btn sm" disabled={busy} onClick={run}>Revisar de nuevo</button>
             <button type="button" className="a-btn sm ghost" onClick={onClose}>Cerrar</button>
           </div>
         </div>
       )}
-      <AiBuyDialog ref={ref} what="Tu Asesor IA mira cada foto como la ve Google y un cliente en el celular: te avisa si tiene textos encima (Google Shopping no los acepta), si el producto se ve chico o cortado, si el fondo distrae, si está borrosa o pesa mucho." />
+      <AiBuyDialog ref={ref} what="Tu Asesor IA mira cada foto como la ve Google y un cliente en el celular: te avisa si tiene textos encima (Google Shopping no los acepta), si el producto se ve chico o cortado, si el fondo distrae, si está borrosa o pesa mucho. Y te da el prompt listo para mejorarla en tu herramienta de IA." />
     </div>
   );
 }
