@@ -393,6 +393,12 @@ export async function launchState(b: Brand): Promise<Launch> {
           ...(locales.length && !marks.gbp ? { detail: `${locales.length} ${locales.length === 1 ? "local publicado" : "locales publicados"}: ${locales.map((l) => l.name).join(", ")}` } : {}),
           ...(!locales.length && hasVenue(presence.mode) && !marks.gbp ? { detail: "Primero la marca publica su local en Admin › Tiendas físicas (misma dirección y horario que el perfil)" } : {}),
           ...(presence.mode === "home" && !marks.gbp ? { detail: `Negocio de área de servicio: sin dirección pública, con zonas ${coverageText(presence, districts)}` } : {}),
+          // La marca eligió la ficha de Maps de sus locales en Admin › Tiendas físicas › «Revisar mi ficha de Google»: el perfil existe y está publicado.
+          ...(locales.length && !marks.gbp && locales.some((l) => l.placeId)
+            ? locales.every((l) => l.placeId)
+              ? { state: "done" as const, detail: `Ficha en Google Maps elegida por la marca: ${locales.map((l) => l.name).join(", ")}. La revisión de datos está en Admin › Tiendas físicas.` }
+              : { detail: `Con ficha en Google Maps: ${locales.filter((l) => l.placeId).length} de ${locales.length} locales (faltan ${locales.filter((l) => !l.placeId).map((l) => l.name).join(", ")})` }
+            : {}),
           who: "alejandro",
           how: [
             ...(presence.mode === "home"

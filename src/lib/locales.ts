@@ -60,6 +60,8 @@ export type Local = {
   whatsapp?: string;
   /** Link de su ficha de Google Maps (opcional): se usa para «Cómo llegar» y las reseñas. */
   mapsUrl?: string;
+  /** Place ID de su ficha de Google Maps (lo elige la marca en «Revisar mi ficha de Google»). */
+  placeId?: string;
   lat?: number;
   lng?: number;
   /** La primera es la principal. */
@@ -143,6 +145,7 @@ function readLocal(v: unknown): Local | null {
     phone: str(r.phone) || undefined,
     whatsapp: str(r.whatsapp) || undefined,
     mapsUrl: str(r.mapsUrl) || undefined,
+    placeId: /^[A-Za-z0-9_-]{10,300}$/.test(str(r.placeId)) ? str(r.placeId) : undefined,
     lat: num(r.lat),
     lng: num(r.lng),
     photos: Array.isArray(r.photos) ? (r.photos as unknown[]).filter((s): s is string => typeof s === "string" && !!s) : [],
