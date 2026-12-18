@@ -137,8 +137,10 @@
 /* Shopin › Asesor IA */
 .shp .a-tr.ai-packs { grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); align-items: center; }
 .shp .a-tr.ai-acts { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.8fr); align-items: center; }
+.shp .a-tr.ai-mat { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr); align-items: center; }
+.shp .a-tr.ai-mat .a-input { min-width: 0; }
 .shp .a-tr.ai-use { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; }
 @media (max-width: 760px) {
-  .shp .a-tr.ai-packs, .shp .a-tr.ai-acts, .shp .a-tr.ai-use { grid-template-columns: 1fr; }
-  .shp .a-tr.head.ai-packs, .shp .a-tr.head.ai-acts, .shp .a-tr.head.ai-use { display: none; }
+  .shp .a-tr.ai-packs, .shp .a-tr.ai-acts, .shp .a-tr.ai-use, .shp .a-tr.ai-mat { grid-template-columns: 1fr; }
+  .shp .a-tr.head.ai-packs, .shp .a-tr.head.ai-acts, .shp .a-tr.head.ai-use, .shp .a-tr.head.ai-mat { display: none; }
 }

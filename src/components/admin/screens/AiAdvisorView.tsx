@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminPage } from "../AdminPage";
 import { useAdmin, useAdminCatalog } from "../AdminContext";
 import { SeoTabs } from "../SeoTabs";
+import { MaturityCard } from "../MaturityCard";
 import { useStoredDoc } from "@/lib/admin/useStoredDoc";
 import type { Seo } from "@/lib/types";
 import type { Role } from "@/lib/team/roles";
@@ -97,6 +98,7 @@ export function AiAdvisorView() {
       {state && !state.ready && <p className="a-banner warn">El Asesor IA estará disponible pronto.</p>}
       {state?.ready && (
         <>
+          {state.maturity && <MaturityCard m={state.maturity} cfg={state.config.maturity} />}
           {state.status.orderId ? (
             <Subscription state={state} owner={owner} busy={busy} run={run} />
           ) : (
@@ -313,11 +315,16 @@ function Welcome({ state, busy, run }: P) {
           <span className="a-h2">{ev.score}/100</span>
         </div>
         <p>{ev.summary}</p>
+        <p className="a-cap ai-legend">La prioridad dice cuánta atención le conviene dar a cada punto para mejorar, no que tengas que cambiarlo hoy. Lo marcado como «Normal para tu etapa» es esperable por el tiempo que llevas en Google: obsérvalo y revísalo en la fecha que te sugerimos.</p>
         <ol className="stack g2" style={{ margin: 0, paddingLeft: 20 }}>
           {ev.findings.map((f, i) => (
             <li key={i}>
-              <span className="row g2 wrap-row"><b>{f.title}</b> <span className={`st ${LEVEL_ST[f.level]}`}>{LEVEL_LABEL[f.level]}</span></span>
+              <span className="row g2 wrap-row">
+                <b>{f.title}</b> <span className={`st ${LEVEL_ST[f.level]}`}>{LEVEL_LABEL[f.level]}</span>
+                {f.expected && <span className="st transito">Normal para tu etapa</span>}
+              </span>
               <span className="a-cap">{f.detail}</span>
+              {f.expected && f.revisit && <span className="a-cap"><b>Revísalo {f.revisit}.</b></span>}
             </li>
           ))}
         </ol>
