@@ -5,7 +5,7 @@ import { soles } from "@/lib/plans";
 import { platformCulqi } from "@/lib/billing/culqi";
 import { MIN_CHARGE, addMonth, quoteChange, round2 } from "@/lib/billing/math";
 import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, notifyBilling, settings } from "@/lib/billing/server";
-import { AI_MODE_LABEL, diagnosisCredit, exitFee, overageBlocks, packOf, packPrice, type AiConfig, type AiMode, type AiPackId } from "./config";
+import { AI_MODE_LABEL, diagnosisCredit, diagnosisPending, exitFee, overageBlocks, packOf, packPrice, type AiConfig, type AiMode, type AiPackId } from "./config";
 import { MISSING_0046, agentServiceId, aiConfig, aiStatus, diagnosisServiceId, loadProfile, usedSince } from "./server";
 
 /**
@@ -283,7 +283,8 @@ export async function buyDiagnosis(tenantId: string, userId: string): Promise<Re
   const { status } = await aiStatus(db, tenantId, cfg);
   if (status.active) return { ok: false, message: "Tu pack ya incluye la evaluación de tu tienda: úsala en «Bienvenida»." };
   const prof = await loadProfile(db, tenantId);
-  if (prof.diagnosis.paidAt || prof.profile) return { ok: false, message: "Ya tienes tu diagnóstico." };
+  // Pago único por diagnóstico: se puede volver a comprar para actualizarlo, pero no si hay uno pagado sin usar.
+  if (diagnosisPending(prof)) return { ok: false, message: "Ya tienes un diagnóstico pagado sin usar: toca «Empezar la evaluación»." };
   const c = await cardOf(db, tenantId);
   if ("error" in c) return { ok: false, message: c.error as string };
   if (await hasOpenAttempt(db, tenantId)) return { ok: false, message: OPEN_MSG };
@@ -308,7 +309,7 @@ export async function buyDiagnosis(tenantId: string, userId: string): Promise<Re
   if (paid) await applyServicePaid(db, paid, r.charge);
   else await aiDiagnosisPaid(db, orderId);
   const days = cfg.diagnosis.creditDays;
-  return { ok: true, message: `Listo: cobramos ${soles(price)}. Toca «Empezar la evaluación» para tu diagnóstico.${days > 0 ? ` Si contratas un pack en los próximos ${days} días, te descontamos ${soles(price)} del primer mes.` : ""}` };
+  return { ok: true, message: `Listo: cobramos ${soles(price)}. Toca «Empezar la evaluación» para ${prof.evaluation ? "actualizar" : "hacer"} tu diagnóstico.${days > 0 ? ` Si contratas un pack en los próximos ${days} días, te descontamos ${soles(price)} del primer mes.` : ""}` };
 }
 
 /** Cobro del diagnóstico confirmado (al instante o por webhook): habilita la bienvenida y cierra el pedido. Idempotente. */
@@ -318,9 +319,10 @@ export async function aiDiagnosisPaid(db: SupabaseClient, orderId: number): Prom
   const sid = await diagnosisServiceId(db);
   if (!sid || o.service_id !== sid) return;
   const now = new Date().toISOString();
-  const { data: p } = await db.from("ai_profiles").select("diagnosis_paid_at").eq("tenant_id", o.tenant_id).maybeSingle();
-  if (!p?.diagnosis_paid_at) {
-    await db.from("ai_profiles").upsert({ tenant_id: o.tenant_id, diagnosis_order_id: o.id, diagnosis_paid_at: now, diagnosis_price: o.price, updated_at: now });
+  // Cada compra (primera o actualización) habilita una evaluación nueva; la misma orden no se aplica dos veces.
+  const { data: p } = await db.from("ai_profiles").select("diagnosis_order_id").eq("tenant_id", o.tenant_id).maybeSingle();
+  if (Number(p?.diagnosis_order_id ?? 0) !== Number(o.id)) {
+    await db.from("ai_profiles").upsert({ tenant_id: o.tenant_id, diagnosis_order_id: o.id, diagnosis_paid_at: now, diagnosis_price: o.price, diagnosis_credited: false, updated_at: now });
   }
   if (o.status !== "done") await db.from("service_orders").update({ status: "done", pay_method: "card", pay_state: "ok", closed_at: now, updated_at: now }).eq("id", o.id);
 }

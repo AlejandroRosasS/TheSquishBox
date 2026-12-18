@@ -253,6 +253,15 @@ export const LEVEL_LABEL: Record<AiFinding["level"], string> = { alta: "Priorida
 
 // ─────────── Diagnóstico ───────────
 
+/**
+ * Diagnóstico pagado y todavía sin usar: la próxima evaluación no descuenta créditos.
+ * Es de un solo uso: para actualizarlo se vuelve a comprar (la evaluación posterior al pago lo consume).
+ */
+export function diagnosisPending(p: { diagnosis: { paidAt: string | null }; evaluatedAt: string | null }): boolean {
+  const paid = p.diagnosis.paidAt;
+  return Boolean(paid) && (!p.evaluatedAt || Date.parse(p.evaluatedAt) < Date.parse(paid!));
+}
+
 /** Monto mínimo de un cobro con tarjeta (igual que src/lib/billing/math MIN_CHARGE). */
 const MIN_CHARGE_SOLES = 3;
 const r2 = (n: number) => Math.round(n * 100) / 100;
