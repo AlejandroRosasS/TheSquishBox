@@ -15,11 +15,11 @@ async function owner(): Promise<{ userId: string; tenantId: string } | string> {
   return { userId: me.userId, tenantId: me.tenantId };
 }
 
-export async function requestServiceAction(serviceId: string, note: string): Promise<{ ok: boolean; message: string }> {
+export async function requestServiceAction(serviceId: string, note: string, optionId: string | null = null): Promise<{ ok: boolean; message: string }> {
   const o = await owner();
   if (typeof o === "string") return { ok: false, message: o };
   if (typeof serviceId !== "string" || !/^[0-9a-f-]{36}$/i.test(serviceId)) return { ok: false, message: "Servicio inválido." };
-  return requestService(o.tenantId, o.userId, serviceId, typeof note === "string" ? note : "");
+  return requestService(o.tenantId, o.userId, serviceId, typeof note === "string" ? note : "", typeof optionId === "string" ? optionId : null);
 }
 
 export async function noRenewAction(orderId: number, value: boolean): Promise<{ ok: boolean; message: string }> {

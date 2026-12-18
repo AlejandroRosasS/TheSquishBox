@@ -44,9 +44,29 @@ export const OPPORTUNITY_RULES = [
 ] as const;
 export type OpportunityKey = (typeof OPPORTUNITY_RULES)[number]["key"];
 
+/** Un paquete de un servicio (por ejemplo «10 productos», «20 productos»): precio con IGV. */
+export type ServiceOption = { id: string; name: string; price: number; details: string };
+export const MAX_OPTIONS = 8;
+
+/** platform_services.options → paquetes válidos (los rotos se descartan). */
+export function optionsFrom(raw: unknown): ServiceOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((o) => (o && typeof o === "object" ? (o as Record<string, unknown>) : null))
+    .filter((o): o is Record<string, unknown> => o != null && typeof o.id === "string" && typeof o.name === "string" && Number.isFinite(Number(o.price)))
+    .map((o) => ({ id: String(o.id), name: String(o.name), price: Number(o.price), details: String(o.details ?? "") }))
+    .slice(0, MAX_OPTIONS);
+}
+
+/** Precio más bajo de los paquetes (null si no hay). */
+export const minOption = (opts: ServiceOption[]) => (opts.length ? Math.min(...opts.map((o) => o.price)) : null);
+
 /** Un servicio del catálogo, como lo edita Shopin › Servicios. */
 export type Service = {
   id: string;
+  /** Servicios con pantalla propia: 'ai_agent' (Asesor IA), 'ai_diagnosis' (Diagnóstico), 'wa_alerts' (WhatsApp). */
+  code: string | null;
+  options: ServiceOption[];
   name: string;
   summary: string;
   details: string;
@@ -68,6 +88,8 @@ export function serviceFromRow(r: Record<string, unknown>): Service {
   const plans = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is PlanId => (PLAN_IDS as string[]).includes(p as string)) : []);
   return {
     id: String(r.id),
+    code: typeof r.code === "string" && r.code ? r.code : null,
+    options: optionsFrom(r.options),
     name: String(r.name ?? ""),
     summary: String(r.summary ?? ""),
     details: String(r.details ?? ""),
@@ -85,10 +107,12 @@ export function serviceFromRow(r: Record<string, unknown>): Service {
   };
 }
 
-export const SERVICE_COLS = "id, name, summary, details, price, price_from, billing, min_months, plans, included_in, opportunities, delivery_label, monthly_target, active, sort";
+export const SERVICE_COLS = "id, code, options, name, summary, details, price, price_from, billing, min_months, plans, included_in, opportunities, delivery_label, monthly_target, active, sort";
 
-/** «S/ 299.00 al mes», «Desde S/ 150.00», «Por cotizar». */
-export function priceText(price: number | null, billing: ServiceBilling, from = false): string {
+/** «S/ 299.00 al mes», «Desde S/ 150.00», «Por cotizar». Con paquetes: «Desde» el más barato. */
+export function priceText(price: number | null, billing: ServiceBilling, from = false, options: ServiceOption[] = []): string {
+  const low = minOption(options);
+  if (low != null) return `${options.length > 1 ? "Desde " : ""}${soles(low)}${PER[billing]}`;
   if (price == null) return "Por cotizar";
   return `${from ? "Desde " : ""}${soles(price)}${PER[billing]}`;
 }
@@ -109,6 +133,7 @@ export type CatalogItem = {
   included: boolean;
   deliveryLabel: string;
   monthlyTarget: number | null;
+  options: ServiceOption[];
 };
 
 export type Delivery = { id: number; title: string; url: string | null; on: string; note: string | null };
@@ -117,6 +142,8 @@ export type ServiceOrder = {
   id: number;
   serviceId: string | null;
   name: string;
+  /** Paquete elegido al pedir (null si el servicio no tiene paquetes). */
+  option: string | null;
   price: number;
   billing: ServiceBilling;
   minMonths: number;
@@ -143,8 +170,8 @@ export function tenantServicesFrom(raw: unknown): TenantServices | null {
   const r = raw as Record<string, unknown>;
   return {
     plan: (PLAN_IDS as string[]).includes(r.plan as string) ? (r.plan as PlanId) : "free",
-    catalog: Array.isArray(r.catalog) ? (r.catalog as CatalogItem[]).map((c) => ({ ...c, price: c.price == null ? null : Number(c.price) })) : [],
-    orders: Array.isArray(r.orders) ? (r.orders as ServiceOrder[]).map((o) => ({ ...o, price: Number(o.price), deliveries: Array.isArray(o.deliveries) ? o.deliveries : [] })) : [],
+    catalog: Array.isArray(r.catalog) ? (r.catalog as CatalogItem[]).map((c) => ({ ...c, price: c.price == null ? null : Number(c.price), options: optionsFrom(c.options) })) : [],
+    orders: Array.isArray(r.orders) ? (r.orders as ServiceOrder[]).map((o) => ({ ...o, option: o.option ?? null, price: Number(o.price), deliveries: Array.isArray(o.deliveries) ? o.deliveries : [] })) : [],
   };
 }
 

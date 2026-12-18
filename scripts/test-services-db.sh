@@ -53,6 +53,18 @@ eq "IGV desglosado" "$(q -c "select base || '+' || igv from public.billing_invoi
 eq "los planes siguen igual" "$(B=$(q -c "insert into public.billing_charges (tenant_id, kind, plan, period_start, period_end, amount, status) values ('$T1', 'renewal', 'pro', '2026-12-16', '2027-01-16', 19.90, 'processing') returning id"); q -c "select public.billing_charge_paid($B, 'chr_test_plan', 19.90)" >/dev/null; q -c "select description from public.billing_invoices where charge_id = 'chr_test_plan'")" "Suscripción Shopin · Plan Pro · del 16/12/2026 al 16/01/2027"
 eq "un cobro pagado por servicio y periodo" "$(q -c "insert into public.billing_charges (tenant_id, kind, service_order_id, period_start, period_end, amount, status, charge_id) values ('$T1', 'service', $O, '2026-12-16', '2027-01-16', 299, 'paid', 'chr_test_srv2')" 2>&1 | grep -c service_once)" 1
 
+echo "3b. Paquetes (0050)"
+q -c "alter table public.platform_services add column if not exists code text" # lo agrega 0046
+q -f supabase/migrations/0050_service_options.sql >/dev/null
+q -f supabase/migrations/0050_service_options.sql >/dev/null   # se puede correr dos veces
+eq "activar sin precio ni paquetes no se puede" "$(q -c "update public.platform_services set active = true where name = 'Sesión de fotos de producto'" 2>&1 | grep -c active_price)" 1
+q -c "update public.platform_services set active = true, options = '[{\"id\":\"a\",\"name\":\"10 productos\",\"price\":290,\"details\":\"\"},{\"id\":\"b\",\"name\":\"20 productos\",\"price\":490,\"details\":\"\"}]' where name = 'Sesión de fotos de producto'"
+eq "la marca ve los 2 paquetes" "$(as_owner "select jsonb_array_length(e->'options') from jsonb_array_elements(public.tenant_services('uno')->'catalog') e where e->>'name' = 'Sesión de fotos de producto'")" 2
+q -c "insert into public.platform_services (code, name, price, active, plans) values ('ai_agent', 'Asesor IA', 39.9, true, '{free,pro,deluxe}')"
+eq "servicios con pantalla propia no salen en el catálogo" "$(as_owner "select count(*) from jsonb_array_elements(public.tenant_services('uno')->'catalog') e where e->>'name' = 'Asesor IA'")" 0
+eq "el pedido trae el paquete" "$(as_owner "select o->>'option' is null from jsonb_array_elements(public.tenant_services('uno')->'orders') o limit 1")" t
+eq "más de 8 paquetes no entra" "$(q -c "update public.platform_services set options = (select jsonb_agg(jsonb_build_object('id', g, 'name', g, 'price', 1)) from generate_series(1,9) g) where name = 'Sesión de fotos de producto'" 2>&1 | grep -c options_array)" 1
+
 echo "4. Entregas y cobros en el admin"
 q -c "insert into public.service_deliveries (order_id, tenant_id, title, url, delivered_on) values ($O, '$T1', 'Directorio Perú', 'https://ejemplo.pe/uno', '2026-12-20')"
 eq "la marca ve su entrega" "$(as_owner "select o->'deliveries'->0->>'title' from jsonb_array_elements(public.tenant_services('uno')->'orders') o")" "Directorio Perú"

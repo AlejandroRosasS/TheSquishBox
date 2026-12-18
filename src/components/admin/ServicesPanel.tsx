@@ -93,6 +93,7 @@ export function ServicesView({ data, month, hasCard, reload }: { data: TenantSer
 
 function CatalogCard({ c, open, onDone }: { c: CatalogItem; open: ServiceOrder | null; onDone: (m: string) => void }) {
   const [asking, setAsking] = useState(false);
+  const [pick, setPick] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -100,7 +101,7 @@ function CatalogCard({ c, open, onDone }: { c: CatalogItem; open: ServiceOrder |
   return (
     <li className="plan-card">
       <b>{c.name}</b>
-      <strong className="num" style={{ fontSize: 18 }}>{c.included ? "Incluido en tu plan" : priceText(c.price, c.billing, c.priceFrom)}</strong>
+      <strong className="num" style={{ fontSize: 18 }}>{c.included ? "Incluido en tu plan" : priceText(c.price, c.billing, c.priceFrom, c.options)}</strong>
       <span className="a-cap">
         {BILLING_LABEL[c.billing]}
         {c.minMonths > 0 && ` · mínimo ${c.minMonths} ${c.minMonths === 1 ? "mes" : "meses"}`}
@@ -113,6 +114,16 @@ function CatalogCard({ c, open, onDone }: { c: CatalogItem; open: ServiceOrder |
           <p className="srv-text">{c.details}</p>
         </details>
       )}
+      {c.options.length > 0 && !asking && (
+        <ul className="srv-pack-list">
+          {c.options.map((o) => (
+            <li key={o.id}>
+              <span><b>{o.name}</b>{o.details && <span className="a-cap"> · {o.details}</span>}</span>
+              <span className="num">{c.included ? "Incluido" : priceText(o.price, c.billing)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {open ? (
         <span className={`st ${STATUS_CLASS[open.status]}`} style={{ alignSelf: "flex-start" }}>{open.status === "requested" ? "Ya lo pediste" : STATUS_LABEL[open.status]}</span>
       ) : asking ? (
@@ -122,13 +133,30 @@ function CatalogCard({ c, open, onDone }: { c: CatalogItem; open: ServiceOrder |
             e.preventDefault();
             setBusy(true);
             setErr(null);
-            const r = await requestServiceAction(c.id, note).catch(() => ({ ok: false, message: "No se pudo enviar. Intenta de nuevo." }));
+            if (c.options.length && !pick) return setErr("Elige un paquete.");
+            const r = await requestServiceAction(c.id, note, pick).catch(() => ({ ok: false, message: "No se pudo enviar. Intenta de nuevo." }));
             setBusy(false);
             if (!r.ok) return setErr(r.message);
             setAsking(false);
+            setPick(null);
             onDone(r.message);
           }}
         >
+          {c.options.length > 0 && (
+            <fieldset className="srv-packs">
+              <legend className="a-label">Elige tu paquete</legend>
+              {c.options.map((o) => (
+                <label key={o.id} className={`srv-pack${pick === o.id ? " on" : ""}`}>
+                  <input type="radio" name={`${id}-pack`} value={o.id} checked={pick === o.id} onChange={() => setPick(o.id)} />
+                  <span className="stack">
+                    <b>{o.name}</b>
+                    {o.details && <span className="a-cap">{o.details}</span>}
+                  </span>
+                  <span className="num">{c.included ? "Incluido" : priceText(o.price, c.billing)}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <label className="stack g1" htmlFor={`${id}-note`}>
             <span className="a-label">¿Algo que debamos saber? (opcional)</span>
             <textarea id={`${id}-note`} className="a-textarea" rows={3} maxLength={600} value={note} onChange={(e) => setNote(e.target.value)} />

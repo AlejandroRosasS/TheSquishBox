@@ -7,7 +7,7 @@ import { aiRenewal, aiRenewed } from "@/lib/ai/billing";
 import { waRenewal, waRenewed } from "@/lib/whatsapp/server";
 import { platformCulqi } from "@/lib/billing/culqi";
 import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, inDemo, notifyBilling, settings } from "@/lib/billing/server";
-import { BILLING_LABEL, OPEN_STATUSES, SERVICE_COLS, priceText, serviceFromRow, type Delivery, type PayMethod, type Service, type ServiceBilling, type ServiceOrder } from "@/lib/services";
+import { BILLING_LABEL, OPEN_STATUSES, SERVICE_COLS, optionsFrom, priceText, serviceFromRow, type Delivery, type PayMethod, type Service, type ServiceBilling, type ServiceOrder } from "@/lib/services";
 
 /**
  * Servicios adicionales (migración 0043). Solo servidor.
@@ -40,7 +40,7 @@ type OrderRow = {
 };
 const ORDER_COLS = "id, tenant_id, service_id, name, price, billing, min_months, included, status, pay_method, pay_state, paid_until, cancel_at_end, accepted_at";
 
-const missing = (m: string) => (/service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
+const missing = (m: string) => (/option|code/.test(m) ? "Falta correr la migración 0050 en Supabase." : /service_|platform_services/.test(m) ? "Falta correr la migración 0043 en Supabase." : m);
 
 const periodEnd = servicePeriodEnd;
 
@@ -50,16 +50,16 @@ async function loadOrder(db: SupabaseClient, id: number): Promise<OrderRow | nul
 }
 
 /** Catálogo completo (Shopin). ready = false si falta la migración 0043. */
-export async function listServices(db: SupabaseClient = serviceClient()): Promise<{ ready: boolean; list: Service[] }> {
+export async function listServices(db: SupabaseClient = serviceClient()): Promise<{ ready: boolean; list: Service[]; missing?: string }> {
   const { data, error } = await db.from("platform_services").select(SERVICE_COLS).order("sort").order("name");
-  if (error) return { ready: false, list: [] };
+  if (error) return { ready: false, list: [], missing: /options|code/.test(error.message) ? "0050_service_options.sql" : "0043_services.sql" };
   return { ready: true, list: (data ?? []).map((r) => serviceFromRow(r as Record<string, unknown>)) };
 }
 
 /** Servicios activos para mostrar junto a las oportunidades (nombre, precio y reglas que lo sugieren). */
 export async function offeredServices(): Promise<{ name: string; price: string; opportunities: string[] }[]> {
   const { list } = await listServices();
-  return list.filter((s) => s.active && s.opportunities.length).map((s) => ({ name: s.name, price: priceText(s.price, s.billing, s.priceFrom), opportunities: s.opportunities }));
+  return list.filter((s) => s.active && !s.code && s.opportunities.length).map((s) => ({ name: s.name, price: priceText(s.price, s.billing, s.priceFrom, s.options), opportunities: s.opportunities }));
 }
 
 export type OrderView = ServiceOrder & { tenant: { id: string; slug: string; name: string } };
@@ -83,6 +83,7 @@ export async function listOrders(tenantId?: string): Promise<{ ready: boolean; l
       id: o.id,
       serviceId: o.service_id,
       name: o.name,
+      option: o.option_name ?? null,
       price: Number(o.price),
       billing: o.billing,
       minMonths: o.min_months,
@@ -110,11 +111,14 @@ export async function listOrders(tenantId?: string): Promise<{ ready: boolean; l
 // ─────────── La marca ───────────
 
 /** «Lo quiero»: la marca pide un servicio del catálogo de su plan. Solo dueños (lo valida la acción). */
-export async function requestService(tenantId: string, userId: string, serviceId: string, rawNote: string): Promise<Result> {
+export async function requestService(tenantId: string, userId: string, serviceId: string, rawNote: string, optionId: string | null = null): Promise<Result> {
   const db = serviceClient();
-  const { data: s, error } = await db.from("platform_services").select("id, name, price, price_from, billing, min_months, plans, included_in, active").eq("id", serviceId).maybeSingle();
+  const { data: s, error } = await db.from("platform_services").select("id, code, name, price, price_from, billing, min_months, plans, included_in, active, options").eq("id", serviceId).maybeSingle();
   if (error) return { ok: false, message: missing(error.message) };
-  if (!s || !s.active) return { ok: false, message: "Ese servicio ya no está disponible." };
+  if (!s || !s.active || s.code) return { ok: false, message: "Ese servicio ya no está disponible." };
+  const options = optionsFrom(s.options);
+  const option = options.length ? options.find((o) => o.id === optionId) ?? null : null;
+  if (options.length && !option) return { ok: false, message: "Elige un paquete." };
   const { data: acct } = await db.from("tenant_accounts").select("plan").eq("tenant_id", tenantId).maybeSingle();
   const plan = (acct?.plan as string | null) ?? "free";
   if (!(s.plans as string[]).includes(plan)) return { ok: false, message: "Ese servicio no está disponible en tu plan." };
@@ -123,8 +127,9 @@ export async function requestService(tenantId: string, userId: string, serviceId
   const { error: e2 } = await db.from("service_orders").insert({
     tenant_id: tenantId,
     service_id: s.id,
-    name: s.name,
-    price: included ? 0 : Number(s.price ?? 0),
+    name: option ? `${s.name} · ${option.name}` : s.name,
+    option_name: option?.name ?? null,
+    price: included ? 0 : Number(option ? option.price : s.price ?? 0),
     billing: s.billing,
     min_months: s.min_months,
     included,
@@ -136,7 +141,7 @@ export async function requestService(tenantId: string, userId: string, serviceId
     ok: true,
     message: included
       ? `Listo: pediste «${s.name}», que viene incluido en tu plan. Te escribimos para coordinar.`
-      : `Listo: pediste «${s.name}». Te escribimos para coordinar${s.price_from ? " y confirmar el precio" : ""}. No se cobra nada hasta que lo confirmemos.`,
+      : `Listo: pediste «${option ? `${s.name} · ${option.name}` : s.name}». Te escribimos para coordinar${s.price_from ? " y confirmar el precio" : ""}. No se cobra nada hasta que lo confirmemos.`,
   };
 }
 
