@@ -9,6 +9,8 @@ import {
   OPEN_STATUSES,
   STATUS_CLASS,
   STATUS_LABEL,
+  awaitingQuote,
+  isQuote,
   deliveriesByMonth,
   minEnd,
   monthName,
@@ -82,7 +84,7 @@ export function ServicesView({ data, month, hasCard, reload }: { data: TenantSer
             ))}
           </ul>
           <p className="a-cap">
-            Precios con IGV incluido. Los que tienen precio «desde» se confirman antes de cobrar.
+            Precios con IGV incluido. Los que tienen precio «desde» se confirman antes de cobrar; los «por cotizar» empiezan con una reunión.
             {hasCard ? " Se cobran con la tarjeta que guardaste para tu plan, con su comprobante." : " Para pagar con tarjeta, guárdala en Pago; también puedes pagar por Yape o transferencia."}
           </p>
         </section>
@@ -101,7 +103,7 @@ function CatalogCard({ c, open, onDone }: { c: CatalogItem; open: ServiceOrder |
   return (
     <li className="plan-card">
       <b>{c.name}</b>
-      <strong className="num" style={{ fontSize: 18 }}>{c.included ? "Incluido en tu plan" : priceText(c.price, c.billing, c.priceFrom, c.options)}</strong>
+      <strong className="num" style={{ fontSize: 18 }}>{c.included ? "Incluido en tu plan" : isQuote(c) ? "Por cotizar" : priceText(c.price, c.billing, c.priceFrom, c.options)}</strong>
       <span className="a-cap">
         {BILLING_LABEL[c.billing]}
         {c.minMonths > 0 && ` · mínimo ${c.minMonths} ${c.minMonths === 1 ? "mes" : "meses"}`}
@@ -158,7 +160,7 @@ function CatalogCard({ c, open, onDone }: { c: CatalogItem; open: ServiceOrder |
             </fieldset>
           )}
           <label className="stack g1" htmlFor={`${id}-note`}>
-            <span className="a-label">¿Algo que debamos saber? (opcional)</span>
+            <span className="a-label">{isQuote(c) ? "Cuéntanos de tu marca y qué necesitas (opcional)" : "¿Algo que debamos saber? (opcional)"}</span>
             <textarea id={`${id}-note`} className="a-textarea" rows={3} maxLength={600} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           {err && <p className="a-err" role="alert">{err}</p>}
@@ -168,7 +170,7 @@ function CatalogCard({ c, open, onDone }: { c: CatalogItem; open: ServiceOrder |
           </div>
         </form>
       ) : (
-        <button type="button" className="a-btn primary sm" onClick={() => setAsking(true)} style={{ alignSelf: "flex-start" }}>Lo quiero</button>
+        <button type="button" className="a-btn primary sm" onClick={() => setAsking(true)} style={{ alignSelf: "flex-start" }}>{isQuote(c) ? "Quiero una reunión" : "Lo quiero"}</button>
       )}
     </li>
   );
@@ -194,14 +196,18 @@ function MyService({ o, month, onChanged }: { o: ServiceOrder; month: string; on
         <div className="stack g1">
           <b>{o.name}</b>
           <span className="a-cap">
-            {o.included ? "Incluido en tu plan" : priceText(o.price, o.billing)} · pedido el {fmt(o.requestedAt)}
+            {o.included ? "Incluido en tu plan" : awaitingQuote(o) ? "Por cotizar" : priceText(o.price, o.billing)} · pedido el {fmt(o.requestedAt)}
             {recurring && o.paidUntil && o.status === "active" && (o.cancelAtEnd ? ` · termina el ${fmt(o.paidUntil)}` : ` · se renueva el ${fmt(o.paidUntil)}`)}
             {recurring && min && o.status === "active" && !o.cancelAtEnd && ` · mínimo hasta el ${fmt(min)}`}
           </span>
         </div>
         <span className={`st ${STATUS_CLASS[o.status]}`}>{STATUS_LABEL[o.status]}</span>
       </div>
-      {o.status === "requested" && <p className="a-cap">Te escribimos para coordinar{o.price > 0 ? " y confirmar el precio" : ""}. Todavía no se cobra nada.</p>}
+      {o.status === "requested" && (
+        <p className="a-cap">
+          {awaitingQuote(o) ? "Te escribimos para agendar la reunión y armar tu propuesta con precio. No se cobra nada hasta que la apruebes." : `Te escribimos para coordinar${o.price > 0 ? " y confirmar el precio" : ""}. Todavía no se cobra nada.`}
+        </p>
+      )}
       {o.payState === "failed" && o.status === "active" && <p className="plan-next" role="alert">No pudimos cobrar la renovación. Revisa o cambia tu tarjeta en Pago.</p>}
       {o.status === "paused" && <p className="a-sub">Está en pausa porque no se pudo cobrar. Escríbenos para retomarlo.</p>}
       {o.adminNote && <p className="a-sub">Nota del equipo de Shopin: {o.adminNote}</p>}

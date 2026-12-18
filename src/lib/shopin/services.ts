@@ -52,14 +52,14 @@ async function loadOrder(db: SupabaseClient, id: number): Promise<OrderRow | nul
 /** Catálogo completo (Shopin). ready = false si falta la migración 0043. */
 export async function listServices(db: SupabaseClient = serviceClient()): Promise<{ ready: boolean; list: Service[]; missing?: string }> {
   const { data, error } = await db.from("platform_services").select(SERVICE_COLS).order("sort").order("name");
-  if (error) return { ready: false, list: [], missing: /options|code/.test(error.message) ? "0050_service_options.sql" : "0043_services.sql" };
+  if (error) return { ready: false, list: [], missing: /quote/.test(error.message) ? "0051_service_quote.sql" : /options|code/.test(error.message) ? "0050_service_options.sql" : "0043_services.sql" };
   return { ready: true, list: (data ?? []).map((r) => serviceFromRow(r as Record<string, unknown>)) };
 }
 
 /** Servicios activos para mostrar junto a las oportunidades (nombre, precio y reglas que lo sugieren). */
 export async function offeredServices(): Promise<{ name: string; price: string; opportunities: string[] }[]> {
   const { list } = await listServices();
-  return list.filter((s) => s.active && !s.code && s.opportunities.length).map((s) => ({ name: s.name, price: priceText(s.price, s.billing, s.priceFrom, s.options), opportunities: s.opportunities }));
+  return list.filter((s) => s.active && !s.code && s.opportunities.length).map((s) => ({ name: s.name, price: s.quote ? "Por cotizar" : priceText(s.price, s.billing, s.priceFrom, s.options), opportunities: s.opportunities }));
 }
 
 export type OrderView = ServiceOrder & { tenant: { id: string; slug: string; name: string } };
@@ -113,7 +113,7 @@ export async function listOrders(tenantId?: string): Promise<{ ready: boolean; l
 /** «Lo quiero»: la marca pide un servicio del catálogo de su plan. Solo dueños (lo valida la acción). */
 export async function requestService(tenantId: string, userId: string, serviceId: string, rawNote: string, optionId: string | null = null): Promise<Result> {
   const db = serviceClient();
-  const { data: s, error } = await db.from("platform_services").select("id, code, name, price, price_from, billing, min_months, plans, included_in, active, options").eq("id", serviceId).maybeSingle();
+  const { data: s, error } = await db.from("platform_services").select("id, code, name, price, price_from, billing, min_months, plans, included_in, active, options, quote").eq("id", serviceId).maybeSingle();
   if (error) return { ok: false, message: missing(error.message) };
   if (!s || !s.active || s.code) return { ok: false, message: "Ese servicio ya no está disponible." };
   const options = optionsFrom(s.options);
@@ -137,6 +137,9 @@ export async function requestService(tenantId: string, userId: string, serviceId
     requested_by: userId,
   });
   if (e2) return { ok: false, message: /one_open/.test(e2.message) ? "Ya pediste este servicio: lo verás abajo en «Tus servicios»." : missing(e2.message) };
+  if (s.quote && !included && !option) {
+    return { ok: true, message: `Listo: pediste «${s.name}». Te escribimos para agendar una reunión, conocer tu marca y armar tu propuesta con precio. No se cobra nada hasta que la apruebes.` };
+  }
   return {
     ok: true,
     message: included

@@ -18,6 +18,7 @@ const toInput = (s?: Service): ServiceInput => ({
   summary: s?.summary ?? "",
   details: s?.details ?? "",
   price: s?.price == null ? "" : String(s.price),
+  quote: s?.quote ?? false,
   options: (s?.options ?? []).map((o) => ({ id: o.id, name: o.name, price: String(o.price), details: o.details })),
   priceFrom: s?.priceFrom ?? false,
   billing: s?.billing ?? "once",
@@ -62,7 +63,7 @@ export function ServicesEditor({ list, canEdit, special = {} }: { list: Service[
               <span className="stack">
                 <strong>{s.name}</strong>
                 <span className="a-cap">
-                  {priceText(s.price, s.billing, s.priceFrom, s.options)}
+                  {s.quote ? "Por cotizar (reunión antes del precio)" : priceText(s.price, s.billing, s.priceFrom, s.options)}
                   {s.options.length > 0 && ` · ${s.options.length} ${s.options.length === 1 ? "paquete" : "paquetes"}`} · {BILLING_LABEL[s.billing]}
                   {s.minMonths > 0 && ` · mínimo ${s.minMonths} ${s.minMonths === 1 ? "mes" : "meses"}`} · {plansText(s.plans)}
                   {s.includedIn.length > 0 && ` · incluido en ${s.includedIn.map((p) => PLAN_LABEL[p]).join(", ")}`}
@@ -128,7 +129,7 @@ function ServiceForm({ initial, onClose, canEdit }: { initial: ServiceInput; onC
           <label htmlFor={f("name")}>Nombre</label>
           <input id={f("name")} className="a-input" value={v.name} maxLength={80} required disabled={off} onChange={(e) => set("name", e.target.value)} />
         </div>
-        {v.options.length === 0 && (
+        {v.options.length === 0 && !v.quote && (
           <div className="a-field">
             <label htmlFor={f("price")}>Precio (S/ con IGV)</label>
             <input id={f("price")} className="a-input" inputMode="decimal" value={v.price} placeholder="Sin precio" disabled={off} onChange={(e) => set("price", e.target.value)} />
@@ -147,6 +148,11 @@ function ServiceForm({ initial, onClose, canEdit }: { initial: ServiceInput; onC
           </div>
         )}
       </div>
+      <label className="row g2" style={{ minHeight: 44, alignItems: "center" }}>
+        <input type="checkbox" checked={v.quote} disabled={off} onChange={(e) => set("quote", e.target.checked)} />
+        <span><b>Por cotizar</b> · sin precio fijo: la marca pide una reunión, acotan el alcance y tú pones el precio al aceptar</span>
+      </label>
+      {!v.quote && (
       <fieldset className="stack g2 srv-opts">
         <legend className="a-label">Paquetes</legend>
         <p className="a-cap">
@@ -179,6 +185,7 @@ function ServiceForm({ initial, onClose, canEdit }: { initial: ServiceInput; onC
           </button>
         )}
       </fieldset>
+      )}
       <label className="row g2" style={{ minHeight: 44, alignItems: "center" }}>
         <input type="checkbox" checked={v.priceFrom} disabled={off} onChange={(e) => set("priceFrom", e.target.checked)} />
         <span>Precio «desde»: el precio final lo confirmas al aceptar cada pedido</span>

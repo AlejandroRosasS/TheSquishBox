@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deliveryAction, orderAction } from "@/app/app/service-actions";
 import { soles } from "@/lib/plans";
-import { BILLING_LABEL, PAY_LABEL, STATUS_CLASS, STATUS_LABEL, deliveriesByMonth, monthName, pluralLabel, priceText, safeUrl } from "@/lib/services";
+import { BILLING_LABEL, PAY_LABEL, STATUS_CLASS, STATUS_LABEL, awaitingQuote, deliveriesByMonth, monthName, pluralLabel, priceText, safeUrl } from "@/lib/services";
 import type { OrderView } from "@/lib/shopin/services";
 
 const fmt = (ymd: string | null) => (ymd ? ymd.slice(0, 10).split("-").reverse().join("/") : "—");
@@ -50,7 +50,7 @@ function OrderItem({ o, canEdit, showBrand, month }: { o: OrderView; canEdit: bo
             {o.name}
           </strong>
           <span className="a-cap">
-            {o.included ? "Incluido en su plan" : priceText(o.price, o.billing)} · {BILLING_LABEL[o.billing]}
+            {o.included ? "Incluido en su plan" : awaitingQuote(o) ? "Por cotizar" : priceText(o.price, o.billing)} · {BILLING_LABEL[o.billing]}
             {o.minMonths > 0 && ` · mínimo ${o.minMonths} ${o.minMonths === 1 ? "mes" : "meses"}`} · pedido el {fmt(o.requestedAt)}
             {o.payMethod && ` · ${PAY_LABEL[o.payMethod]}`}
             {recurring && o.paidUntil && ` · cubierto hasta el ${fmt(o.paidUntil)}`}
@@ -129,7 +129,7 @@ function CancelButton({ pending, onConfirm }: { pending: boolean; onConfirm: () 
 }
 
 function AcceptForm({ o, pending, onCancel, onSubmit }: { o: OrderView; pending: boolean; onCancel: () => void; onSubmit: (a: { price: string; method: string; note: string }) => void }) {
-  const [price, setPrice] = useState(String(o.price));
+  const [price, setPrice] = useState(awaitingQuote(o) ? "" : String(o.price));
   const [method, setMethod] = useState(o.included ? "included" : "card");
   const [note, setNote] = useState("");
   const id = `acc-${o.id}`;

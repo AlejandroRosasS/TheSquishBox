@@ -58,6 +58,12 @@ export function optionsFrom(raw: unknown): ServiceOption[] {
     .slice(0, MAX_OPTIONS);
 }
 
+/** Pedido por cotizar: solicitado, sin precio todavía y no incluido en el plan. */
+export const awaitingQuote = (o: { status: string; price: number; included: boolean }) => o.status === "requested" && o.price === 0 && !o.included;
+
+/** Servicio del catálogo de la marca sin precio ni paquetes = por cotizar (reunión antes del precio). */
+export const isQuote = (c: { price: number | null; options: unknown[]; included: boolean }) => c.price == null && c.options.length === 0 && !c.included;
+
 /** Precio más bajo de los paquetes (null si no hay). */
 export const minOption = (opts: ServiceOption[]) => (opts.length ? Math.min(...opts.map((o) => o.price)) : null);
 
@@ -67,6 +73,8 @@ export type Service = {
   /** Servicios con pantalla propia: 'ai_agent' (Asesor IA), 'ai_diagnosis' (Diagnóstico), 'wa_alerts' (WhatsApp). */
   code: string | null;
   options: ServiceOption[];
+  /** Por cotizar: primero una reunión para acotar el alcance; el precio se pone al aceptar el pedido. */
+  quote: boolean;
   name: string;
   summary: string;
   details: string;
@@ -90,6 +98,7 @@ export function serviceFromRow(r: Record<string, unknown>): Service {
     id: String(r.id),
     code: typeof r.code === "string" && r.code ? r.code : null,
     options: optionsFrom(r.options),
+    quote: r.quote === true,
     name: String(r.name ?? ""),
     summary: String(r.summary ?? ""),
     details: String(r.details ?? ""),
@@ -107,7 +116,7 @@ export function serviceFromRow(r: Record<string, unknown>): Service {
   };
 }
 
-export const SERVICE_COLS = "id, code, options, name, summary, details, price, price_from, billing, min_months, plans, included_in, opportunities, delivery_label, monthly_target, active, sort";
+export const SERVICE_COLS = "id, code, options, quote, name, summary, details, price, price_from, billing, min_months, plans, included_in, opportunities, delivery_label, monthly_target, active, sort";
 
 /** «S/ 299.00 al mes», «Desde S/ 150.00», «Por cotizar». Con paquetes: «Desde» el más barato. */
 export function priceText(price: number | null, billing: ServiceBilling, from = false, options: ServiceOption[] = []): string {
