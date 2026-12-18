@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { SeoTabs } from "../SeoTabs";
 import { gateOf, useSeoAccess } from "../useSeoAccess";
 import { AdminPage, Switch } from "../AdminPage";
@@ -12,6 +12,12 @@ import { KeywordTable, PeriodPicker, SyncStatus } from "@/components/seo/SeoRepo
 import { isManager } from "@/lib/team/roles";
 import { linePath, productPath } from "@/lib/seo";
 import { normPhrase, PRIORITY_LABEL, type KeywordRow } from "@/lib/seo/report";
+import { aiKeywordsAction } from "@/app/admin/ai-actions";
+import type { KeywordIdea } from "@/lib/ai/config";
+import { AiBuyDialog } from "../AiBuyDialog";
+import { useAiCall } from "../ai/useAiCall";
+
+const PRIO_PILL: Record<1 | 2 | 3, string> = { 1: "prio-alta", 2: "prio-media", 3: "prio-baja" };
 
 type Form = { id: string | null; phrase: string; groupId: string; priority: 1 | 2 | 3; match: "exact" | "contains"; target: string };
 const EMPTY: Form = { id: null, phrase: "", groupId: "", priority: 2, match: "contains", target: "" };
@@ -34,6 +40,11 @@ export function SeoKeywordsView() {
   const [groupBrand, setGroupBrand] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const { busy: aiBusy, err: aiErr, ref: aiRef, call: aiCall } = useAiCall();
+  const [ideas, setIdeas] = useState<KeywordIdea[] | null>(null);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  /** Grupos creados al agregar ideas (antes de que recargue el informe). */
+  const newGroups = useRef(new Map<string, string>());
   const ids = { phrase: useId(), group: useId(), prio: useId(), match: useId(), target: useId(), gname: useId() };
 
   const groups = report?.groups ?? [];
@@ -102,6 +113,57 @@ export function SeoKeywordsView() {
       setGroupName("");
       setGroupBrand(false);
       setMsg({ ok: true, text: `Grupo «${name}» creado.` });
+    }
+  }
+
+  async function askAi() {
+    const r = await aiCall(() => aiKeywordsAction());
+    if (r?.ok && r.data) {
+      setIdeas(r.data);
+      setAdded(new Set());
+      setMsg({ ok: true, text: r.message });
+    }
+  }
+
+  /** Agrega una idea del asesor con su grupo (lo crea si no existe), prioridad y página. */
+  async function addIdea(k: KeywordIdea): Promise<boolean> {
+    if (!ready || !db) return false;
+    let groupId: string | null = null;
+    const gname = k.group.trim();
+    if (gname) {
+      const key = gname.toLowerCase();
+      const found = groups.find((g) => g.name.trim().toLowerCase() === key);
+      if (found) groupId = found.id;
+      else if (newGroups.current.has(key)) groupId = newGroups.current.get(key)!;
+      else {
+        const { data, error } = await db.client.from("seo_keyword_groups").insert({ tenant_id: ready.tenantId, name: gname, is_brand: k.brand, sort: groups.length + newGroups.current.size }).select("id").single();
+        if (!error && data) {
+          groupId = String(data.id);
+          newGroups.current.set(key, groupId);
+        }
+      }
+    }
+    const { error } = await db.client.from("seo_keywords").insert({ tenant_id: ready.tenantId, phrase: k.phrase, group_id: groupId, priority: k.priority, match: "contains", target_url: k.target, source: "suggested" });
+    if (error && error.code !== "23505") {
+      setMsg({ ok: false, text: error.code === "P0001" ? error.message : `No se pudo agregar «${k.phrase}»: ${error.message}` });
+      return false;
+    }
+    setAdded((s) => new Set(s).add(k.phrase));
+    return true;
+  }
+
+  async function addIdeas(list: KeywordIdea[]) {
+    setBusy(true);
+    let n = 0;
+    // De a una: así los grupos nuevos se crean una sola vez y el tope del plan corta donde corresponde.
+    for (const k of list) {
+      if (!(await addIdea(k))) break;
+      n++;
+    }
+    setBusy(false);
+    if (n) {
+      setMsg({ ok: true, text: n === 1 ? `«${list[0].phrase}» agregada.` : `${n} palabras clave agregadas.` });
+      reload();
     }
   }
 
@@ -195,6 +257,36 @@ export function SeoKeywordsView() {
                 <button type="button" className="a-btn" disabled={busy || !groupName.trim()} onClick={addGroup}>Crear grupo</button>
               </section>
             </div>
+          )}
+
+          {canEdit && (
+            <section className="a-card stack g3 ai-card" aria-labelledby="kw-ai">
+              <div className="row between g2 wrap-row">
+                <div className="row g2 wrap-row"><span className="st ai-pill">✦ Asesor IA</span><h2 className="a-h2" id="kw-ai">Que el Asesor IA te recomiende</h2></div>
+                <button type="button" className="a-btn sm ai-btn" disabled={aiBusy || busy} onClick={askAi}>{aiBusy ? "Mirando tus búsquedas…" : ideas ? "Pedir otras" : "✦ Recomiéndame palabras clave"}</button>
+              </div>
+              {!ideas && <p className="a-cap">Mira tus búsquedas reales en Google, tus productos, tus zonas y la etapa de tu tienda, y te propone las búsquedas que más te conviene ganar, con su grupo, prioridad y la página que debería salir. Las agregas con un clic.</p>}
+              {aiErr && <p className="a-err" role="status">{aiErr}</p>}
+              {ideas && ideas.length > 0 && (
+                <>
+                  <ul className="ai-kw-list">
+                    {ideas.map((k) => (
+                      <li key={k.phrase}>
+                        <span className="stack g1" style={{ minWidth: 0 }}>
+                          <span className="row g2 wrap-row"><b>{k.phrase}</b><span className={`st ${PRIO_PILL[k.priority]}`}>{PRIORITY_LABEL[k.priority]}</span>{k.group && <span className="st">{k.group}</span>}</span>
+                          <span className="a-cap">{k.why}{k.target ? ` · Página: ${pages.find((p) => p.path === k.target)?.label ?? k.target}` : ""}</span>
+                        </span>
+                        <button type="button" className="a-btn sm" disabled={busy || added.has(k.phrase)} onClick={() => addIdeas([k])}>{added.has(k.phrase) ? "Agregada ✓" : "+ Agregar"}</button>
+                      </li>
+                    ))}
+                  </ul>
+                  {ideas.some((k) => !added.has(k.phrase)) && (
+                    <button type="button" className="a-btn primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => addIdeas(ideas.filter((k) => !added.has(k.phrase)))}>Agregar todas ({ideas.filter((k) => !added.has(k.phrase)).length})</button>
+                  )}
+                </>
+              )}
+              <AiBuyDialog ref={aiRef} what="Tu Asesor IA mira tus búsquedas reales en Google, tus productos y la etapa de tu tienda, y te recomienda las palabras clave que más te conviene ganar, listas para agregar con un clic." />
+            </section>
           )}
 
           {canEdit && suggestions.length > 0 && (

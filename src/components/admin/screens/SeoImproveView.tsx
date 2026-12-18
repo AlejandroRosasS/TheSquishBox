@@ -20,6 +20,8 @@ import { Locked } from "@/components/seo/SeoReport";
 import { LEVEL_ST, RecoItem, ScoreCard, type Reco } from "@/components/seo/SeoReco";
 import { SpeedTable } from "@/components/seo/SeoSpeed";
 import { speedFrom, type SpeedRow } from "@/lib/seo/speed";
+import { AiFix } from "../ai/AiFix";
+import { AiDiagnosisCard } from "../ai/AiDiagnosisCard";
 
 /** Aviso del plan arriba de cada pantalla de Inteligencia SEO. */
 export function PlanNote({ access }: { access: SeoAccess | null }) {
@@ -95,22 +97,25 @@ export function SeoImproveView() {
     setMsg(err ? { ok: false, text: `No se pudo guardar: ${err}` } : { ok: true, text: s === "done" ? "Marcada como hecha." : s === "dismissed" ? "Descartada." : "Volvió a pendientes." });
   }
 
-  async function addKeyword(phrase: string) {
-    if (!ready || !db) return;
+  async function addKeyword(phrase: string): Promise<boolean> {
+    if (!ready || !db) return false;
     setBusy(true);
     const { error } = await db.client.from("seo_keywords").insert({ tenant_id: ready.tenantId, phrase, source: "suggested" });
     setBusy(false);
-    if (error) setMsg({ ok: false, text: error.code === "23505" ? "Esa palabra clave ya está en tu lista." : error.code === "P0001" ? error.message : `No se pudo agregar: ${error.message}` });
-    else {
-      setMsg({ ok: true, text: `«${phrase}» agregada a tus palabras clave.` });
-      reload();
+    if (error) {
+      setMsg({ ok: false, text: error.code === "23505" ? "Esa palabra clave ya está en tu lista." : error.code === "P0001" ? error.message : `No se pudo agregar: ${error.message}` });
+      return error.code === "23505";
     }
+    setMsg({ ok: true, text: `«${phrase}» agregada a tus palabras clave.` });
+    reload();
+    return true;
   }
 
   const actionsFor = (r: Reco) => (
     <>
       {r.edit && view === "pending" && <Link className="a-btn sm primary" href={r.edit.href}>{r.edit.label === "Ir a editar" ? "Ir a editar" : r.edit.label}</Link>}
       {canEdit && r.addKeyword && view === "pending" && <button type="button" className="a-btn sm" disabled={busy} onClick={() => addKeyword(r.addKeyword!)}>Agregar a palabras clave</button>}
+      {canEdit && view === "pending" && <AiFix reco={r} onKeyword={addKeyword} />}
       {canEdit && view === "pending" && (
         <>
           <button type="button" className="a-btn sm ghost" disabled={busy} onClick={() => mark(r, "done")}>Hecho</button>
@@ -162,6 +167,7 @@ export function SeoImproveView() {
       </div>
       <SeoTabs current="/admin/seo/mejorar" />
       <PlanNote access={access} />
+      <AiDiagnosisCard />
       {state === "nodb" && <p className="a-banner warn">Disponible cuando la tienda está conectada a la base de datos.</p>}
       {msg && <p className={msg.ok ? "a-cap" : "a-banner err"} role="status">{msg.text}</p>}
 
