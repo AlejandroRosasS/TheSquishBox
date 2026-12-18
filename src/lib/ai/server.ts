@@ -1,3 +1,4 @@
+import { DEMO_AI_MSG, inDemo } from "@/lib/demo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/db/service";
 import { loadBundleFromDb } from "@/lib/db/bundle";
@@ -307,6 +308,8 @@ export type Ctx = { tenantId: string; slug: string; userId: string | null };
 
 /** Revisa que haya suscripción activa y créditos para la acción (las gratis solo necesitan la suscripción). */
 export async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean, diagnosis = false): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
+  // Marca en demo: sin llamadas reales a Claude (cuestan a la empresa).
+  if (await inDemo(db, c.tenantId)) return { ok: false, message: DEMO_AI_MSG };
   const cfg = await aiConfig(db);
   const { ready, status } = await aiStatus(db, c.tenantId, cfg);
   if (!ready) return { ok: false, message: MISSING_0046 };

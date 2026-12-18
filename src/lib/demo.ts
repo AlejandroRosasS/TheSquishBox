@@ -28,3 +28,15 @@ export async function notLiveTenantIds(db: SupabaseClient): Promise<Set<string>>
   if (error || !data) return new Set();
   return new Set(data.filter((a) => a.status !== "active").map((a) => a.tenant_id as string));
 }
+
+export const DEMO_MSG = "Tu tienda todavía está en demo: no se cobra nada hasta que pase a producción.";
+export const DEMO_AI_MSG = "Tu tienda todavía está en demo: la IA se activa cuando pase a producción.";
+
+/**
+ * La marca todavía está en demo (piloto en Shopin, no pasó a producción). Decidido por Alejandro 2026-12-18:
+ * en demo no hay cobros de Shopin ni nada que cueste por uso (IA de Claude, avisos por WhatsApp, DataForSEO).
+ */
+export async function inDemo(db: SupabaseClient, tenantId: string): Promise<boolean> {
+  const { data } = await db.from("tenant_accounts").select("status").eq("tenant_id", tenantId).maybeSingle();
+  return data?.status === "pilot";
+}

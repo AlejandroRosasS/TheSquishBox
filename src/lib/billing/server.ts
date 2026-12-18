@@ -1,3 +1,4 @@
+import { DEMO_MSG, inDemo } from "@/lib/demo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/db/service";
 import { todayLima } from "@/lib/news";
@@ -117,14 +118,6 @@ export async function hasOpenAttempt(db: SupabaseClient, tenantId: string): Prom
 }
 
 export const OPEN_MSG = "Tenemos un cobro tuyo por confirmar con Culqi. No lo intentes de nuevo: lo revisamos y te escribimos.";
-
-export const DEMO_MSG = "Tu tienda todavía está en demo: no se cobra nada hasta que pase a producción.";
-
-/** La marca todavía está en demo (piloto, no pasó a producción): Shopin no le cobra nada (decidido por Alejandro 2026-12-18). */
-export async function inDemo(db: SupabaseClient, tenantId: string): Promise<boolean> {
-  const { data } = await db.from("tenant_accounts").select("status").eq("tenant_id", tenantId).maybeSingle();
-  return data?.status === "pilot";
-}
 
 /** Cobra un intento y deja el resultado. Si se pagó, crea el comprobante pendiente (billing_charge_paid). */
 export async function chargeAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptRow, card: { cardId: string; email: string }): Promise<{ r: PlanCharge; attempt?: number; paid?: Paid; open?: boolean }> {
@@ -459,6 +452,8 @@ export async function changeCard(i: Omit<ChangeInput, "plan">): Promise<ChangeRe
   }
   return { ok: true, message: "Tarjeta guardada. Los próximos cobros irán a esta tarjeta." };
 }
+
+export { DEMO_MSG, inDemo };
 
 // ─────────── Cobro diario (cron de Shopin) ───────────
 

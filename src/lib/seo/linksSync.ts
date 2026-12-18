@@ -1,3 +1,4 @@
+import { inDemo } from "@/lib/demo";
 import { serviceClient } from "@/lib/db/service";
 import { todayLima } from "@/lib/news";
 import { seoRulesFrom } from "./access";
@@ -199,6 +200,8 @@ export async function quoteRefresh(tenantId: string): Promise<RefreshQuote> {
   const m = monthUsage(u, todayLima().slice(0, 7));
   const left = Math.max(0, s.includedPerMonth - m.count);
   const rules = seoRulesFrom(rulesRow.data?.value);
+  // Marca en demo: DataForSEO cuesta por medición (Shopin igual puede medir para mostrarle el valor).
+  if (await inDemo(db, tenantId)) return { included: false, feePen: 0, left, blocked: "Tu tienda todavía está en demo: los enlaces se miden cuando pase a producción." };
   if (rules[p.plan].links !== "full") return { included: false, feePen: 0, left, blocked: "Disponible en Deluxe." };
   if (!p.enabled) return { included: false, feePen: 0, left, blocked: "Pide a Shopin activar «Enlaces con DataForSEO» para tu tienda." };
   if (!cred) return { included: false, feePen: 0, left, blocked: "Falta configurar DataForSEO en Shopin." };
@@ -242,7 +245,8 @@ export async function syncLinks(opts: { slug?: string; deadline?: number; bingOn
     if (cred?.login && cred?.password && !opts.bingOnly) {
       const p = await effectivePlan(db, b.id);
       const { data: rulesRow } = await db.from("platform_settings").select("value").eq("key", "seo_rules").maybeSingle();
-      if (p.enabled && seoRulesFrom(rulesRow?.value)[p.plan].links === "full") {
+      if (await inDemo(db, b.id)) line.dataforseo = "marca en demo: sin medición";
+      else if (p.enabled && seoRulesFrom(rulesRow?.value)[p.plan].links === "full") {
         const u = await usageOf(db, b.id);
         const m = monthUsage(u, month);
         if (u.some((x) => x.kind === "auto" && x.at.slice(0, 7) === month)) line.dataforseo = "ya medida este mes";
