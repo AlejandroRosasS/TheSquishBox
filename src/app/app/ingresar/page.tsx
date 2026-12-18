@@ -14,7 +14,7 @@ export default function IngresarPage() {
   );
 }
 
-/** Entrada oculta al panel: sin sesión, el resto de /app redirige a la landing de www.prep4sales.com/shopin. */
+/** Login del panel: sin sesión, la raíz y todo /app llegan aquí. */
 async function Ingresar() {
   const access = await shopinAccess();
   if (access.state === "ok") redirect("/app");

@@ -78,11 +78,11 @@ function verificationPage(): NextResponse | null {
  * Despliegue de Shopin (SHOPIN=1):
  * - /app es el panel del equipo: no se enlaza desde ninguna web, nunca se indexa y la sesión de
  *   Supabase se refresca aquí (los Server Components no pueden escribir cookies). Sin sesión, todo
- *   /app va a la landing, salvo la entrada (/app/ingresar) y el enlace de clave nueva (/app/clave).
+ *   /app va al login (/app/ingresar), salvo el propio login y el enlace de clave nueva (/app/clave).
  * - /shopin/cron, /shopin/culqi, /shopin/telegram y /shopin/api siguen donde estaban (crons y webhooks).
  * - Los enlaces viejos del panel (/shopin y /shopin/…) redirigen a /app/… con su query.
- * - Todo lo demás (la raíz incluida) va a la landing en www.prep4sales.com/shopin; la raíz muestra
- *   antes las etiquetas de verificación de Google si SHOPIN_SITE_VERIFICATION está puesta.
+ * - La raíz va al login del panel (o muestra las etiquetas de verificación de Google si
+ *   SHOPIN_SITE_VERIFICATION está puesta). Todo lo demás va a la landing en www.prep4sales.com/shopin.
  */
 async function shopin(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -93,6 +93,8 @@ async function shopin(request: NextRequest) {
   if (pathname === "/") {
     const page = verificationPage();
     if (page) return page;
+    // La raíz muestra el login del panel (como qoti.prep4sales.com), no la landing.
+    return NextResponse.redirect(new URL(SHOPIN_LOGIN_PATH, request.url), 307);
   }
   if (pathname !== "/app" && !pathname.startsWith("/app/")) return NextResponse.redirect(SHOPIN_LANDING, 307);
 
@@ -109,7 +111,7 @@ async function shopin(request: NextRequest) {
       },
     });
     const { data } = await db.auth.getClaims();
-    if (!data?.claims?.sub && !OPEN_WITHOUT_SESSION.has(pathname)) return NextResponse.redirect(SHOPIN_LANDING, 307);
+    if (!data?.claims?.sub && !OPEN_WITHOUT_SESSION.has(pathname)) return NextResponse.redirect(new URL(SHOPIN_LOGIN_PATH, request.url), 307);
   }
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
