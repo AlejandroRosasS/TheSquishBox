@@ -126,6 +126,7 @@
 
 /* ---------- Header / navegación ---------- */
 .announce { background: var(--primary); color: var(--on-primary); font-size: 12px; letter-spacing: 0.06em; text-align: center; padding: 9px 16px; }
+.announce.closed-day { background: var(--text); color: var(--bg); font-size: 13px; letter-spacing: 0.02em; font-weight: 600; }
 .header { background: var(--header-bg, var(--bg)); color: var(--header-text, var(--text)); border-bottom: 1px solid var(--border); }
 /* Franja del logo con colores propios (Admin › Apariencia): menú, íconos y links usan --header-text si está puesto. */
 .header .nav a { color: var(--header-text, var(--text)); }

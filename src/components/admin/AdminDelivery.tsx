@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { dataKey, usePersisted } from "@/lib/admin/storage";
 import { costsFrom, couriersFrom, ratesFrom, zonesFrom, type DeliveryZone } from "@/lib/delivery";
 import type { Storefront } from "@/lib/types";
+import { blockedDaysOf, type BlockedDay } from "@/lib/blockedDays";
 import { useAdmin } from "./AdminContext";
 import { useDb } from "./DbContext";
 
@@ -97,4 +98,47 @@ export function useDeliveryZones(): DeliveryState {
 
   if (db) return { zones: remote, save };
   return { zones: localHydrated ? (local ?? fallback) : null, save };
+}
+
+export type BlockedDaysState = { list: BlockedDay[] | null; save: (next: BlockedDay[]) => Promise<boolean> };
+
+/**
+ * Días sin atención o sin entregas. Con Supabase van a `storefront.checkout.blockedDays` publicado y, si hay un borrador
+ * de Textos, también ahí (para que al publicar Textos no vuelva la lista vieja). En modo demo, en el navegador.
+ */
+export function useBlockedDays(): BlockedDaysState {
+  const { bundle, toast } = useAdmin();
+  const db = useDb();
+  const fallback = useMemo(() => blockedDaysOf(bundle.storefront), [bundle.storefront]);
+  const [local, setLocal, localHydrated] = usePersisted<BlockedDay[] | null>(dataKey(bundle.tenant.slug, "blocked-days"), null);
+  const ready = db?.state.phase === "ready" ? db.state : null;
+  const texts = ready?.docs.texts;
+  const pub = texts?.published as SfDoc | null | undefined;
+  const remote = useMemo(() => (pub?.checkout ? blockedDaysOf(pub) : ready ? fallback : null), [pub, ready, fallback]);
+
+  const save = useCallback(
+    async (next: BlockedDay[]) => {
+      if (!db) {
+        setLocal(next);
+        return true;
+      }
+      if (!ready || !texts || !pub?.checkout) {
+        toast("No se guardó: la tienda todavía no tiene textos publicados.");
+        return false;
+      }
+      const put = (doc: SfDoc): SfDoc => ({ ...doc, checkout: { ...doc.checkout, blockedDays: next } });
+      const draft = texts.draft as SfDoc | null | undefined;
+      try {
+        await db.setDoc("texts", { ...texts, published: put(pub), draft: draft?.checkout ? put(draft) : (draft ?? null) });
+        return true;
+      } catch (e) {
+        toast(`No se guardó: ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+      }
+    },
+    [db, ready, texts, pub, setLocal, toast],
+  );
+
+  if (db) return { list: remote, save };
+  return { list: localHydrated ? (local ?? fallback) : null, save };
 }

@@ -1006,3 +1006,12 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .ai-tips > .stack { flex: 1 1 100%; }
 .a-link { background: none; border: 0; padding: 0; font: inherit; color: var(--a-blue); text-decoration: underline; cursor: pointer; }
 .kb-archive { padding: 4px 2px; }
+
+/* Ajustes › Días sin atención o sin entregas */
+.blk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: end; padding-bottom: 12px; border-bottom: 1px dashed var(--a-border); }
+.blk-row > .a-field:nth-child(3), .blk-row > .a-field:nth-child(4) { grid-column: 1 / -1; }
+.blk-row > button { justify-self: start; min-height: 44px; }
+@media (min-width: 980px) {
+  .blk-row { grid-template-columns: 160px 160px 210px 1fr auto; }
+  .blk-row > .a-field:nth-child(3), .blk-row > .a-field:nth-child(4) { grid-column: auto; }
+}

@@ -43,7 +43,7 @@ export const TEXT_SECTIONS: TextSection[] = [
 ];
 
 /** Claves que no son texto (o se editan en otra pantalla): no se muestran en Textos. */
-export const HIDDEN_KEYS = new Set(["_note", "legal", "legalLinks", "brand", "deliveryRates", "deliveryRatesAreExample", "defaultDistrict", "productId", "max", "hidden", "shipRegion"]);
+export const HIDDEN_KEYS = new Set(["_note", "legal", "legalLinks", "brand", "deliveryRates", "deliveryRatesAreExample", "blockedDays", "defaultDistrict", "productId", "max", "hidden", "shipRegion"]);
 
 /** Claves sí/no que se editan con un interruptor (el resto de booleanos no se muestra). */
 export const BOOL_KEYS = new Set(["returnsAccepted", "returnsOnlyDefects", "customerPaysReturnShipping", "defectReturnsFree", "showOnHome"]);

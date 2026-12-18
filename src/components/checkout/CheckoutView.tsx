@@ -13,7 +13,8 @@ import { formatPrice, plural } from "@/lib/format";
 import { saveOrder } from "@/lib/orders";
 import { kickAlerts, orderCode, placeOrder } from "@/lib/db/orders";
 import { gaItem, gaValue, track } from "@/lib/analytics";
-import { useToday } from "@/lib/useToday";
+import { useBlocked } from "@/lib/useClosedToday";
+import { nextShippingDay, rangeLabel, shippingBlockOn, upcomingBlocks, type BlockedDay, type ShipMode } from "@/lib/blockedDays";
 import { addDaysIso, longDay, policiesOf } from "@/lib/policies";
 import { closedOn, directionsUrl, fullAddress, groupedHours, pickupLocales, pickupSnapshot } from "@/lib/locales";
 import { authenticate3DS, chargeOrder, deviceFingerprint, openCulqiCheckout, preloadCulqi } from "@/lib/culqi/client";
@@ -73,13 +74,30 @@ export function CheckoutView() {
   const [sending, setSending] = useState(false);
   /** Compra terminada: mientras navega a la confirmación no se muestra «carrito vacío». */
   const [done, setDone] = useState(false);
-  const today = useToday();
+  // Días libres de la marca (Ajustes › Delivery y días libres) y hoy en hora de Lima.
+  const blocked = useBlocked();
+  const today = blocked.today;
   // Anticipación mínima de la marca (Textos › Envíos y cambios): las fechas antes de esto no se pueden elegir.
+  // Si ese día cae en un día sin entregas, la fecha más cercana pasa al siguiente día libre.
   const pol = policiesOf(sf);
-  const minDelivery = today ? addDaysIso(today, pol.deliveryLeadDays) : undefined;
-  const minPickup = today ? addDaysIso(today, pol.pickupLeadDays) : undefined;
-  const leadHint = (lead: number, min: string | undefined) =>
-    lead > 0 && min ? `Necesitamos ${plural(lead, "día", "días")} para preparar tu pedido: la fecha más cercana es el ${longDay(min)}. ` : "";
+  const minDelivery = today ? nextShippingDay(blocked.list, addDaysIso(today, pol.deliveryLeadDays), "delivery") : undefined;
+  const minPickup = today ? nextShippingDay(blocked.list, addDaysIso(today, pol.pickupLeadDays), "pickup") : undefined;
+  const leadHint = (lead: number, min: string | undefined, mode: ShipMode) => {
+    if (!today || !min) return "";
+    const first = lead > 0 ? `Necesitamos ${plural(lead, "día", "días")} para preparar tu pedido: la fecha más cercana es el ${longDay(min)}. ` : min !== today ? `La fecha más cercana es el ${longDay(min)}. ` : "";
+    const soon = upcomingBlocks(blocked.list, today, mode).filter((b) => b.to >= min).slice(0, 3);
+    const what = mode === "delivery" ? "delivery" : "recojo";
+    return first + (soon.length ? `No hay ${what} ${soon.map((b) => `${b.from === b.to ? "el " : ""}${rangeLabel(b)}${b.note ? ` (${b.note})` : ""}`).join(", ")}. ` : "");
+  };
+  const blockMsg = (b: BlockedDay, day: string, mode: ShipMode) =>
+    `${b.from === b.to ? `El ${longDay(day)}` : `Del ${rangeLabel(b).replace(/^del /, "")}`} no hay ${mode === "delivery" ? "delivery" : "recojo"}${b.note ? ` (${b.note})` : ""}. La fecha más cercana es el ${longDay(nextShippingDay(blocked.list, day, mode))}.`;
+  /** Al elegir una fecha bloqueada se avisa en el momento, sin esperar a «Confirmar». */
+  const pickDate = (k: "date" | "pickupDate", mode: ShipMode) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = e.target.value;
+    setF((prev) => ({ ...prev, [k]: v }));
+    const b = v ? shippingBlockOn(blocked.list, v, mode) : null;
+    setErrors((x) => ({ ...x, [k]: b ? blockMsg(b, v, mode) : "" }));
+  };
 
   useEffect(() => {
     if (cardLive && pay === "tarjeta") preloadCulqi();
@@ -115,6 +133,22 @@ export function CheckoutView() {
     );
   }
 
+  // Hoy la marca no atiende: no se puede finalizar la compra; el carrito queda guardado.
+  if (blocked.closed && blocked.reopen) {
+    return (
+      <>
+        <CheckoutHeader />
+        <div className="wrap" style={{ paddingBlock: "72px 96px" }}>
+          <div className="stack g4" style={{ alignItems: "center", textAlign: "center", maxWidth: 520, margin: "0 auto" }}>
+            <h1 className="h2">Hoy no estamos recibiendo <em>pedidos</em></h1>
+            <p className="lead">{blocked.closed.note ? `${blocked.closed.note}. ` : ""}Volvemos el {longDay(blocked.reopen)}. Tu carrito queda guardado para que termines tu compra ese día.</p>
+            <Link className="btn" href="/tienda">Seguir viendo la tienda</Link>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   const isDelivery = ship === "delivery";
   const rate = isDelivery ? rates[f.district] ?? null : 0;
   const coordinate = isDelivery && rate == null;
@@ -133,11 +167,13 @@ export function CheckoutView() {
       if (f.address.trim().length < 5) e.address = "Escribe tu dirección.";
       if (!f.date) e.date = "Elige una fecha.";
       else if (minDelivery && f.date < minDelivery) e.date = `La fecha más cercana es el ${longDay(minDelivery)}.`;
+      else if (shippingBlockOn(blocked.list, f.date, "delivery")) e.date = blockMsg(shippingBlockOn(blocked.list, f.date, "delivery")!, f.date, "delivery");
       if (f.gift.length > 120) e.gift = "Máximo 120 caracteres.";
     } else {
       if (pickups.length && !pickupAt) e.pickupLocal = "Elige dónde recoges tu pedido.";
       if (!f.pickupDate) e.pickupDate = "Elige una fecha.";
       else if (minPickup && f.pickupDate < minPickup) e.pickupDate = `La fecha más cercana es el ${longDay(minPickup)}.`;
+      else if (shippingBlockOn(blocked.list, f.pickupDate, "pickup")) e.pickupDate = blockMsg(shippingBlockOn(blocked.list, f.pickupDate, "pickup")!, f.pickupDate, "pickup");
       else if (pickupAt) {
         const why = closedOn(pickupAt, f.pickupDate);
         if (why) e.pickupDate = `${pickupAt.name} ${why}. Elige otra fecha.`;
@@ -393,7 +429,7 @@ export function CheckoutView() {
                     <b style={{ whiteSpace: "nowrap" }}>{estLabel}</b>
                   </div>
                   <div className="grid2">
-                    <div className={fieldCls("date")}><label htmlFor="c-date">Fecha preferida</label><input className="input" type="date" min={minDelivery} value={f.date} onChange={set("date")} {...aria("date")} /><span className="hint">{leadHint(pol.deliveryLeadDays, minDelivery)}Es una fecha tentativa: te la confirmamos por WhatsApp, junto con la hora.</span>{err("date")}</div>
+                    <div className={fieldCls("date")}><label htmlFor="c-date">Fecha preferida</label><input className="input" type="date" min={minDelivery} value={f.date} onChange={pickDate("date", "delivery")} {...aria("date")} /><span className="hint">{leadHint(pol.deliveryLeadDays, minDelivery, "delivery")}Es una fecha tentativa: te la confirmamos por WhatsApp, junto con la hora.</span>{err("date")}</div>
                     <div className="field"><label htmlFor="c-recipient">¿Quién recibe? <span className="muted" style={{ fontWeight: 500 }}>(opcional)</span></label><input id="c-recipient" className="input" placeholder="Si no eres tú" value={f.recipient} onChange={set("recipient")} /></div>
                   </div>
                   <div className={fieldCls("gift")}><label htmlFor="c-gift">¿Es un regalo? Déjale un mensaje <span className="muted" style={{ fontWeight: 500 }}>(opcional)</span></label><textarea className="textarea" style={{ minHeight: 88 }} maxLength={120} value={f.gift} onChange={set("gift")} {...aria("gift")} /><span className="hint">{sf.checkout.giftHint} ({f.gift.length}/120)</span>{err("gift")}</div>
@@ -427,7 +463,7 @@ export function CheckoutView() {
                   ) : (
                     <div className="note"><IconPin size="sm" /><span><Rich text={sf.checkout.pickupNote} /></span></div>
                   )}
-                  <div className={fieldCls("pickupDate")}><label htmlFor="c-pickupDate">Fecha preferida de recojo</label><input className="input" type="date" min={minPickup} value={f.pickupDate} onChange={set("pickupDate")} {...aria("pickupDate")} /><span className="hint">{leadHint(pol.pickupLeadDays, minPickup)}{pickups.length ? "Es una fecha tentativa: te confirmamos el día y la hora por WhatsApp." : "Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp."}</span>{err("pickupDate")}</div>
+                  <div className={fieldCls("pickupDate")}><label htmlFor="c-pickupDate">Fecha preferida de recojo</label><input className="input" type="date" min={minPickup} value={f.pickupDate} onChange={pickDate("pickupDate", "pickup")} {...aria("pickupDate")} /><span className="hint">{leadHint(pol.pickupLeadDays, minPickup, "pickup")}{pickups.length ? "Es una fecha tentativa: te confirmamos el día y la hora por WhatsApp." : "Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp."}</span>{err("pickupDate")}</div>
                 </div>
               )}
             </section>
