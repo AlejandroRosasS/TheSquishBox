@@ -13,6 +13,7 @@ import {
   aiConfigFrom,
   creditsFor,
   creditsLeft,
+  diagnosisPending,
   overageAllowance,
   type AiActionId,
   type AiConfig,
@@ -316,8 +317,8 @@ export async function runEvaluation(c: Ctx): Promise<Result> {
   const db = serviceClient();
   const prof = await loadProfile(db, c.tenantId);
   const cfg0 = await aiConfig(db);
-  // Diagnóstico comprado y todavía sin evaluar: la evaluación ya está pagada.
-  const diag = Boolean(prof.diagnosis.paidAt) && !prof.evaluation;
+  // Diagnóstico comprado y todavía sin evaluar (primera vez o actualización): la evaluación ya está pagada.
+  const diag = diagnosisPending(prof);
   const free = (cfg0.freeOnboarding && !prof.freeUsed) || diag;
   const g = await gate(db, c, "evaluate", free, diag);
   if (!g.ok) return g;
@@ -343,7 +344,8 @@ export async function saveAnswers(c: Ctx, raw: Record<string, string>): Promise<
   const cfg0 = await aiConfig(db);
   // El perfil de la bienvenida también es gratis si la evaluación lo fue (primera vez).
   const first = prof.status === "questions" && !prof.profile;
-  const diag = Boolean(prof.diagnosis.paidAt) && first;
+  // Perfil del diagnóstico pagado: la evaluación de ese diagnóstico se hizo después del pago y falta el perfil.
+  const diag = Boolean(prof.diagnosis.paidAt) && prof.status === "questions" && Date.parse(prof.evaluatedAt ?? "") >= Date.parse(prof.diagnosis.paidAt!);
   const free = (cfg0.freeOnboarding && first) || diag;
   const g = await gate(db, c, "profile", free, diag);
   if (!g.ok) return g;

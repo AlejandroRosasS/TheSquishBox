@@ -24,6 +24,7 @@ import {
   type ReportDraft,
   titleOptionsOf,
   diagnosisCredit,
+  diagnosisPending,
 } from "@/lib/ai/config";
 import type { AiState } from "@/lib/ai/server";
 import {
@@ -52,6 +53,7 @@ export function AiAdvisorView() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [mode, setMode] = useState<AiMode>("annual");
 
   const load = useCallback(async () => {
     const r = await aiStateAction();
@@ -98,14 +100,14 @@ export function AiAdvisorView() {
       {state && !state.ready && <p className="a-banner warn">El Asesor IA estará disponible pronto.</p>}
       {state?.ready && (
         <>
+          {!state.status.orderId && <BuyBanner state={state} owner={owner} busy={busy} run={run} setMode={setMode} />}
           {state.maturity && <MaturityCard m={state.maturity} cfg={state.config.maturity} />}
           {state.status.orderId ? (
             <Subscription state={state} owner={owner} busy={busy} run={run} />
           ) : (
             <>
-              <Diagnosis state={state} owner={owner} busy={busy} run={run} />
               {state.profile.diagnosis.paidAt && canUse && <Welcome key={state.profile.evaluatedAt ?? "none"} state={state} busy={busy} run={run} />}
-              <Packs state={state} owner={owner} busy={busy} run={run} />
+              <Packs state={state} owner={owner} busy={busy} run={run} mode={mode} setMode={setMode} />
             </>
           )}
           {state.status.orderId && canUse && (
@@ -127,49 +129,75 @@ type P = { state: AiState; busy: string | null; run: RunFn };
 
 // ─────────── Diagnóstico de pago único (sin suscripción) ───────────
 
-function Diagnosis({ state, owner, busy, run }: P & { owner: boolean }) {
+/** Siempre arriba (sin pack): diagnóstico de pago único (comprar o actualizar) y acceso a los packs mensual y anual. */
+function BuyBanner({ state, owner, busy, run, setMode }: P & { owner: boolean; setMode: (m: AiMode) => void }) {
   const { config, profile } = state;
   const d = config.diagnosis;
-  if (!config.enabled || !d.enabled || profile.diagnosis.paidAt || profile.profile) return null;
+  if (!config.enabled) return <p className="a-banner info">El Asesor IA estará a la venta pronto. Te avisaremos.</p>;
+  const pending = diagnosisPending(profile);
+  const refresh = Boolean(profile.evaluation);
+  const from = Math.min(...config.packs.map((p) => p.annual));
+  const fromMonthly = Math.min(...config.packs.map((p) => p.monthly));
+  const goPacks = (m: AiMode) => {
+    setMode(m);
+    document.getElementById("ai-packs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const noCard = <Link className="a-btn" href="/admin/ajustes">Agrega una tarjeta para comprar</Link>;
   return (
-    <section className="a-card stack g2" aria-labelledby="ai-diag">
-      <div className="a-card-h wrap-row">
-        <h2 className="a-h2" id="ai-diag">Diagnóstico de tu tienda</h2>
-        <span className="a-h2">{soles(d.price)} <span className="a-cap">pago único</span></span>
-      </div>
-      <p>El asesor revisa toda tu tienda (productos, textos, SEO, Google y tus zonas de entrega) y te dice qué te está costando ventas, ordenado por prioridad. Después te hace unas preguntas y arma el perfil de tu marca con un plan de 30 días.</p>
-      <p className="a-cap">
-        Incluido gratis si contratas un pack.{d.creditDays > 0 && ` Si lo compras y luego contratas un pack en los ${d.creditDays} días siguientes, te descontamos ${soles(d.price)} del primer mes.`} Precio con IGV.
-      </p>
-      {owner ? (
-        state.hasCard ? (
-          <div>
-            <button type="button" className="a-btn primary" disabled={busy !== null} onClick={() => run("diag", aiDiagnosisAction)}>
-              {busy === "diag" ? "Cobrando…" : `Comprar diagnóstico por ${soles(d.price)}`}
-            </button>
+    <section className="ai-buy" aria-label="Comprar el Asesor IA">
+      {d.enabled && (
+        <div className="ai-buy-opt">
+          <div className="row g2 wrap-row" style={{ justifyContent: "space-between" }}>
+            <b>{refresh ? "Actualiza tu diagnóstico" : "Diagnóstico de tu tienda"}</b>
+            <span><b>{soles(d.price)}</b> <span className="a-cap">pago único</span></span>
           </div>
-        ) : (
-          <div><Link className="a-btn" href="/admin/ajustes">Agrega una tarjeta para comprarlo</Link></div>
-        )
-      ) : (
-        <p className="a-cap">Solo el Dueño de la tienda puede comprarlo.</p>
+          <span className="a-cap">
+            {refresh
+              ? `Volvemos a revisar toda tu tienda con tus datos de hoy, te hacemos las preguntas y actualizamos tu perfil y tu plan de 30 días. Cada actualización es un pago único de ${soles(d.price)}.`
+              : "Revisamos toda tu tienda (productos, textos, SEO, Google y zonas de entrega), te decimos qué mejorar por prioridad y armamos el perfil de tu marca con un plan de 30 días."}
+            {d.creditDays > 0 && ` Si contratas un pack en los ${d.creditDays} días siguientes, te lo descontamos del primer mes.`}
+          </span>
+          <div>
+            {pending ? (
+              <a className="a-btn" href="#ai-w">Ya lo pagaste: empieza la evaluación</a>
+            ) : !owner ? (
+              <span className="a-cap">Solo el Dueño de la tienda puede comprarlo.</span>
+            ) : !state.hasCard ? (
+              noCard
+            ) : (
+              <button type="button" className="a-btn primary" disabled={busy !== null} onClick={() => run("diag", aiDiagnosisAction)}>
+                {busy === "diag" ? "Cobrando…" : `${refresh ? "Actualizar" : "Comprar"} diagnóstico por ${soles(d.price)}`}
+              </button>
+            )}
+          </div>
+        </div>
       )}
+      <div className="ai-buy-opt">
+        <div className="row g2 wrap-row" style={{ justifyContent: "space-between" }}>
+          <b>Asesor IA con créditos</b>
+          <span><span className="a-cap">desde</span> <b>{soles(from)}</b> <span className="a-cap">al mes</span></span>
+        </div>
+        <span className="a-cap">Incluye el diagnóstico y lo actualiza con tus créditos cuando quieras, además de textos para tus productos e informes de Google. Anual con pago mensual desde {soles(from)}, o mes a mes desde {soles(fromMonthly)}.</span>
+        <div className="row g2 wrap-row">
+          <button type="button" className="a-btn primary" onClick={() => goPacks("annual")}>Ver packs anuales</button>
+          <button type="button" className="a-btn" onClick={() => goPacks("monthly")}>Ver packs mes a mes</button>
+        </div>
+      </div>
     </section>
   );
 }
 
 // ─────────── Packs (sin suscripción) ───────────
 
-function Packs({ state, owner, busy, run }: P & { owner: boolean }) {
+function Packs({ state, owner, busy, run, mode, setMode }: P & { owner: boolean; mode: AiMode; setMode: (m: AiMode) => void }) {
   const { config } = state;
-  const [mode, setMode] = useState<AiMode>("annual");
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
   const credit = (price: number) => diagnosisCredit(config, state.profile.diagnosis, today, price);
-  if (!config.enabled) return <p className="a-banner info">El Asesor IA estará a la venta pronto. Te avisaremos.</p>;
+  if (!config.enabled) return null;
   return (
-    <section className="a-card stack g3" aria-labelledby="ai-packs">
+    <section className="a-card stack g3" aria-labelledby="ai-packs-h" id="ai-packs" style={{ scrollMarginTop: 80 }}>
       <div className="a-card-h wrap-row">
-        <h2 className="a-h2" id="ai-packs">Elige tu pack</h2>
+        <h2 className="a-h2" id="ai-packs-h">Elige tu pack</h2>
         <div className="a-seg" role="group" aria-label="Modalidad">
           {(["annual", "monthly"] as const).map((m) => (
             <button key={m} type="button" className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(m)}>{AI_MODE_LABEL[m]}</button>
@@ -293,7 +321,7 @@ function Welcome({ state, busy, run }: P) {
   const { profile, config } = state;
   const ev = profile.evaluation;
   const [answers, setAnswers] = useState<Record<string, string>>(profile.answers);
-  const paidDiag = Boolean(profile.diagnosis.paidAt) && !ev;
+  const paidDiag = diagnosisPending(profile);
   const free = config.freeOnboarding && !profile.freeUsed;
 
   if (profile.status === "none" || !ev) {
@@ -309,6 +337,13 @@ function Welcome({ state, busy, run }: P) {
 
   return (
     <>
+      {paidDiag && (
+        <section className="a-card stack g2" aria-labelledby="ai-w">
+          <h2 className="a-h2" id="ai-w">Actualiza tu diagnóstico</h2>
+          <p>Ya pagaste la actualización. El asesor vuelve a revisar toda tu tienda con tus datos de hoy y te hace de nuevo las preguntas para poner al día tu perfil y tu plan de 30 días.</p>
+          <div><button type="button" className="a-btn primary" disabled={busy !== null} onClick={() => run("eval", aiEvaluateAction)}>{busy === "eval" ? "Evaluando tu tienda…" : "Empezar la evaluación"}</button></div>
+        </section>
+      )}
       <section className="a-card stack g3" aria-labelledby="ai-diag">
         <div className="a-card-h wrap-row">
           <h2 className="a-h2" id="ai-diag">Diagnóstico de tu tienda</h2>
@@ -355,7 +390,11 @@ function Welcome({ state, busy, run }: P) {
               <li key={i}><b>{t.title}</b><br /><span className="a-cap">{t.why}</span></li>
             ))}
           </ol>
-          <p className="a-cap">Los textos de productos los prepara el asesor abajo. ¿Quieres otra evaluación? <button type="button" className="a-btn sm ghost" disabled={busy !== null} onClick={() => run("eval", aiEvaluateAction)}>Evaluar de nuevo (unos {state.config.estimate.evaluate} créditos)</button></p>
+          {state.status.active ? (
+            <p className="a-cap">Los textos de productos los prepara el asesor abajo. ¿Quieres otra evaluación? <button type="button" className="a-btn sm ghost" disabled={busy !== null} onClick={() => run("eval", aiEvaluateAction)}>Evaluar de nuevo (unos {state.config.estimate.evaluate} créditos)</button></p>
+          ) : (
+            <p className="a-cap">Para actualizar tu diagnóstico más adelante, usa «Actualizar diagnóstico» arriba.</p>
+          )}
         </section>
       )}
     </>
