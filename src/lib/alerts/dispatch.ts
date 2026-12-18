@@ -7,6 +7,8 @@ import { tenantSlug } from "@/lib/tenant";
 import { migrateTelegramChat } from "./server";
 import { isArrangementParty } from "@/lib/db/orders";
 import { isCut, loadQuota, QUOTA_ERROR, quotaNotices, type Quota } from "./quota";
+import { loadWaGate, waOutNotice, type WaGate } from "@/lib/whatsapp/gate";
+import { WA_BLOCK_ERROR } from "@/lib/whatsapp/config";
 import { purgeArrangementPhotos, signedPhotoUrls } from "@/custom-pages/configurador-arreglos/server";
 
 type OutboxRow = {
@@ -77,6 +79,12 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
     if (!quotas.has(t)) quotas.set(t, loadQuota(db, t));
     return quotas.get(t)!;
   };
+  // WhatsApp solo con paquete pagado (cualquier plan, nunca incluido): avisos que le quedan a cada marca este mes.
+  const waGates = new Map<string, Promise<WaGate>>();
+  const waGateOf = (t: string) => {
+    if (!waGates.has(t)) waGates.set(t, loadWaGate(db, t));
+    return waGates.get(t)!;
+  };
 
   while (Date.now() - started < budgetMs) {
     const batch = await claimOwn(db, ownTenantId, 20);
@@ -108,12 +116,24 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
           await logEvent(db, row, `No se avisó por ${channel}: la marca llegó al tope de ${max} avisos por ${channel} de su plan este mes`);
           return;
         }
+        const wa = row.channel === "whatsapp" ? await waGateOf(row.tenant_id).catch(() => null) : null;
+        if (row.channel === "whatsapp" && (!wa || wa.remaining <= 0)) {
+          // Sin paquete o sin avisos este mes: no sale por WhatsApp (Telegram y correo avisan igual) y no se cobra.
+          const why = wa?.reason ?? "no se pudo revisar el paquete de WhatsApp";
+          await db.from("alert_outbox").update({ status: "failed", last_error: `${WA_BLOCK_ERROR}: ${why}` }).eq("id", row.id);
+          await logEvent(db, row, `No se avisó por WhatsApp a ${row.label}: ${why}`);
+          if (wa?.exhausted) await waOutNotice(db, row.tenant_id, brands.get(row.tenant_id) ?? "", origin, wa, row.tenant_id === ownTenantId).catch(() => undefined);
+          return;
+        }
+        // Reserva el aviso antes de enviarlo (los envíos del lote van en paralelo); si no sale, se devuelve.
+        if (wa) wa.remaining--;
         let message: AlertMessage;
         let prepError: string | null = null;
         if (isReview(row)) {
           const list = reviewsOf(row.request_id);
           if (!list.length) {
             await db.from("alert_outbox").update({ status: "failed", last_error: "La reseña ya no existe" }).eq("id", row.id);
+            if (wa) wa.remaining++;
             return;
           }
           message = reviewMessage(list, origin);
@@ -122,6 +142,7 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
           if (!order) {
             // El pedido se borró: ya no hay nada que avisar.
             await db.from("alert_outbox").update({ status: "failed", last_error: "El pedido ya no existe" }).eq("id", row.id);
+            if (wa) wa.remaining++;
             return;
           }
           message = orderMessage(order, origin, row.event);
@@ -147,6 +168,7 @@ export async function dispatchAlerts(db: SupabaseClient, origin: string, budgetM
           await logEvent(db, row, `Aviso enviado por ${channel} a ${row.label}`);
           return;
         }
+        if (wa) wa.remaining++;
         const last = r.permanent || row.attempts >= MAX_ATTEMPTS;
         if (last) {
           out.failed++;

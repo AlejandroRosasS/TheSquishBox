@@ -4,6 +4,7 @@ import { serviceConfigured } from "@/lib/db/service";
 import { reviewPlans } from "@/lib/shopin/planReview";
 import { runBilling } from "@/lib/billing/server";
 import { runServiceRenewals } from "@/lib/shopin/services";
+import { rollIncludedWa } from "@/lib/whatsapp/server";
 import { rollIncluded } from "@/lib/ai/billing";
 
 /**
@@ -27,5 +28,7 @@ export async function GET(req: NextRequest) {
   if (services.length) console.info(`[servicios] ${services.map((l) => `#${l.order}: ${l.line}`).join(" | ")}`);
   // Asesor IA sin costo (pilotos): nuevo mes de créditos (migración 0046).
   const aiRolled = await rollIncluded().catch(() => 0);
-  return NextResponse.json({ ok: true, lines, billing, services, aiRolled });
+  // Paquetes de WhatsApp sin costo (pilotos): nuevo mes de avisos (migración 0049).
+  const waRolled = await rollIncludedWa().catch(() => 0);
+  return NextResponse.json({ ok: true, lines, billing, services, aiRolled, waRolled });
 }

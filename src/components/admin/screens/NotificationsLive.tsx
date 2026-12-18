@@ -14,6 +14,7 @@ import { AdminPage, Switch } from "../AdminPage";
 import { AIAlert, AIGear, AIMail, AITelegram, AIWhatsApp } from "../AdminIcons";
 import { useAiVisible } from "../ai/useAiCall";
 import { AiWeeklyNote } from "../ai/AiWeeklyNote";
+import { WaPacks } from "../WaPacks";
 
 type Status = { server: boolean; ready: Record<ChannelKey, boolean>; bot: string | null; whatsappTemplate: boolean };
 type OutRow = { id: number; channel: ChannelKey; label: string; status: string; last_error: string | null; created_at: string; event: string; orders: { number: number; kind: string; party?: unknown } | null };
@@ -50,6 +51,9 @@ export function NotificationsLive() {
   const [tg, setTg] = useState<TgLink | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [gear, setGear] = useState<ChannelKey | null>(null);
+  // WhatsApp se paga aparte (paquetes): sin paquete activo no se prende, no se prueba y no sale.
+  const [wa, setWa] = useState<{ usable: boolean; reason: string } | null>(null);
+  const onWaUsable = useCallback((usable: boolean, reason: string) => setWa({ usable, reason }), []);
 
   const loadRecent = useCallback(async () => {
     const { data } = await db.client
@@ -185,6 +189,7 @@ export function NotificationsLive() {
   };
 
   const pill = (k: ChannelKey): [string, string, string] => {
+    if (k === "whatsapp" && wa && !wa.usable) return ["Sin paquete", "cancelado", "Se paga aparte, en cualquier plan"];
     if (status && !status.ready[k]) return ["Falta configurar", "cancelado", "La cuenta de este canal aún no está configurada en el servidor."];
     if (!ch[k].recipients.length) return ["Sin destinatarios", "cancelado", ""];
     const last = recent.find((r) => r.channel === k && r.status !== "pending" && r.status !== "sending");
@@ -203,8 +208,9 @@ export function NotificationsLive() {
     const [st, stCls, stDetail] = pill(k);
     const { icon, bg, fg } = CH_STYLE[k];
     const ready = status?.ready[k] ?? false;
+    const locked = k === "whatsapp" && !wa?.usable;
     return (
-      <section className={`a-card ch ${c.on ? "" : "disabled"}`} aria-labelledby={`ch-${k}`} key={k}>
+      <section className={`a-card ch ${c.on ? "" : "disabled"}`} aria-labelledby={`ch-${k}`} key={k} id={k === "whatsapp" ? "whatsapp" : undefined}>
         <div className="ch-h">
           <span className="ch-ico" style={{ background: bg, color: fg }}>{icon}</span>
           <div className="grow">
@@ -215,7 +221,14 @@ export function NotificationsLive() {
               {stDetail ? ` · ${stDetail}` : ""}
             </p>
           </div>
-          <Switch on={c.on} onChange={(v) => setChannel(k, { on: v })} label={`Activar ${CHANNEL_NAMES[k]}`} />
+          <Switch
+            on={c.on}
+            onChange={(v) => {
+              if (v && locked) return toast(wa?.reason ?? "Para avisar por WhatsApp primero elige un paquete.");
+              setChannel(k, { on: v });
+            }}
+            label={`Activar ${CHANNEL_NAMES[k]}`}
+          />
         </div>
         <div className="stack g2">
           <span className="a-label">Destinatarios</span>
@@ -229,7 +242,7 @@ export function NotificationsLive() {
             {k === "telegram" ? (
               <button className="a-btn sm ghost" type="button" disabled={!ready || busy === "tg-link"} onClick={() => void startTelegram()}>+ Vincular chat o grupo</button>
             ) : (
-              <button className="a-btn sm ghost" type="button" onClick={() => { setAdding(k); setNewRcp(""); setRcpError(""); }}>+ Agregar</button>
+              <button className="a-btn sm ghost" type="button" disabled={locked} onClick={() => { setAdding(k); setNewRcp(""); setRcpError(""); }}>+ Agregar</button>
             )}
           </div>
           {adding === k && (
@@ -270,8 +283,9 @@ export function NotificationsLive() {
             <p className="a-cap">Sin plantilla aprobada, WhatsApp solo entrega el aviso si esa persona le escribió al número de alertas en las últimas 24 horas.</p>
           )}
         </div>
+        {k === "whatsapp" && <WaPacks onUsable={onWaUsable} />}
         <div className="row g2 wrap-row">
-          <button className="a-btn sm" type="button" disabled={!ready || !c.recipients.length || busy === `test-${k}`} onClick={() => void sendTest(k)}>
+          <button className="a-btn sm" type="button" disabled={!ready || locked || !c.recipients.length || busy === `test-${k}`} onClick={() => void sendTest(k)}>
             {busy === `test-${k}` ? "Enviando…" : "Enviar prueba"}
           </button>
           <button className="a-btn sm ghost" type="button" onClick={() => setGear(k)} aria-label={`Configurar qué avisa ${CHANNEL_NAMES[k]}`}>

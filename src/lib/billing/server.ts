@@ -194,6 +194,9 @@ export async function applyServicePaid(db: SupabaseClient, p: Paid, charge?: Cul
   if (recurring && p.period_end > p.period_start) {
     const { aiRenewed } = await import("@/lib/ai/billing");
     await aiRenewed(db, o.id as number, p.period_start).catch(() => {});
+    // Paquete de avisos por WhatsApp: mismo caso, con avisos en vez de créditos.
+    const { waRenewed } = await import("@/lib/whatsapp/server");
+    await waRenewed(db, o.id as number, p.period_start).catch(() => {});
   }
   if (recurring && o.paid_until && o.paid_until >= p.period_end && o.status === "active") return;
   const now = new Date().toISOString();
