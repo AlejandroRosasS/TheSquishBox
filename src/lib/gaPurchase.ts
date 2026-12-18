@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { analyticsIdOf } from "@/lib/analytics";
+import { notLiveTenantIds } from "@/lib/demo";
 import { purchasePayload, refundPayload, type PendingOrder, type TenantItemInfo } from "@/lib/gaMeasure";
 
 /**
@@ -51,6 +52,16 @@ export async function sendGaPurchases(db: SupabaseClient, max = 20): Promise<GaP
   const secrets = await db.from("analytics_secrets").select("tenant_id, ga_api_secret");
   if (secrets.error || !secrets.data?.length) return result;
   const secretOf = new Map(secrets.data.map((s) => [s.tenant_id as string, s.ga_api_secret as string]));
+
+  // Marcas en demo (aún no en producción): sus pedidos de prueba nunca van a Analytics, ni después de lanzar.
+  // Se marcan como ya mandados (compra y devolución) para que no salgan cuando la marca pase a producción.
+  const demo = [...(await notLiveTenantIds(db))].filter((id) => secretOf.has(id));
+  if (demo.length) {
+    const now = new Date().toISOString();
+    await db.from("orders").update({ ga_purchase_at: now, ga_refund_at: now }).in("tenant_id", demo).is("ga_purchase_at", null).eq("payment_status", "paid");
+    for (const id of demo) secretOf.delete(id);
+    if (!secretOf.size) return result;
+  }
 
   const since = new Date(Date.now() - MAX_AGE_DAYS * 86_400_000).toISOString();
   const { data, error } = await db

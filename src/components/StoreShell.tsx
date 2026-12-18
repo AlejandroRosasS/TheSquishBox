@@ -14,21 +14,28 @@ import { CustomerReviewsBadge } from "@/components/CustomerReviews";
 import { merchantIdOf } from "@/lib/customerReviews";
 import { VisitCounter } from "@/components/VisitCounter";
 import { dbConfigured } from "@/lib/db/env";
+import { demoMode, isTestKey } from "@/lib/demo";
+import { DemoBanner } from "@/components/DemoBanner";
 
 /** Envoltura de la tienda pública: fuentes y tokens de la marca, carrito y tema publicado desde el admin. */
-export async function StoreShell({ children }: { children: React.ReactNode }) {
+export async function StoreShell({ children, comingSoon = false }: { children: React.ReactNode; comingSoon?: boolean }) {
   const bundle = await getTenantBundle();
   const demoTheme = bundle.source === "files";
   const { tenant, storefront } = bundle;
   // Los despliegues de prueba de Vercel (preview) no mandan visitas: ensuciarían las estadísticas.
-  const preview = process.env.VERCEL_ENV === "preview";
+  // En demo (marca aún no en producción) tampoco: ni visitas, ni Analytics, ni encuestas de Google.
+  // La página «en construcción» del dominio principal es pública de verdad: ahí no aplica.
+  const demo = demoMode() && !comingSoon;
+  const preview = process.env.VERCEL_ENV === "preview" || demo;
   const gtmId = preview ? null : tagManagerIdOf(bundle.seo.tagManagerId);
   // Con Tag Manager puesto, Analytics se carga desde ahí: el ID «G-…» queda guardado pero no se carga
   // directo, para no contar cada visita dos veces.
   const gaId = preview || gtmId ? null : analyticsIdOf(bundle.seo.analyticsId);
   // Google Customer Reviews: tampoco en preview (la encuesta de un pedido de prueba llegaría a Google).
   const merchantId = preview ? null : merchantIdOf(bundle.seo.merchantId);
-  const live = merchantId || !bundle.seo.merchantId ? bundle : { ...bundle, seo: { ...bundle.seo, merchantId: "" } };
+  const quiet = merchantId || !bundle.seo.merchantId ? bundle : { ...bundle, seo: { ...bundle.seo, merchantId: "" } };
+  // En demo solo se cobra con llaves de prueba de Culqi: con llaves reales la tarjeta no aparece.
+  const live = { ...quiet, demo, ...(demo && quiet.culqiKey && !isTestKey(quiet.culqiKey) ? { culqiKey: null } : {}) };
   return (
     <>
       {!preview && dbConfigured() && bundle.source !== "files" && (
@@ -46,6 +53,7 @@ export async function StoreShell({ children }: { children: React.ReactNode }) {
       {/* Modo demo (sin base de datos): la paleta publicada vive en este navegador y se aplica antes de pintar. */}
       {demoTheme && <script dangerouslySetInnerHTML={{ __html: themeBootScript(tenant.slug) }} />}
       <div className="store" style={storeStyle(tenant, storefront, undefined, bundle.appearance?.tokens)}>
+        {demo && <DemoBanner />}
         <StoreProvider value={live} live>
         <MediaProvider slug={tenant.slug} media={bundle.media ?? {}}>
           <CartProvider>

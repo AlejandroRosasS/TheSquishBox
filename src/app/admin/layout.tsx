@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./admin.css";
 import { getAdminDemo, getTenantBundle } from "@/lib/tenant";
+import { demoMode } from "@/lib/demo";
 import { AdminProvider } from "@/components/admin/AdminContext";
 import { DbProvider } from "@/components/admin/DbContext";
 import { AdminMediaProvider } from "@/components/admin/AdminMedia";
@@ -18,7 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const bundle = await getTenantBundle();
+  // La marca en demo (aún no en producción): el admin lo avisa donde importa (p. ej. llaves de Culqi).
+  const bundle = { ...(await getTenantBundle()), demo: demoMode() };
   const demo = getAdminDemo(bundle.tenant.slug);
   const logoBg = bundle.tenant.logo.background;
   return (

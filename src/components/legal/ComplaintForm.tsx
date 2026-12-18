@@ -24,7 +24,7 @@ const fieldset = { border: 0, padding: 0, margin: 0 } as const;
 
 /** Hoja de reclamación virtual: se registra en la base con número correlativo y muestra la constancia. */
 export function ComplaintForm() {
-  const { tenant, storefront: sf, source } = useStore();
+  const { tenant, storefront: sf, source, demo } = useStore();
   const b = businessOf(tenant, sf);
   const [f, setF] = useState<ComplaintInput>(EMPTY);
   const [minor, setMinor] = useState(false);
@@ -70,11 +70,12 @@ export function ComplaintForm() {
     setSendError("");
     try {
       let saved: Complaint;
-      if (source === "db") {
+      // En demo la hoja no se registra en la base (sería un reclamo real con correlativo): queda como ejemplo en el navegador.
+      if (source === "db" && !demo) {
         const r = await fileComplaint(tenant.slug, input, provider);
         saved = { ...input, ...r, status: "open", response: "", respondedAt: null };
       } else {
-        // Demo sin base de datos: la hoja queda en este navegador y se ve en el admin.
+        // Demo (sin base de datos o marca aún no en producción): la hoja queda solo en este navegador.
         const list = loadDemoComplaints(tenant.slug);
         const now = new Date();
         const year = now.getFullYear();
@@ -98,10 +99,14 @@ export function ComplaintForm() {
           <div className="row g3 no-print" role="status">
             <span className="ok-dot"><IconCheck size="sm" /></span>
             <div className="stack g1">
-              <h1 className="h3">Registramos tu hoja N.º {done.code}</h1>
-              <p className="muted">
-                Te responderemos a <b>{done.consumer.email}</b> en un plazo máximo de {RESPONSE_BUSINESS_DAYS} días hábiles. Guarda esta constancia.
-              </p>
+              <h1 className="h3">{demo ? `Hoja de ejemplo N.º ${done.code}` : `Registramos tu hoja N.º ${done.code}`}</h1>
+              {demo ? (
+                <p className="muted">Tienda en demostración: esta hoja no se registró ni llegó a la empresa.</p>
+              ) : (
+                <p className="muted">
+                  Te responderemos a <b>{done.consumer.email}</b> en un plazo máximo de {RESPONSE_BUSINESS_DAYS} días hábiles. Guarda esta constancia.
+                </p>
+              )}
             </div>
           </div>
           <ComplaintSheet c={done} title={sf.complaints.title} />
@@ -201,6 +206,9 @@ export function ComplaintForm() {
             {COMPLAINT_NOTES.map((n) => <p key={n} style={{ margin: 0 }}>{n}</p>)}
           </div>
 
+          {demo && (
+            <p className="demo-note">Tienda en demostración: esta hoja no se registra ni llega a la empresa. Solo verás la constancia de ejemplo.</p>
+          )}
           {sendError && <div className="alert" role="alert"><IconAlert /><span className="small">{sendError}</span></div>}
           <button className="btn block" type="submit" disabled={sending}>{sending ? "Enviando…" : "Enviar hoja de reclamación"}</button>
         </form>

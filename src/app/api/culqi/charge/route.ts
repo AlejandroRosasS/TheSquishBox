@@ -3,6 +3,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { tenantSlug } from "@/lib/tenant";
 import { createCharge, culqiAccount, markPaid, toCents } from "@/lib/culqi/server";
 import { orderCode, partyCode } from "@/lib/db/orders";
+import { demoMode, isTestKey } from "@/lib/demo";
 
 /**
  * Cobra un pedido de la tienda (o el adelanto de una cita, pedido R-) con el token de tarjeta que devolvió Culqi Checkout.
@@ -23,6 +24,10 @@ export async function POST(req: NextRequest) {
   const slug = tenantSlug();
   const acct = await culqiAccount(db, slug);
   if (!acct?.enabled) return fail("El pago con tarjeta no está activo en esta tienda.", 409);
+  // Tienda en demo: solo cobros de prueba de Culqi, nunca dinero real (ver src/lib/demo.ts).
+  if (demoMode() && (acct.live || !isTestKey(acct.secretKey) || !token.startsWith("tkn_test_"))) {
+    return fail("Esta tienda está en demostración: no se cobra con tarjeta.", 409);
+  }
 
   const { data: o } = await db
     .from("orders")
