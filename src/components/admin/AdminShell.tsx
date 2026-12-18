@@ -19,6 +19,7 @@ import { adminNav, filterNav, flatNav, isOn, isOnTree, type NavGroup, type NavIt
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
 import { withBase } from "@/lib/basePath";
+import { asset } from "@/lib/assets";
 
 
 export function useAdminCounts() {
@@ -191,7 +192,14 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
       <a className="a-skip" href="#contenido">Saltar al contenido</a>
       <aside className="a-side" aria-label="Menú del panel">
         <div className="a-brand">
-          <Logo tenant={tenant} size="sm" resolve={resolve} />
+          {tenant.logo.type === "image" && tenant.favicon ? (
+            // Un logo de imagen suele ser alargado o claro (pensado para la cabecera de la tienda): en el menú del panel
+            // va el ícono cuadrado de la marca, que sí entra junto al nombre.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="a-brand-icon" src={resolve?.(tenant.favicon) ?? asset(tenant.slug, tenant.favicon)} alt="" width={48} height={48} />
+          ) : (
+            <Logo tenant={tenant} size="sm" resolve={resolve} />
+          )}
           <div className="a-brand-txt">
             <b>{tenant.name}</b>
             <p className="a-cap">{tenant.panelSubtitle ?? PANEL_SUBTITLE}</p>
