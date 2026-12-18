@@ -4,7 +4,8 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { settleCharge } from "@/lib/billing/server";
 
 /**
- * Webhook de la cuenta Culqi de la EMPRESA (cobro de planes): https://<shopin>/shopin/culqi/webhook,
+ * Webhook de la cuenta Culqi de la EMPRESA (cobro de planes de Shopin y de los productos del hub: canal <producto>-plan),
+ * https://<shopin>/shopin/culqi/webhook,
  * evento charge.creation.succeeded en CulqiPanel › Eventos.
  *
  * Culqi no firma los eventos: del cuerpo solo se toma el id del cargo y se vuelve a consultar a Culqi con

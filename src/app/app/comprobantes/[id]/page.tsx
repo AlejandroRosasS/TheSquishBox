@@ -21,7 +21,8 @@ export default function ComprobantePage({ params }: { params: Promise<{ id: stri
 
 type Inv = {
   id: number;
-  tenant_id: string;
+  tenant_id: string | null;
+  product?: string;
   charge_id: string;
   live: boolean;
   paid_at: string;
@@ -74,7 +75,7 @@ async function Comprobante({ params }: { params: Promise<{ id: string }> }) {
   }
   const inv = data as Inv;
   const [{ data: t }, { data: ev }, settings] = await Promise.all([
-    db.from("tenants").select("name, slug").eq("id", inv.tenant_id).maybeSingle(),
+    inv.tenant_id ? db.from("tenants").select("name, slug").eq("id", inv.tenant_id).maybeSingle() : Promise.resolve({ data: null as { name: string; slug: string } | null }),
     db.from("billing_invoice_events").select("actor, action, detail, at").eq("invoice_id", inv.id).order("at"),
     invoicingSettings(db),
   ]);
@@ -94,7 +95,7 @@ async function Comprobante({ params }: { params: Promise<{ id: string }> }) {
         <div className="stack g1">
           <Link className="a-cap" href="/app/comprobantes">← Comprobantes</Link>
           <h1 className="a-h1">{inv.status === "issued" ? docLabel(inv.issued_type ?? inv.doc_type, inv.series, inv.number) : `${inv.doc_type === "factura" ? "Factura" : "Boleta"} por emitir`} · {soles(Number(inv.amount))}</h1>
-          <p className="a-sub">{t?.name ?? "Marca"} · cobrado el {date(inv.paid_at, true)}</p>
+          <p className="a-sub">{t?.name ?? `${inv.customer?.name || "Cliente"}${inv.product && inv.product !== "shopin" ? ` (${inv.product})` : ""}`} · cobrado el {date(inv.paid_at, true)}</p>
         </div>
         <span className={`st ${STATUS_CLASS[inv.status]}`}>{STATUS_LABEL[inv.status]}</span>
       </div>
