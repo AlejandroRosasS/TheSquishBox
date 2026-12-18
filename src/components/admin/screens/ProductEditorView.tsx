@@ -22,6 +22,7 @@ import { HelpLink } from "../HelpLink";
 import { BuyQuestionsEditor, cleanBuyQuestions } from "../BuyQuestionsEditor";
 import { AiProductFicha } from "../ai/AiProductFicha";
 import { AiTip } from "../ai/AiTip";
+import { withBase } from "@/lib/basePath";
 
 const LOW = 5;
 /** Títulos sugeridos para la descripción larga (se puede escribir cualquiera). */
@@ -245,7 +246,7 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
           <div className="row g3 wrap-row"><h1 className="a-h1">{p.name || (isNew ? "Producto nuevo" : "Producto sin título")}</h1><span className={`st ${published ? "publicado" : "borrador"}`}>{published ? "Publicado" : "Borrador"}</span></div>
         </div>
         <div className="row g2 only-d">
-          {published && <a className="a-btn" href={`/p/${p.id}`} target="_blank" rel="noreferrer">Ver en tienda</a>}
+          {published && <a className="a-btn" href={withBase(`/p/${p.id}`)} target="_blank" rel="noreferrer">Ver en tienda</a>}
           <button className="a-btn" type="button" disabled={!dirty} onClick={() => save()}>Guardar</button>
         </div>
       </div>

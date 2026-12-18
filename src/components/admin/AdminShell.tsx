@@ -18,6 +18,7 @@ import { AIMore, AISidebar, AIExternal, AIDown } from "./AdminIcons";
 import { adminNav, filterNav, flatNav, isOn, isOnTree, type NavGroup, type NavItem } from "./adminNav";
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
+import { withBase } from "@/lib/basePath";
 
 
 export function useAdminCounts() {
@@ -211,7 +212,7 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
               <span className="a-cap">Mi perfil</span>
             </span>
           </Link>
-          <a className="a-btn sm" href="/" target="_blank" rel="noreferrer" title={mini ? "Ver tienda" : undefined}>
+          <a className="a-btn sm" href={withBase("/")} target="_blank" rel="noreferrer" title={mini ? "Ver tienda" : undefined}>
             <AIExternal size="sm" />
             <span className="a-lbl">Ver tienda</span>
           </a>

@@ -10,6 +10,7 @@ import { isRole, roleLabel, type Role } from "@/lib/team/roles";
 import { sendTeamEmail, teamEmailReady } from "@/lib/team/email";
 import { storeMailLook } from "@/lib/mail/look";
 import { envSiteUrl } from "@/lib/siteUrl";
+import { BASE_PATH } from "@/lib/basePath";
 
 /*
  * Usuarios y accesos del panel (Admin › Usuarios). Todo pasa por aquí, en el servidor:
@@ -67,11 +68,11 @@ async function owner(): Promise<Me | { error: string }> {
 /** Dominio para los enlaces de los correos: SITE_URL si es válido, si no el de esta visita. */
 async function origin(): Promise<string> {
   const site = envSiteUrl();
-  if (site) return site;
+  if (site) return `${site}${BASE_PATH}`;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
+  return `${proto}://${host}${BASE_PATH}`;
 }
 
 const displayName = (u: User) => String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? "").trim();

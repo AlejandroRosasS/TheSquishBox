@@ -6,6 +6,7 @@ import { useAdmin } from "./AdminContext";
 import { Switch } from "./AdminPage";
 import { AICard } from "./AdminIcons";
 import { refreshStore } from "@/app/admin/actions";
+import { browserSiteBase } from "@/lib/basePath";
 
 type Account = { public_key: string; live: boolean; enabled: boolean; updated_at: string };
 
@@ -46,7 +47,7 @@ export function CulqiSettings() {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- el dominio solo se conoce en el navegador
-    setOrigin(window.location.origin);
+    setOrigin(browserSiteBase());
     void load();
   }, [load]);
 

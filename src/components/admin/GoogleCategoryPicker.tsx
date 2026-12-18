@@ -3,11 +3,12 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { GoogleCategory } from "@/lib/types";
 import { searchTaxonomy, taxonomyTree, type TaxonomyEntry } from "@/lib/googleTaxonomy";
+import { withBase } from "@/lib/basePath";
 
 /** La lista de Google se descarga una sola vez por visita al admin (es grande: ~5.500 categorías). */
 let cache: Promise<TaxonomyEntry[]> | null = null;
 function loadTaxonomy(): Promise<TaxonomyEntry[]> {
-  cache ??= fetch("/api/google-taxonomy")
+  cache ??= fetch(withBase("/api/google-taxonomy"))
     .then(async (r) => {
       const data = await r.json();
       if (!r.ok || !Array.isArray(data)) throw new Error(data?.error || "No se pudo leer la lista de Google");

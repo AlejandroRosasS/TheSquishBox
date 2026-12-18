@@ -23,6 +23,7 @@ import {
   type Local, type LocalMode, type LocalesConfig,
 } from "@/lib/locales";
 import type { Tenant } from "@/lib/types";
+import { withBase } from "@/lib/basePath";
 
 type TenantDoc = Tenant & Record<string, unknown>;
 
@@ -168,7 +169,7 @@ export function LocalesAdminView() {
           <label htmlFor="loc-lead">Bajada (también es la descripción para Google)</label>
           <textarea id="loc-lead" className="a-textarea" maxLength={300} value={cfg.lead} onChange={(e) => setCfg((c) => ({ ...c, lead: e.target.value }))} />
         </div>
-        {saved.enabled && ready.length > 0 && <a className="a-btn" href={LOCALES_ROUTE} target="_blank" rel="noreferrer" style={{ alignSelf: "flex-start" }}>Ver en la tienda</a>}
+        {saved.enabled && ready.length > 0 && <a className="a-btn" href={withBase(LOCALES_ROUTE)} target="_blank" rel="noreferrer" style={{ alignSelf: "flex-start" }}>Ver en la tienda</a>}
       </section>
 
       <section className="a-card stack g4" aria-labelledby="loc-list" style={{ marginTop: 16 }}>
@@ -377,7 +378,7 @@ function LocalEditor({ local: l, others, host, count, onChange, onRemove }: { lo
       <AiLocalAdvice local={l} />
 
       <div className="row between g2" style={{ flexWrap: "wrap" }}>
-        {l.visible && !localProblems(l).length ? <a className="a-btn ghost sm" href={localPath(l, count)} target="_blank" rel="noreferrer">Ver como quedó (tras guardar)</a> : <span />}
+        {l.visible && !localProblems(l).length ? <a className="a-btn ghost sm" href={withBase(localPath(l, count))} target="_blank" rel="noreferrer">Ver como quedó (tras guardar)</a> : <span />}
         <button className="a-btn ghost sm" type="button" style={{ color: "var(--a-red)" }} onClick={onRemove}><AITrash size="sm" /> Quitar local</button>
       </div>
     </div>

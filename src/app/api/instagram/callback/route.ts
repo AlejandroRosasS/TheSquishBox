@@ -4,11 +4,12 @@ import { getTenantBundle } from "@/lib/tenant";
 import { currentMember, redirectUri, STATE_COOKIE } from "@/lib/instagram/auth";
 import { serviceClient } from "@/lib/db/service";
 import { syncTenant } from "@/lib/instagram/sync";
+import { withBase } from "@/lib/basePath";
 
 /** Instagram vuelve aquí con un código: se guarda el token y se traen todos los posts. */
 export async function GET(req: NextRequest) {
   const back = (q: string) => {
-    const res = NextResponse.redirect(new URL(`/admin/instagram?ig=${q}`, req.url));
+    const res = NextResponse.redirect(new URL(withBase(`/admin/instagram?ig=${q}`), req.url));
     res.cookies.delete({ name: STATE_COOKIE, path: "/api/instagram" });
     return res;
   };

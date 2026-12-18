@@ -9,6 +9,7 @@ import { Switch } from "./AdminPage";
 import { refreshStore } from "@/app/admin/actions";
 import { CUSTOM_ADMIN_ROUTE, modulesFor, pathError, toPath, type CustomPageModule, type CustomPageSetting } from "@/lib/customPages";
 import type { Tenant } from "@/lib/types";
+import { withBase } from "@/lib/basePath";
 
 type TenantDoc = Tenant & Record<string, unknown>;
 
@@ -129,7 +130,7 @@ function ModuleRow({ mod }: { mod: CustomPageModule }) {
       <div className="row g2" style={{ flexWrap: "wrap" }}>
         <button className="a-btn primary" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
         <Link className="a-btn" href={adminHref}>Abrir su panel</Link>
-        {savedOn && published && <a className="a-btn" href={`/${published.path}`} target="_blank" rel="noreferrer">Ver en la tienda</a>}
+        {savedOn && published && <a className="a-btn" href={withBase(`/${published.path}`)} target="_blank" rel="noreferrer">Ver en la tienda</a>}
       </div>
     </form>
   );

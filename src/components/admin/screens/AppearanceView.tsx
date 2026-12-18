@@ -14,6 +14,7 @@ import type { PaletteTokens } from "@/lib/types";
 import { useTextsDraft } from "./useTextsDraft";
 import { BrandCard } from "./BrandCard";
 import { brandOf, withBrand, type AppearanceDoc, type Brand } from "@/lib/brand";
+import { withBase } from "@/lib/basePath";
 
 type Appearance = AppearanceDoc & { brand: Brand };
 
@@ -159,7 +160,7 @@ export function AppearanceView() {
         <div className="a-banner ok" role="status">
           <AICheck size="sm" />
           <span className="grow"><b>Apariencia publicada.</b> La tienda ya se ve con este nombre, logo y la paleta “{name}”. {!db && <span className="a-cap">(Demo: por ahora solo en este navegador.)</span>}</span>
-          <a className="a-btn sm" href="/" target="_blank" rel="noreferrer">Ver tienda actualizada</a>
+          <a className="a-btn sm" href={withBase("/")} target="_blank" rel="noreferrer">Ver tienda actualizada</a>
         </div>
       )}
 

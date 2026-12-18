@@ -16,6 +16,7 @@ import {
 } from "@/lib/agendas";
 import { bookAppointment, fetchBusy, type PayMethod } from "@/lib/db/appointments";
 import { partyCode } from "@/lib/db/orders";
+import { browserSiteBase } from "@/lib/basePath";
 
 const digits = (s: string) => s.replace(/\D/g, "");
 const PAGE = 14;
@@ -192,7 +193,7 @@ export function BookingView({ agenda: a }: { agenda: PublicAgenda }) {
       title: `${type?.name ?? "Cita"} · ${tenant.name}`,
       location: a.modality === "presencial" && local ? fullAddress(local) : MODALITY_LABEL[a.modality],
       description: `Cita ${d.code} con ${tenant.name}.`,
-      url: d.token ? `${window.location.origin}${APPOINTMENT_ROUTE}/${d.token}` : undefined,
+      url: d.token ? `${browserSiteBase()}${APPOINTMENT_ROUTE}/${d.token}` : undefined,
     });
     const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
     const link = document.createElement("a");

@@ -6,6 +6,7 @@ import { asset } from "./assets";
 import { validDomain } from "./hosts";
 import { plainText } from "./format";
 import { visibleProducts } from "./catalog";
+import { withBase } from "@/lib/basePath";
 
 /** Nombre de página que reconoce Admin › SEO (las rutas públicas que se indexan). */
 export type SeoPageKey = "tienda" | "fiesta" | "carrito";
@@ -38,7 +39,7 @@ export function siteUrl(domain: string): URL | undefined {
 /** URL absoluta de una ruta de la tienda (canonical, og:url, JSON-LD). */
 export function absoluteUrl(domain: string, path: string): string | undefined {
   const base = siteUrl(domain);
-  return base ? new URL(path, base).toString() : undefined;
+  return base ? new URL(withBase(path), base).toString() : undefined;
 }
 
 /** Metadatos base de toda la tienda (layout raíz). */

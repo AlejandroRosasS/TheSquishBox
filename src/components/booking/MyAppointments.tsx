@@ -9,6 +9,7 @@ import { whatsappLink } from "@/lib/format";
 import { bookPath } from "@/lib/agendas";
 import { LOCALES_ROUTE, publicLocales } from "@/lib/locales";
 import { track } from "@/lib/analytics";
+import { withBase } from "@/lib/basePath";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -38,7 +39,7 @@ export function MyAppointments() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/citas/buscar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: value, web }) });
+      const res = await fetch(withBase("/api/citas/buscar"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: value, web }) });
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
       if (!res.ok || !json.ok) throw new Error(json.message || "No pudimos buscar tus citas. Inténtalo otra vez.");
       track("select_content", { content_type: "my_appointments" });

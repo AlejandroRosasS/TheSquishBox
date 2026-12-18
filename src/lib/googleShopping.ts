@@ -5,6 +5,7 @@ import { hasOptions, isSoldOut, minQty, quoteOnly, unitsLeft, visibleProducts } 
 import { policiesOf } from "./policies";
 import { productPath, productSeo } from "./seo";
 import { xmlText } from "./googleTaxonomy";
+import { absoluteFrom } from "@/lib/basePath";
 
 /**
  * Datos para Google Shopping que comparten el JSON-LD de cada producto y el feed de Merchant Center
@@ -65,7 +66,7 @@ export function googleFeedXml(bundle: TenantBundle, origin: string, listed: bool
   const country = tenant.locale.split("-")[1] ?? "";
   const pol = policiesOf(bundle.storefront);
   const ship = googleShippingRate(bundle);
-  const abs = (path: string) => (/^https?:\/\//.test(path) ? path : `${origin}${path.startsWith("/") ? "" : "/"}${path}`);
+  const abs = (path: string) => (/^https?:\/\//.test(path) ? path : absoluteFrom(origin, path.startsWith("/") ? path : `/${path}`));
   const img = (src: string) => abs(asset(tenant.slug, src));
   const tag = (name: string, value: string | undefined) => (value ? `<g:${name}>${xmlText(value)}</g:${name}>` : "");
 

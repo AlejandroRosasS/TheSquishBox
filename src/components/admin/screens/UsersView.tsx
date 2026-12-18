@@ -9,6 +9,7 @@ import { initials } from "../AdminShell";
 import { dataKey, usePersisted } from "@/lib/admin/storage";
 import { ROLES, roleLabel, type Role } from "@/lib/team/roles";
 import { changeRole, inviteMember, listTeam, removeMember, sendAccessLink, type TeamMember, type TeamResult } from "@/app/admin/team-actions";
+import { withBase, browserSiteBase } from "@/lib/basePath";
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; members: TeamMember[]; myRole: Role; emailReady: boolean };
 
@@ -200,7 +201,7 @@ export function UsersView() {
 
       <RolesCard />
 
-      <p className="a-cap">¿Olvidaste tu contraseña? Cada persona puede cambiarla desde <a href="/admin/perfil">Mi perfil</a> o con «¿Olvidaste tu contraseña?» en la pantalla de ingreso.</p>
+      <p className="a-cap">¿Olvidaste tu contraseña? Cada persona puede cambiarla desde <a href={withBase("/admin/perfil")}>Mi perfil</a> o con «¿Olvidaste tu contraseña?» en la pantalla de ingreso.</p>
       <DemoNote untilDb>Demo: la lista vive en este navegador y no se envían correos. Con la base conectada, las invitaciones llegan al correo de cada persona.</DemoNote>
 
       <ConfirmRemove member={removing} brand={brand} onCancel={() => setRemoving(null)} onConfirm={() => void confirmRemove()} />
@@ -222,7 +223,7 @@ function InviteForm({ demo, onCancel, onDone }: { demo: boolean; onCancel: () =>
     setError(null);
     if (demo) {
       const m: TeamMember = { userId: `demo-${Date.now()}`, email: email.trim().toLowerCase(), name: name.trim(), role, pending: true, lastSignIn: null, addedAt: new Date().toISOString(), invitedBy: "Tú (demo)", isMe: false };
-      return onDone({ ok: true, emailed: false, message: `Demo: invitación lista para ${m.email}.`, link: `${window.location.origin}/admin/clave?demo=1`, warning: "En la demo no se envían correos." }, m);
+      return onDone({ ok: true, emailed: false, message: `Demo: invitación lista para ${m.email}.`, link: `${browserSiteBase()}/admin/clave?demo=1`, warning: "En la demo no se envían correos." }, m);
     }
     setBusy(true);
     const r = await inviteMember({ email, name, role });

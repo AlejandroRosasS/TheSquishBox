@@ -17,6 +17,7 @@ import { newsId, todayLima } from "@/lib/news";
 import type { IgPost } from "@/lib/admin/types";
 import type { NewsItem, Storefront } from "@/lib/types";
 import { AiTip } from "../ai/AiTip";
+import { withBase } from "@/lib/basePath";
 
 type Tab = "all" | "new" | "done" | "content" | "news";
 
@@ -79,7 +80,7 @@ export function InstagramView() {
               <AccountStatus account={account} synced={synced} />
             </div>
             <div className="row g2 wrap-row">
-              {account?.phase === "connected" && account.status === "error" && <a className="a-btn" href="/api/instagram/connect">Volver a conectar</a>}
+              {account?.phase === "connected" && account.status === "error" && <a className="a-btn" href={withBase("/api/instagram/connect")}>Volver a conectar</a>}
               <button className="a-btn" type="button" onClick={sync} disabled={syncing}><AIRefresh size="sm" />{syncing ? "Sincronizando…" : "Sincronizar ahora"}</button>
             </div>
           </div>
@@ -89,7 +90,7 @@ export function InstagramView() {
           <div className="ig-acct">
             <span className="ig-ava"><Logo tenant={tenant} size="sm" /></span>
             <div className="grow"><b>Conecta tu Instagram</b><p className="a-cap">Tus posts llegarán solos a esta bandeja. Necesitas una cuenta profesional (de empresa o de creador).</p></div>
-            <a className="a-btn primary" href="/api/instagram/connect">Conectar Instagram</a>
+            <a className="a-btn primary" href={withBase("/api/instagram/connect")}>Conectar Instagram</a>
           </div>
         )}
       </section>

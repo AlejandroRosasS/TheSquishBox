@@ -2,10 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authorizeUrl, checkSetup, igConfigured, igMock } from "@/lib/instagram/graph";
 import { currentMember, redirectUri, STATE_COOKIE } from "@/lib/instagram/auth";
 import { serviceConfigured } from "@/lib/db/service";
+import { withBase } from "@/lib/basePath";
 
 /** "Conectar Instagram": manda a la marca a autorizar la app en Instagram. */
 export async function GET(req: NextRequest) {
-  const back = (q: string) => NextResponse.redirect(new URL(`/admin/instagram?ig=${q}`, req.url));
+  const back = (q: string) => NextResponse.redirect(new URL(withBase(`/admin/instagram?ig=${q}`), req.url));
   if (!igConfigured() || !serviceConfigured()) return back("not-configured");
   const me = await currentMember();
   if (!me) return back("no-access");

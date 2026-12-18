@@ -9,6 +9,7 @@ import { useAdmin } from "../AdminContext";
 import { DemoNote } from "../AdminPage";
 import { useDb } from "../DbContext";
 import { requestPasswordReset } from "@/app/admin/team-actions";
+import { browserSiteBase } from "@/lib/basePath";
 
 /* eslint-disable @next/next/no-img-element */
 
@@ -42,7 +43,7 @@ export function LoginView() {
     setError(null);
     const { error } = await db.client.auth.signInWithOtp({
       email: mail.trim(),
-      options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/admin` },
+      options: { shouldCreateUser: false, emailRedirectTo: `${browserSiteBase()}/admin` },
     });
     setBusy(false);
     if (error) return setError(error.message);
@@ -58,7 +59,7 @@ export function LoginView() {
     const r = await requestPasswordReset(email);
     if (r.ok && r.fallback) {
       // El servidor no tiene correo propio: lo pide el navegador a Supabase (el enlace vuelve a este navegador).
-      await db.client.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/admin/clave` });
+      await db.client.auth.resetPasswordForEmail(email, { redirectTo: `${browserSiteBase()}/admin/clave` });
     }
     setBusy(false);
     if (!r.ok) return setError(r.message);
