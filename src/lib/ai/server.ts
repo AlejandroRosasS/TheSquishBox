@@ -29,6 +29,7 @@ import {
   type ReportDraft,
 } from "./config";
 import { SCHEMAS, SYSTEM } from "./prompts";
+import { maturityForAi, maturityFrom, type DayRow, type Maturity, type MaturityConfig } from "./maturity";
 
 /**
  * Asesor IA de SEO y GEO (migración 0046). Solo servidor.
@@ -158,7 +159,7 @@ async function recordUsage(db: SupabaseClient, tenantId: string, userId: string 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Todo lo que el asesor sabe de la marca, en JSON estable (mismo orden siempre, para aprovechar la caché). */
-export function brandContext(bundle: TenantBundle, report: SeoReport | null, profile: AiProfileData | null): string {
+export function brandContext(bundle: TenantBundle, report: SeoReport | null, profile: AiProfileData | null, maturity: Maturity | null = null): string {
   const { tenant, catalog, seo, storefront } = bundle;
   const presence = presenceOf(tenant);
   const districts = deliveryDistricts(storefront.checkout?.deliveryRates);
@@ -212,17 +213,34 @@ export function brandContext(bundle: TenantBundle, report: SeoReport | null, pro
           palabrasObjetivo: report.keywords.filter((k) => k.active).slice(0, 30).map((k) => ({ frase: k.phrase, imp: k.impressions, pos: k.position })),
         }
       : { estado: "Search Console todavía no está conectado o no tiene datos." },
+    madurez: maturityForAi(maturity),
     perfil: profile ?? undefined,
   };
   return `Datos de la tienda (JSON):\n${JSON.stringify(ctx)}`;
 }
 
-async function loadContext(db: SupabaseClient, slug: string, profile: AiProfileData | null): Promise<{ bundle: TenantBundle; context: string } | null> {
+async function loadContext(db: SupabaseClient, slug: string, profile: AiProfileData | null, tenantId: string): Promise<{ bundle: TenantBundle; context: string } | null> {
   const b = await loadBundleFromDb(slug);
   if (!b) return null;
   const bundle: TenantBundle = { ...b, seo: { ...b.seo, pages: b.seo?.pages ?? {}, products: b.seo?.products ?? {} } };
   const { data } = await db.rpc("seo_report", { tenant_slug: slug, n_days: 28 });
-  return { bundle, context: brandContext(bundle, reportFrom(data), profile) };
+  const report = reportFrom(data);
+  const maturity = await loadMaturity(db, tenantId, (await aiConfig(db)).maturity, report);
+  return { bundle, context: brandContext(bundle, report, profile, maturity) };
+}
+
+/** % de impresiones con el nombre de la marca (solo si la marca tiene su grupo de palabras de marca). */
+const brandShareOf = (r: SeoReport | null) => {
+  if (!r || r.google?.status !== "ok" || !r.brand?.has_brand_group) return null;
+  const total = r.brand.impressions + r.brand.generic_impressions;
+  return total > 0 ? (r.brand.impressions / total) * 100 : null;
+};
+
+/** Etapa de la tienda en Google con los totales diarios de Search Console (todo el historial). */
+export async function loadMaturity(db: SupabaseClient, tenantId: string, cfg: MaturityConfig, report: SeoReport | null): Promise<Maturity | null> {
+  const { data } = await db.from("seo_daily").select("day, clicks, impressions, position").eq("tenant_id", tenantId).order("day").limit(5000);
+  const rows: DayRow[] = (data ?? []).map((r) => ({ day: String(r.day), clicks: Number(r.clicks ?? 0), impressions: Number(r.impressions ?? 0), position: r.position == null ? null : Number(r.position) }));
+  return maturityFrom(rows, cfg, todayLima(), brandShareOf(report));
 }
 
 // ─────────── Perfil e ítems ───────────
@@ -249,7 +267,7 @@ export async function loadItems(db: SupabaseClient, tenantId: string): Promise<A
 
 export type AiProfileFull = AiProfileRow & { freeUsed: boolean; diagnosis: AiDiagnosis };
 
-export type AiState = { ready: boolean; config: AiConfig; status: AiStatus; profile: AiProfileFull; items: AiItem[]; hasKey: boolean; hasCard: boolean };
+export type AiState = { ready: boolean; config: AiConfig; status: AiStatus; profile: AiProfileFull; items: AiItem[]; hasKey: boolean; hasCard: boolean; maturity: Maturity | null };
 
 export async function aiState(tenantId: string): Promise<AiState> {
   const db = serviceClient();
@@ -263,7 +281,13 @@ export async function aiState(tenantId: string): Promise<AiState> {
         db.from("billing_profiles").select("card_id").eq("tenant_id", tenantId).maybeSingle(),
       ])
     : [await Promise.resolve({ status: "none", evaluation: null, answers: {}, profile: null, plan: [], evaluatedAt: null, freeUsed: false, diagnosis: { paidAt: null, price: null, credited: false } } as AiProfileFull), [] as AiItem[], { data: null }, { data: null }];
-  return { ready, config, status, profile, items, hasKey: Boolean(key.data), hasCard: Boolean((card.data as { card_id?: string } | null)?.card_id) };
+  return { ready, config, status, profile, items, hasKey: Boolean(key.data), hasCard: Boolean((card.data as { card_id?: string } | null)?.card_id), maturity: ready ? await stateMaturity(db, tenantId, config) : null };
+}
+
+async function stateMaturity(db: SupabaseClient, tenantId: string, config: AiConfig): Promise<Maturity | null> {
+  const { data: t } = await db.from("tenants").select("slug").eq("id", tenantId).maybeSingle();
+  const { data } = t?.slug ? await db.rpc("seo_report", { tenant_slug: t.slug, n_days: 28 }) : { data: null };
+  return loadMaturity(db, tenantId, config.maturity, reportFrom(data)).catch(() => null);
 }
 
 // ─────────── Acciones ───────────
@@ -297,7 +321,7 @@ export async function runEvaluation(c: Ctx): Promise<Result> {
   const free = (cfg0.freeOnboarding && !prof.freeUsed) || diag;
   const g = await gate(db, c, "evaluate", free, diag);
   if (!g.ok) return g;
-  const ctx = await loadContext(db, c.slug, null);
+  const ctx = await loadContext(db, c.slug, null, c.tenantId);
   if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
   const model = g.cfg.models.evaluate;
   const r = await claudeJson<AiEvaluation>({ model, system: SYSTEM.evaluate, context: ctx.context, task: "Haz la evaluación inicial de esta tienda.", schema: SCHEMAS.evaluate, effort: "high", maxTokens: 32000 });
@@ -323,7 +347,7 @@ export async function saveAnswers(c: Ctx, raw: Record<string, string>): Promise<
   const free = (cfg0.freeOnboarding && first) || diag;
   const g = await gate(db, c, "profile", free, diag);
   if (!g.ok) return g;
-  const ctx = await loadContext(db, c.slug, null);
+  const ctx = await loadContext(db, c.slug, null, c.tenantId);
   if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
   const qa = prof.evaluation.questions.map((q) => ({ pregunta: q.question, respuesta: answers[q.id] || "(sin respuesta)" }));
   const model = g.cfg.models.profile;
@@ -368,7 +392,7 @@ export async function draftProduct(c: Ctx, productId: string): Promise<Result> {
   const g = await gate(db, c, "product", false);
   if (!g.ok) return g;
   const prof = await loadProfile(db, c.tenantId);
-  const ctx = await loadContext(db, c.slug, prof.profile);
+  const ctx = await loadContext(db, c.slug, prof.profile, c.tenantId);
   if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
   const p = ctx.bundle.catalog.products.find((x) => x.id === productId);
   if (!p) return { ok: false, message: "No encontramos ese producto." };
@@ -387,7 +411,7 @@ export async function draftReport(c: Ctx): Promise<Result> {
   const g = await gate(db, c, "report", false);
   if (!g.ok) return g;
   const prof = await loadProfile(db, c.tenantId);
-  const ctx = await loadContext(db, c.slug, prof.profile);
+  const ctx = await loadContext(db, c.slug, prof.profile, c.tenantId);
   if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
   const model = g.cfg.models.report;
   const r = await claudeJson<ReportDraft>({ model, system: SYSTEM.report, context: ctx.context, task: "Escribe el informe de los últimos 28 días.", schema: SCHEMAS.report, effort: "medium" });

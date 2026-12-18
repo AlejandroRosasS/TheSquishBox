@@ -10,7 +10,8 @@ Reglas:
 - Moneda: soles, con el formato S/ 69.00.
 - Sé concreto: cada recomendación dice qué hacer, dónde y por qué, con los números que la respaldan.
 - No prometas posiciones en Google ni que una IA te va a recomendar: habla de mejorar las probabilidades.
-- Cuando hay perfil de la marca, respétalo (público, zonas, tono, palabras clave, hallazgos descartados).`;
+- Cuando hay perfil de la marca, respétalo (público, zonas, tono, palabras clave, hallazgos descartados).
+- Ten en cuenta la madurez de la tienda en Google (datos «madurez»: etapa, semanas en Google y rangos esperados). Una tienda nueva tiene pocos clics, posiciones que se mueven y casi ninguna búsqueda por su marca: eso es normal y no es un error. Compara siempre contra lo esperado para su etapa, no contra una tienda madura, y explícalo de forma pedagógica.`;
 
 export const SYSTEM = {
   evaluate: `${BASE}
@@ -18,7 +19,9 @@ export const SYSTEM = {
 Tarea: evaluación inicial de la tienda. Revisa textos, productos, SEO, puntaje, datos de Google Search Console y presencia comercial.
 - score: tu puntaje general de 0 a 100 para SEO + GEO.
 - summary: 3 o 4 frases con lo más importante.
-- findings: los 10 hallazgos principales, ordenados por impacto (title corto, detail con el dato y qué hacer, level alta/media/baja).
+- findings: los 10 hallazgos principales, ordenados por impacto (title corto, detail con el dato y qué hacer).
+  · level (alta/media/baja) = cuánta atención le conviene darle para mejorar, no que haya que cambiarlo hoy. Las cosas que la marca controla y le hacen perder ventas ahora (producto agotado con visitas, temporada vencida, textos que no cuadran) van primero.
+  · expected = true si el dato es normal para la etapa de la tienda (según «madurez»). En ese caso el detail lo dice con claridad («es normal en una tienda con X semanas en Google»), da el rango esperado y qué puede hacer mientras tanto; y revisit dice cuándo volver a mirarlo (ej. «en marzo de 2027», cuando empieza la siguiente etapa). Si expected = false, revisit = "".
 - questions: 8 preguntas para el dueño que confirmen lo que no puedes saber con los datos (a quién le vende, zonas de entrega, qué lo diferencia, competidores, temporadas fuertes, productos a empujar, cómo lo buscan sus clientes, y si un hallazgo clave es correcto). id corto (q1, q2…), question en tuteo, suggested = tu mejor respuesta según los datos para que el dueño solo confirme o corrija, why = para qué sirve en una frase.`,
   profile: `${BASE}
 
@@ -42,7 +45,8 @@ Tarea: informe interpretado de los últimos 28 días comparado con los 28 anteri
 - up / down: hasta 4 puntos cada uno, con números (clics, impresiones, posición, búsquedas o páginas concretas).
 - why: 2 o 3 frases con la explicación más probable.
 - todo: las 3 cosas que conviene hacer este mes, con su porqué.
-Si no hay datos de Google, dilo en headline y enfoca todo en qué preparar para empezar a recibir visitas.`,
+Si no hay datos de Google, dilo en headline y enfoca todo en qué preparar para empezar a recibir visitas.
+Interpreta los números según la etapa de la tienda («madurez»): di si van dentro, por encima o por debajo de lo esperado.`,
 } as const;
 
 const str = { type: "string" };
@@ -53,7 +57,7 @@ export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report", Reco
   evaluate: obj({
     score: { type: "integer" },
     summary: str,
-    findings: { type: "array", items: obj({ title: str, detail: str, level: { type: "string", enum: ["alta", "media", "baja"] } }) },
+    findings: { type: "array", items: obj({ title: str, detail: str, level: { type: "string", enum: ["alta", "media", "baja"] }, expected: { type: "boolean" }, revisit: str }) },
     questions: { type: "array", items: obj({ id: str, question: str, suggested: str, why: str }) },
   }),
   profile: obj({

@@ -829,3 +829,41 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .crm-more > summary { list-style: none; display: inline-flex; }
 .crm-more > summary::-webkit-details-marker { display: none; }
 .crm-bubble { margin: 0; padding: 10px 12px; border-radius: 12px 12px 12px 4px; background: #E7F6E9; color: #12321A; font-size: 14px; white-space: pre-line; }
+
+/* Asesor IA › etapa de la tienda en Google (MaturityCard) */
+.mat-line { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mat-line li { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mat-line li b { font-size: 13px; }
+.mat-bar { position: relative; display: block; height: 10px; border-radius: 5px; background: var(--a-sunken); margin-bottom: 6px; }
+.mat-line li.done .mat-bar { background: var(--a-teal-bg); }
+.mat-line li.on .mat-bar { background: var(--a-blue-bg); }
+.mat-line li.on b { color: var(--a-blue); }
+.mat-dot { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--a-blue); border: 3px solid var(--a-surface); box-shadow: 0 0 0 1px var(--a-blue); }
+.mat-explain { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mat-explain > div { background: var(--a-sunken); border-radius: 10px; padding: 12px; }
+.mat-explain p { margin: 4px 0 0; font-size: 13px; color: var(--a-text-2); }
+.mat-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.mat-chart figcaption { display: flex; flex-direction: column; }
+.mat-chart svg { width: 100%; height: auto; display: block; }
+.mat-axis { stroke: var(--a-border); stroke-width: 1; }
+.mat-band { fill: var(--a-teal-bg); stroke: var(--a-teal); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.mat-bar-real { fill: var(--a-blue); }
+.mat-bar-part { fill: var(--a-blue-bg); stroke: var(--a-blue); stroke-width: 1; stroke-dasharray: 3 2; }
+.mat-tick { font-size: 10px; fill: var(--a-text-2); }
+.mat-key { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.mat-key.real { background: var(--a-blue); }
+.mat-key.part { background: var(--a-blue-bg); border: 1px dashed var(--a-blue); }
+.mat-key.band { background: var(--a-teal-bg); border: 1px dashed var(--a-teal); }
+.mat-gauges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mat-gauge { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--a-border); border-radius: 10px; padding: 12px; }
+.mat-track { position: relative; height: 12px; border-radius: 6px; background: var(--a-sunken); margin: 4px 0; }
+.mat-range { position: absolute; top: 0; bottom: 0; background: var(--a-teal-bg); border: 1px dashed var(--a-teal); border-radius: 6px; }
+.mat-mark { position: absolute; top: -4px; width: 4px; height: 20px; margin-left: -2px; border-radius: 2px; background: var(--a-ink); }
+.mat-tr { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+.mat-tr.proj { color: var(--a-text-2); }
+.ai-legend { background: var(--a-sunken); border-radius: 10px; padding: 10px 12px; }
+@container page (max-width: 760px) {
+  .mat-explain, .mat-gauges { grid-template-columns: minmax(0, 1fr); }
+  .mat-charts { grid-template-columns: minmax(0, 1fr); }
+  .mat-line { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+}

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveAiConfig, saveAnthropicKey, setIncludedAi } from "@/app/app/ai-actions";
 import { AI_ACTIONS, AI_MODELS, AI_MODE_LABEL, worstMargin, type AiConfig, type AiModelId, type AiPackId } from "@/lib/ai/config";
+import { STAGES, STAGE_IDS } from "@/lib/ai/maturity";
 import type { AiUsageRow } from "@/lib/ai/server";
 import { money } from "./format";
 
@@ -118,6 +119,41 @@ export function AiConfigEditor({ initial, canEdit }: { initial: AiConfig; canEdi
         </div>
       </div>
       <p className="a-cap">Si la marca contrata un pack dentro de esos días, el precio del diagnóstico se descuenta una vez del primer mes. Quien contrata un pack directo tiene la bienvenida incluida.</p>
+
+      <h3 className="a-h3">Etapas de la tienda en Google</h3>
+      <p className="a-cap">La edad se cuenta desde la primera impresión en Google. El asesor y la marca comparan sus números contra lo esperado para su etapa (crecimiento semanal de impresiones y % de búsquedas con la marca).</p>
+      <div className="plan-edit">
+        {(["Arrancando termina en (meses)", "Asentándose termina en (meses)", "Creciendo termina en (meses)"] as const).map((label, i) => (
+          <div className="a-field" key={label}>
+            <label htmlFor={`ai-mc${i}`}>{label}</label>
+            <input id={`ai-mc${i}`} className="a-input" inputMode="numeric" value={v.maturity.cuts[i]} disabled={off} onChange={(e) => {
+              const cuts = [...v.maturity.cuts] as [number, number, number];
+              cuts[i] = numOr(e.target.value, cuts[i]);
+              setV({ ...v, maturity: { ...v.maturity, cuts } });
+            }} />
+          </div>
+        ))}
+      </div>
+      <div className="a-table" role="table" aria-label="Rangos esperados por etapa">
+        <div className="a-tr head ai-mat" role="row">
+          <span role="columnheader">Etapa</span>
+          <span role="columnheader">Crecimiento semanal %</span>
+          <span role="columnheader">Búsquedas con marca %</span>
+        </div>
+        {STAGE_IDS.map((id) => (
+          <div className="a-tr ai-mat" role="row" key={id}>
+            <span role="cell"><strong>{STAGES[id].name}</strong></span>
+            {(["growth", "brand"] as const).map((k) => (
+              <span role="cell" className="row g1" key={k}>
+                <input className="a-input" inputMode="decimal" aria-label={`${STAGES[id].name}: mínimo de ${k === "growth" ? "crecimiento" : "búsquedas con marca"}`} value={v.maturity[k][id].low} disabled={off} onChange={(e) => setV({ ...v, maturity: { ...v.maturity, [k]: { ...v.maturity[k], [id]: { ...v.maturity[k][id], low: numOr(e.target.value, v.maturity[k][id].low) } } } })} />
+                <span aria-hidden="true">a</span>
+                <input className="a-input" inputMode="decimal" aria-label={`${STAGES[id].name}: máximo de ${k === "growth" ? "crecimiento" : "búsquedas con marca"}`} value={v.maturity[k][id].high} disabled={off} onChange={(e) => setV({ ...v, maturity: { ...v.maturity, [k]: { ...v.maturity[k], [id]: { ...v.maturity[k][id], high: numOr(e.target.value, v.maturity[k][id].high) } } } })} />
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <p className="a-cap">Referencias generales para empezar: ajústalas cuando tengamos datos de más marcas.</p>
 
       <h3 className="a-h3">Modelo y estimado por acción</h3>
       <p className="a-cap">El estimado es lo que ve la marca antes de usar la acción; siempre se descuenta lo real.</p>

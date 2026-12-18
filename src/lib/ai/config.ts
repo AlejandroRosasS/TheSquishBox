@@ -10,6 +10,8 @@
  * Todo editable en Shopin › Asesor IA (platform_settings 'ai_agent').
  */
 
+import { DEFAULT_MATURITY, maturityConfigFrom, type MaturityConfig } from "./maturity";
+
 export type AiPackId = "s" | "m" | "l";
 export const AI_PACK_IDS: AiPackId[] = ["s", "m", "l"];
 export type AiMode = "monthly" | "annual";
@@ -67,6 +69,8 @@ export type AiConfig = {
   models: Record<AiActionId, AiModelId>;
   /** Créditos estimados por acción (lo que se muestra antes de usarla; se cobra lo real). */
   estimate: Record<AiActionId, number>;
+  /** Etapas de madurez en Google y lo esperable en cada una (src/lib/ai/maturity.ts). */
+  maturity: MaturityConfig;
 };
 
 export const DEFAULT_AI: AiConfig = {
@@ -86,6 +90,7 @@ export const DEFAULT_AI: AiConfig = {
   fx: 3.65,
   models: { evaluate: "claude-sonnet-5-5", profile: "claude-sonnet-5-5", product: "claude-sonnet-5-5", report: "claude-sonnet-5-5" },
   estimate: { evaluate: 60, profile: 15, product: 4, report: 12 },
+  maturity: DEFAULT_MATURITY,
 };
 
 const num = (v: unknown, d: number, min: number, max: number) => {
@@ -130,6 +135,7 @@ export function aiConfigFrom(raw: unknown): AiConfig {
     fx: num(r.fx, DEFAULT_AI.fx, 1, 20),
     models: Object.fromEntries(ids.map((id) => [id, isModel(m[id]) ? m[id] : DEFAULT_AI.models[id]])) as Record<AiActionId, AiModelId>,
     estimate: Object.fromEntries(ids.map((id) => [id, Math.round(num(e[id], DEFAULT_AI.estimate[id], 1, 10000))])) as Record<AiActionId, number>,
+    maturity: maturityConfigFrom(r.maturity),
   };
 }
 
@@ -206,7 +212,11 @@ export function exitFee(o: { price: number; exitMonths: number; paidUntil: strin
 
 // ─────────── Bienvenida, perfil e ítems ───────────
 
-export type AiFinding = { title: string; detail: string; level: "alta" | "media" | "baja" };
+/**
+ * level = cuánta atención le conviene dar para mejorar (no urgencia). expected = es normal para la etapa de la tienda
+ * (las evaluaciones viejas no lo traen); revisit = cuándo conviene volver a mirarlo.
+ */
+export type AiFinding = { title: string; detail: string; level: "alta" | "media" | "baja"; expected?: boolean; revisit?: string };
 export type AiQuestion = { id: string; question: string; suggested: string; why: string };
 export type AiEvaluation = { score: number; summary: string; findings: AiFinding[]; questions: AiQuestion[] };
 export type AiTask = { title: string; why: string; action: "product" | "texts" | "seo" | "google" | "outside"; target: string | null };
