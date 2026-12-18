@@ -16,6 +16,7 @@ import { refreshStore } from "@/app/admin/actions";
 import { orderCode } from "@/lib/db/orders";
 import { ADMIN_REVIEW_COLUMNS, createManualRequest, type AdminReviewRow } from "@/lib/db/reviews";
 import { fillTemplate, reviewDate, reviewPath, type ReviewStatus } from "@/lib/reviews";
+import { AiTip } from "../ai/AiTip";
 
 const TABS: { id: ReviewStatus; label: string }[] = [
   { id: "pending", label: "Por revisar" },
@@ -322,6 +323,7 @@ export function ReviewsView() {
         </div>
         {counts.approved > 0 && <span className="a-cap">{counts.approved === 1 ? "1 publicada" : `${counts.approved} publicadas`} · promedio {avg.toFixed(1)} de 5</span>}
       </div>
+      <div className="ai-tips"><AiTip kind="themes" label="Qué dicen mis clientes" busyLabel="Leyendo tus reseñas…" what="Tu Asesor IA lee todas tus reseñas y las agrupa en temas: lo que más gusta, lo que se repite como queja y qué cambiar." /></div>
 
       {state === "missing" && <p className="a-banner err">Las reseñas aún no están activadas en la base de datos (falta aplicar la migración 0017).</p>}
 

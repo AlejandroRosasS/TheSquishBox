@@ -15,6 +15,7 @@ import {
   type CrmAccess, type Customer,
 } from "@/lib/crm";
 import { AiWhoToWrite } from "../ai/AiWhoToWrite";
+import { AiGroupMessage } from "../ai/AiGroupMessage";
 
 type Chip = "all" | "consent" | "due" | "repeat" | "noconsent";
 type Since = "any" | "in30" | "over30" | "over60" | "over90";
@@ -200,6 +201,7 @@ function Customers({ access }: { access: CrmAccess }) {
 
         <div className="stack g5">
           {canWrite && <AiWhoToWrite onContacted={(phone) => void crm.patch(phone, { contacted_at: new Date().toISOString() })} />}
+          {canWrite && <AiGroupMessage />}
           {canWrite && <MessageCard key={`${crm.loaded}-${JSON.stringify(crm.settings)}`} settings={crm.settings} canRemind={canRemind} defaultDays={access.rules.reminderDays} brand={brand} sample={crm.list.find(hasConsent) ?? null} onSave={crm.saveSettings} />}
           {canExport && <ExportCard list={exportable} brand={brand} />}
           <AddCard onAdd={crm.patch} onImport={crm.importRows} known={new Set(crm.list.map((c) => c.phone))} />

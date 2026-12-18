@@ -16,6 +16,8 @@ import { Thumb, UploadButton } from "../PhotoPicker";
 import { ImageSizeHint } from "../ImageSize";
 import { AIBox, AIClose, AIPlus, AISearch, AITrash } from "../AdminIcons";
 import { QuotesPanel, RecipesPanel } from "./QuotePanels";
+import { AiTip } from "../ai/AiTip";
+import { supplySummary } from "../ai/invData";
 
 const TABS = [
   { id: "insumos", label: "Insumos" },
@@ -76,6 +78,7 @@ export function InventoryView() {
     recetas: "Qué insumos lleva cada producto: su costo real, el precio sugerido y tu margen.",
     cotizador: "Arma precios a medida con tus recetas e insumos, y mándalos por WhatsApp.",
   }[tab];
+  const buyData = () => supplySummary(inv.data, states);
 
   if (!today || !inv.hydrated) {
     return (
@@ -113,6 +116,7 @@ export function InventoryView() {
   return (
     <AdminPage title="Inventario">
       <div className="a-head"><div className="stack g1"><h1 className="a-h1">Inventario</h1><p className="a-sub">{sub}</p></div></div>
+      <div className="ai-tips"><AiTip kind="buy" label="Qué comprar esta semana" busyLabel="Armando la lista…" input={() => ({ data: buyData() })} what="Tu Asesor IA mira el stock, los mínimos, lo que vendes y los días de entrega de cada proveedor, y te arma la lista de compras de la semana con el gasto estimado." /></div>
       <div className="a-seg a-tabs inv-tabs" role="tablist" aria-label="Secciones de inventario" onKeyDown={onTabKey}>
         {TABS.map((t) => (
           <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} id={`inv-tab-${t.id}`} type="button" role="tab" className={tab === t.id ? "on" : ""} aria-selected={tab === t.id} aria-controls={`inv-panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} onClick={() => pick(t.id)}>{t.label}</button>

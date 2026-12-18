@@ -7,6 +7,7 @@ import { useDb } from "../DbContext";
 import { AdminPage, DemoNote } from "../AdminPage";
 import { AIMail } from "../AdminIcons";
 import { COMPLAINT_COLUMNS, toComplaint, type ComplaintRow } from "@/lib/db/complaints";
+import { AiTip } from "../ai/AiTip";
 import {
   addBusinessDays, businessOf, complaintDate, complaintSections, fmtDate, isPlaceholder, loadDemoComplaints, RESPONSE_BUSINESS_DAYS, saveDemoComplaints,
   type Complaint,
@@ -167,6 +168,7 @@ export function ComplaintsView() {
                 <textarea id="rc-resp" className="a-textarea" rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ej.: Lamentamos lo ocurrido. Te cambiamos el producto y coordinamos la entrega por WhatsApp." />
                 <span className="a-cap">Envíala al correo del cliente ({sel.consumer.email}) y luego márcala como respondida.</span>
               </div>
+              <AiTip key={sel.id} kind="claim" label="Borrador de respuesta" busyLabel="Escribiendo el borrador…" input={{ ref: sel.id }} onDraft={setDraft} what="Tu Asesor IA lee la hoja de reclamación y te arma un borrador de respuesta formal y amable, con lo que conviene revisar antes y el plazo legal. Al cliente solo se le menciona por su nombre." />
               <div className="row g2 wrap-row">
                 <a className={`a-btn ${draft.trim() ? "" : "disabled"}`} aria-disabled={!draft.trim()} href={draft.trim() ? mailto(sel, draft.trim()) : undefined}>
                   <AIMail size="sm" /> Abrir correo con la respuesta

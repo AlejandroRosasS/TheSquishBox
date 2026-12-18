@@ -212,6 +212,7 @@ a.a-tr:hover { background: #FAFAF8; }
 .contrast:last-child { border-bottom: 0; }
 .ok-pill { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: var(--a-green-bg); color: var(--a-green); white-space: nowrap; }
 .bad-pill { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: var(--a-red-bg); color: var(--a-red); white-space: nowrap; }
+.warn-pill { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: var(--a-amber-bg); color: var(--a-amber); white-space: nowrap; }
 
 /* ---------- Base y accesibilidad ---------- */
 html:has(.adm), body:has(.adm) { background: #F5F5F2; }
@@ -995,3 +996,7 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .biz-scroll { overflow-x: auto; }
 .biz-meter { height: 8px; border-radius: 99px; background: var(--a-border); overflow: hidden; }
 .biz-meter > span { display: block; height: 100%; background: linear-gradient(90deg, #BE185D, var(--a-blue)); border-radius: 99px; }
+
+/* Botones IA chicos de cada menú (consejos rápidos). */
+.ai-tips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.ai-tips > .stack { flex: 1 1 100%; }

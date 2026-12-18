@@ -9,6 +9,7 @@ import { money } from "@/lib/admin/format";
 import { AiBuyDialog } from "../AiBuyDialog";
 import { useAiCall, useAiVisible } from "./useAiCall";
 import { openAsk } from "./AskPanel";
+import { AiTip } from "./AiTip";
 
 /**
  * Ventas y márgenes: números gratis por producto (sell-through, días de stock y margen, todos los planes) y los botones
@@ -131,6 +132,7 @@ export function SalesAi() {
         </p>
         {withSales.length > 8 && <button type="button" className="a-btn sm ghost" onClick={() => setAll((v) => !v)}>{all ? "Ver menos" : `Ver los ${withSales.length}`}</button>}
       </div>
+      {nums.products.length > 0 && <PriceWhatIf products={nums.products.map((p) => ({ id: p.id, name: p.name }))} />}
       <AiBuyDialog ref={sRef} what="Tu Asesor IA te explica qué subió, qué bajó y por qué (temporada, campañas, un producto, Google) comparando con el mes anterior y el año pasado, y te dice las 3 cosas que conviene hacer." />
       <AiBuyDialog ref={pRef} what="Tu Asesor IA revisa el sell-through, el stock y el margen de cada producto y te dice qué reponer, qué empujar, a qué subirle el precio y qué liquidar, con la acción de esta semana." />
     </section>
@@ -154,5 +156,22 @@ function Row({ p }: { p: ProductStat }) {
       <td className="n">{p.daysLeft == null ? "—" : p.daysLeft > 365 ? "+1 año" : `${p.daysLeft} días`}</td>
       <td className="n">{p.marginPct == null ? "—" : `${pctText(p.marginPct)} · ${money(p.margin90 ?? 0)}`}</td>
     </tr>
+  );
+}
+
+/** «¿Y si cambio el precio?»: el dueño elige un producto (y si quiere, el precio que piensa) y el asesor simula. */
+function PriceWhatIf({ products }: { products: { id: string; name: string }[] }) {
+  const [id, setId] = useState(products[0]?.id ?? "");
+  const [price, setPrice] = useState("");
+  const vis = useAiVisible();
+  if (!vis?.show) return null;
+  return (
+    <div className="stack g2">
+      <div className="row g2 wrap-row" style={{ alignItems: "flex-end" }}>
+        <div className="a-field"><label htmlFor="wi-p">¿Y si cambio el precio de…?</label><select id="wi-p" className="a-select" value={id} onChange={(e) => setId(e.target.value)}>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+        <div className="a-field" style={{ maxWidth: 160 }}><label htmlFor="wi-n">Precio nuevo <span className="a-cap">(opcional)</span></label><div className="a-prefix"><span>S/</span><input id="wi-n" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" /></div></div>
+      </div>
+      <AiTip key={id} kind="price" label="Simular el cambio de precio" busyLabel="Simulando…" input={() => ({ ref: id, text: price.trim() ? `S/ ${price.trim()}` : undefined })} what="Tu Asesor IA simula subir o bajar el precio de un producto: cuántas unidades tendrías que vender para ganar lo mismo, tu margen por unidad y qué te conviene." />
+    </div>
   );
 }

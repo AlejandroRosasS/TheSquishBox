@@ -22,6 +22,7 @@ import { SpeedTable } from "@/components/seo/SeoSpeed";
 import { speedFrom, type SpeedRow } from "@/lib/seo/speed";
 import { AiFix } from "../ai/AiFix";
 import { AiDiagnosisCard } from "../ai/AiDiagnosisCard";
+import { AiGeoCheck } from "../ai/AiWebCards";
 
 /** Aviso del plan arriba de cada pantalla de Inteligencia SEO. */
 export function PlanNote({ access }: { access: SeoAccess | null }) {
@@ -168,6 +169,7 @@ export function SeoImproveView() {
       <SeoTabs current="/admin/seo/mejorar" />
       <PlanNote access={access} />
       <AiDiagnosisCard />
+      <AiGeoCheck />
       {state === "nodb" && <p className="a-banner warn">Disponible cuando la tienda está conectada a la base de datos.</p>}
       {msg && <p className={msg.ok ? "a-cap" : "a-banner err"} role="status">{msg.text}</p>}
 
