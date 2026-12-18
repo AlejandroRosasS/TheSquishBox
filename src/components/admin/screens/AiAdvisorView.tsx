@@ -40,7 +40,7 @@ import {
 } from "@/app/admin/ai-actions";
 
 const fmt = (ymd: string | null) => (ymd ? ymd.split("-").reverse().join("/") : "");
-const LEVEL_ST = { alta: "pend", media: "nuevo", baja: "cancelado" } as const;
+const LEVEL_ST = { alta: "prio-alta", media: "prio-media", baja: "prio-baja" } as const;
 
 /** Admin › SEO › Asesor IA: contratar, bienvenida (evaluación + preguntas + perfil), textos de productos e informes. */
 export function AiAdvisorView() {
