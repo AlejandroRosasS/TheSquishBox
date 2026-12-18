@@ -5,8 +5,8 @@ import { soles } from "@/lib/plans";
 import { platformCulqi } from "@/lib/billing/culqi";
 import { MIN_CHARGE, addMonth, quoteChange, round2 } from "@/lib/billing/math";
 import { OPEN_MSG, applyServicePaid, chargeAttempt, fmtDate, hasOpenAttempt, notifyBilling, settings } from "@/lib/billing/server";
-import { AI_MODE_LABEL, exitFee, overageBlocks, packOf, packPrice, type AiConfig, type AiMode, type AiPackId } from "./config";
-import { MISSING_0046, agentServiceId, aiConfig, aiStatus, usedSince } from "./server";
+import { AI_MODE_LABEL, diagnosisCredit, exitFee, overageBlocks, packOf, packPrice, type AiConfig, type AiMode, type AiPackId } from "./config";
+import { MISSING_0046, agentServiceId, aiConfig, aiStatus, diagnosisServiceId, loadProfile, usedSince } from "./server";
 
 /**
  * Cobro del Asesor IA (migración 0046). Solo servidor. Usa el cobro de servicios adicionales (0043):
@@ -56,6 +56,10 @@ export async function buyAgent(tenantId: string, userId: string, packId: AiPackI
   const today = todayLima();
   const price = packPrice(pack, mode);
   const name = `Asesor IA de SEO y GEO · ${pack.name}`;
+  // Diagnóstico comprado hace pocos días: se descuenta una vez del primer mes.
+  const prof = await loadProfile(db, tenantId);
+  const credit = diagnosisCredit(cfg, prof.diagnosis, today, price);
+  const firstCharge = round2(price - credit);
   const { data: o, error } = await db
     .from("service_orders")
     .insert({ tenant_id: tenantId, service_id: sid, name, price, billing: "monthly", min_months: mode === "annual" ? cfg.commitmentMonths : 0, included: false, status: "requested", note: AI_MODE_LABEL[mode], requested_by: userId })
@@ -75,22 +79,25 @@ export async function buyAgent(tenantId: string, userId: string, packId: AiPackI
     overage_cap: cfg.defaultOverageCap,
   });
   const end = addMonth(today);
-  const { r, paid, open } = await chargeAttempt(db, c.k, { tenantId, kind: "service", plan: null, serviceOrderId: orderId, description: `Shopin · ${name}`, start: today, end, amount: price }, c.card);
+  const { r, paid, open } = await chargeAttempt(db, c.k, { tenantId, kind: "service", plan: null, serviceOrderId: orderId, description: `Shopin · ${name}${credit ? ` (descuento diagnóstico ${soles(credit)})` : ""}`, start: today, end, amount: firstCharge }, c.card);
   if (open) return { ok: false, message: OPEN_MSG };
   if (r.kind === "declined" || r.kind === "unknown") {
     if (r.kind === "declined") {
       await db.from("service_orders").update({ status: "cancelled", closed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", orderId);
       return { ok: false, message: `Tu banco rechazó el cobro: ${r.message}` };
     }
+    if (credit) await db.from("ai_profiles").update({ diagnosis_credited: true }).eq("tenant_id", tenantId);
     return { ok: false, message: "Culqi no confirmó el cobro. Lo revisamos y, si se cobró, tu Asesor IA se activa solo." };
   }
   if (paid) await applyServicePaid(db, paid, r.charge);
   else await db.from("service_orders").update({ status: "active", pay_method: "card", pay_state: "ok", accepted_at: new Date().toISOString(), paid_until: end }).eq("id", orderId);
+  if (credit) await db.from("ai_profiles").update({ diagnosis_credited: true }).eq("tenant_id", tenantId);
+  const charged = credit ? `${soles(firstCharge)} (descontamos ${soles(credit)} de tu diagnóstico)` : soles(price);
   return {
     ok: true,
     message: mode === "annual"
-      ? `Listo: activamos tu Asesor IA (pack ${pack.name}, anual). Cobramos ${soles(price)}; se cobra cada mes hasta el ${fmtDate(addMonths(today, cfg.commitmentMonths))} y se renueva solo.`
-      : `Listo: activamos tu Asesor IA (pack ${pack.name}, mes a mes). Cobramos ${soles(price)}; se renueva solo el ${fmtDate(end)}.`,
+      ? `Listo: activamos tu Asesor IA (pack ${pack.name}, anual). Cobramos ${charged}; desde el próximo mes son ${soles(price)} al mes hasta el ${fmtDate(addMonths(today, cfg.commitmentMonths))} y se renueva solo.`
+      : `Listo: activamos tu Asesor IA (pack ${pack.name}, mes a mes). Cobramos ${charged}; se renueva solo el ${fmtDate(end)} por ${soles(price)}.`,
   };
 }
 
@@ -262,4 +269,58 @@ export async function giveIncluded(tenantId: string, actor: string, packId: AiPa
   if (error) return { ok: false, message: error.message };
   await db.from("ai_subscriptions").insert({ order_id: o.id, tenant_id: tenantId, pack: pack.id, mode: "monthly", credits: pack.credits, period_start: todayLima(), overage_mode: "pause", overage_cap: 0 });
   return { ok: true, message: `Listo: la marca tiene el Asesor IA (pack ${pack.name}) sin costo.` };
+}
+
+// ─────────── Diagnóstico de tienda (pago único, migración 0047) ───────────
+
+/** Comprar el diagnóstico: cobra al instante con la tarjeta guardada y habilita la bienvenida sin pack. */
+export async function buyDiagnosis(tenantId: string, userId: string): Promise<Result> {
+  const db = serviceClient();
+  const cfg = await aiConfig(db);
+  if (!cfg.enabled || !cfg.diagnosis.enabled) return { ok: false, message: "El diagnóstico todavía no está a la venta." };
+  const sid = await diagnosisServiceId(db);
+  if (!sid) return { ok: false, message: "Falta correr la migración 0047_ai_diagnosis.sql en Supabase." };
+  const { status } = await aiStatus(db, tenantId, cfg);
+  if (status.active) return { ok: false, message: "Tu pack ya incluye la evaluación de tu tienda: úsala en «Bienvenida»." };
+  const prof = await loadProfile(db, tenantId);
+  if (prof.diagnosis.paidAt || prof.profile) return { ok: false, message: "Ya tienes tu diagnóstico." };
+  const c = await cardOf(db, tenantId);
+  if ("error" in c) return { ok: false, message: c.error as string };
+  if (await hasOpenAttempt(db, tenantId)) return { ok: false, message: OPEN_MSG };
+
+  const today = todayLima();
+  const price = cfg.diagnosis.price;
+  const name = "Diagnóstico de tienda con IA";
+  const { data: o, error } = await db
+    .from("service_orders")
+    .insert({ tenant_id: tenantId, service_id: sid, name, price, billing: "once", min_months: 0, included: false, status: "requested", requested_by: userId })
+    .select("id")
+    .single();
+  if (error) return { ok: false, message: /one_open/.test(error.message) ? "Ya tienes un diagnóstico en curso." : error.message };
+  const orderId = o.id as number;
+  const { r, paid, open } = await chargeAttempt(db, c.k, { tenantId, kind: "service", plan: null, serviceOrderId: orderId, description: `Shopin · ${name}`, start: today, end: today, amount: price }, c.card);
+  if (open) return { ok: false, message: OPEN_MSG };
+  if (r.kind === "declined") {
+    await db.from("service_orders").update({ status: "cancelled", closed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", orderId);
+    return { ok: false, message: `Tu banco rechazó el cobro: ${r.message}` };
+  }
+  if (r.kind === "unknown") return { ok: false, message: "Culqi no confirmó el cobro. Lo revisamos y, si se cobró, tu diagnóstico se activa solo." };
+  if (paid) await applyServicePaid(db, paid, r.charge);
+  else await aiDiagnosisPaid(db, orderId);
+  const days = cfg.diagnosis.creditDays;
+  return { ok: true, message: `Listo: cobramos ${soles(price)}. Toca «Empezar la evaluación» para tu diagnóstico.${days > 0 ? ` Si contratas un pack en los próximos ${days} días, te descontamos ${soles(price)} del primer mes.` : ""}` };
+}
+
+/** Cobro del diagnóstico confirmado (al instante o por webhook): habilita la bienvenida y cierra el pedido. Idempotente. */
+export async function aiDiagnosisPaid(db: SupabaseClient, orderId: number): Promise<void> {
+  const { data: o } = await db.from("service_orders").select("id, tenant_id, price, service_id, status").eq("id", orderId).maybeSingle();
+  if (!o) return;
+  const sid = await diagnosisServiceId(db);
+  if (!sid || o.service_id !== sid) return;
+  const now = new Date().toISOString();
+  const { data: p } = await db.from("ai_profiles").select("diagnosis_paid_at").eq("tenant_id", o.tenant_id).maybeSingle();
+  if (!p?.diagnosis_paid_at) {
+    await db.from("ai_profiles").upsert({ tenant_id: o.tenant_id, diagnosis_order_id: o.id, diagnosis_paid_at: now, diagnosis_price: o.price, updated_at: now });
+  }
+  if (o.status !== "done") await db.from("service_orders").update({ status: "done", pay_method: "card", pay_state: "ok", closed_at: now, updated_at: now }).eq("id", o.id);
 }

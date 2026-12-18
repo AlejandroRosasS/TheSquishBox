@@ -16,6 +16,7 @@ import {
   overageAllowance,
   type AiActionId,
   type AiConfig,
+  type AiDiagnosis,
   type AiEvaluation,
   type AiItem,
   type AiMode,
@@ -47,6 +48,12 @@ export async function aiConfig(db: SupabaseClient = serviceClient()): Promise<Ai
 /** Id del servicio «Asesor IA» en platform_services (code = 'ai_agent'). null = falta la migración. */
 export async function agentServiceId(db: SupabaseClient): Promise<string | null> {
   const { data, error } = await db.from("platform_services").select("id").eq("code", "ai_agent").maybeSingle();
+  return error ? null : ((data?.id as string) ?? null);
+}
+
+/** Id del servicio «Diagnóstico de tienda» (code = 'ai_diagnosis', migración 0047). null = falta la migración. */
+export async function diagnosisServiceId(db: SupabaseClient): Promise<string | null> {
+  const { data, error } = await db.from("platform_services").select("id").eq("code", "ai_diagnosis").maybeSingle();
   return error ? null : ((data?.id as string) ?? null);
 }
 
@@ -220,8 +227,9 @@ async function loadContext(db: SupabaseClient, slug: string, profile: AiProfileD
 
 // ─────────── Perfil e ítems ───────────
 
-export async function loadProfile(db: SupabaseClient, tenantId: string): Promise<AiProfileRow & { freeUsed: boolean }> {
-  const { data } = await db.from("ai_profiles").select("status, evaluation, answers, profile, plan, evaluated_at, free_used").eq("tenant_id", tenantId).maybeSingle();
+export async function loadProfile(db: SupabaseClient, tenantId: string): Promise<AiProfileFull> {
+  // select * para que siga funcionando aunque falte la migración 0047 (columnas del diagnóstico).
+  const { data } = await db.from("ai_profiles").select("*").eq("tenant_id", tenantId).maybeSingle();
   return {
     status: (data?.status as AiProfileRow["status"]) ?? "none",
     evaluation: (data?.evaluation as AiEvaluation | null) ?? null,
@@ -230,6 +238,7 @@ export async function loadProfile(db: SupabaseClient, tenantId: string): Promise
     plan: Array.isArray(data?.plan) ? (data!.plan as AiTask[]) : [],
     evaluatedAt: (data?.evaluated_at as string | null) ?? null,
     freeUsed: data?.free_used === true,
+    diagnosis: { paidAt: (data?.diagnosis_paid_at as string | null) ?? null, price: data?.diagnosis_price == null ? null : Number(data.diagnosis_price), credited: data?.diagnosis_credited === true },
   };
 }
 
@@ -238,7 +247,9 @@ export async function loadItems(db: SupabaseClient, tenantId: string): Promise<A
   return (data ?? []).map((r) => ({ id: r.id as number, kind: r.kind as AiItem["kind"], target: (r.target as string) ?? null, status: r.status as AiItem["status"], createdAt: r.created_at as string, credits: Number(r.credits ?? 0), content: r.content as AiItem["content"] }));
 }
 
-export type AiState = { ready: boolean; config: AiConfig; status: AiStatus; profile: AiProfileRow & { freeUsed: boolean }; items: AiItem[]; hasKey: boolean; hasCard: boolean };
+export type AiProfileFull = AiProfileRow & { freeUsed: boolean; diagnosis: AiDiagnosis };
+
+export type AiState = { ready: boolean; config: AiConfig; status: AiStatus; profile: AiProfileFull; items: AiItem[]; hasKey: boolean; hasCard: boolean };
 
 export async function aiState(tenantId: string): Promise<AiState> {
   const db = serviceClient();
@@ -251,7 +262,7 @@ export async function aiState(tenantId: string): Promise<AiState> {
         db.from("platform_secrets").select("key").eq("key", "anthropic").maybeSingle(),
         db.from("billing_profiles").select("card_id").eq("tenant_id", tenantId).maybeSingle(),
       ])
-    : [await Promise.resolve({ status: "none", evaluation: null, answers: {}, profile: null, plan: [], evaluatedAt: null, freeUsed: false } as AiProfileRow & { freeUsed: boolean }), [] as AiItem[], { data: null }, { data: null }];
+    : [await Promise.resolve({ status: "none", evaluation: null, answers: {}, profile: null, plan: [], evaluatedAt: null, freeUsed: false, diagnosis: { paidAt: null, price: null, credited: false } } as AiProfileFull), [] as AiItem[], { data: null }, { data: null }];
   return { ready, config, status, profile, items, hasKey: Boolean(key.data), hasCard: Boolean((card.data as { card_id?: string } | null)?.card_id) };
 }
 
@@ -260,10 +271,12 @@ export async function aiState(tenantId: string): Promise<AiState> {
 type Ctx = { tenantId: string; slug: string; userId: string | null };
 
 /** Revisa que haya suscripción activa y créditos para la acción (las gratis solo necesitan la suscripción). */
-async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
+async function gate(db: SupabaseClient, c: Ctx, action: AiActionId, free: boolean, diagnosis = false): Promise<{ ok: true; cfg: AiConfig } | { ok: false; message: string }> {
   const cfg = await aiConfig(db);
   const { ready, status } = await aiStatus(db, c.tenantId, cfg);
   if (!ready) return { ok: false, message: MISSING_0046 };
+  // Diagnóstico pagado (pago único): habilita la bienvenida sin pack.
+  if (diagnosis) return { ok: true, cfg };
   if (!status.active) return { ok: false, message: status.paused ? "Tu Asesor IA está en pausa por un cobro pendiente. Revisa tu tarjeta en Ajustes › Suscripción." : "Primero contrata un pack del Asesor IA." };
   if (!free && creditsLeft(status) < cfg.estimate[action]) {
     return {
@@ -279,8 +292,10 @@ export async function runEvaluation(c: Ctx): Promise<Result> {
   const db = serviceClient();
   const prof = await loadProfile(db, c.tenantId);
   const cfg0 = await aiConfig(db);
-  const free = cfg0.freeOnboarding && !prof.freeUsed;
-  const g = await gate(db, c, "evaluate", free);
+  // Diagnóstico comprado y todavía sin evaluar: la evaluación ya está pagada.
+  const diag = Boolean(prof.diagnosis.paidAt) && !prof.evaluation;
+  const free = (cfg0.freeOnboarding && !prof.freeUsed) || diag;
+  const g = await gate(db, c, "evaluate", free, diag);
   if (!g.ok) return g;
   const ctx = await loadContext(db, c.slug, null);
   if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
@@ -303,8 +318,10 @@ export async function saveAnswers(c: Ctx, raw: Record<string, string>): Promise<
   const answers = Object.fromEntries(prof.evaluation.questions.map((q) => [q.id, String(raw[q.id] ?? "").trim().slice(0, 800)]));
   const cfg0 = await aiConfig(db);
   // El perfil de la bienvenida también es gratis si la evaluación lo fue (primera vez).
-  const free = cfg0.freeOnboarding && prof.status === "questions" && !prof.profile;
-  const g = await gate(db, c, "profile", free);
+  const first = prof.status === "questions" && !prof.profile;
+  const diag = Boolean(prof.diagnosis.paidAt) && first;
+  const free = (cfg0.freeOnboarding && first) || diag;
+  const g = await gate(db, c, "profile", free, diag);
   if (!g.ok) return g;
   const ctx = await loadContext(db, c.slug, null);
   if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
