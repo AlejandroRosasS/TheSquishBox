@@ -180,8 +180,9 @@ export async function reviewPlans(today = todayLima()): Promise<ReviewLine[]> {
       }
     }
 
-    if (u.comped || b.status === "suspended" || b.status === "closed") {
-      out.push({ slug: b.slug, actions: [...actions, u.comped ? "gratis: sin avisos" : `estado ${b.status}: sin avisos`] });
+    // En demo (piloto) tampoco: no hay cobro hasta pasar a producción, así que no se avisa de cambios de plan.
+    if (u.comped || b.status === "pilot" || b.status === "suspended" || b.status === "closed") {
+      out.push({ slug: b.slug, actions: [...actions, u.comped ? "gratis: sin avisos" : b.status === "pilot" ? "en demo: sin avisos ni cobro" : `estado ${b.status}: sin avisos`] });
       continue;
     }
 

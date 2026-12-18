@@ -118,8 +118,18 @@ export async function hasOpenAttempt(db: SupabaseClient, tenantId: string): Prom
 
 export const OPEN_MSG = "Tenemos un cobro tuyo por confirmar con Culqi. No lo intentes de nuevo: lo revisamos y te escribimos.";
 
+export const DEMO_MSG = "Tu tienda todavía está en demo: no se cobra nada hasta que pase a producción.";
+
+/** La marca todavía está en demo (piloto, no pasó a producción): Shopin no le cobra nada (decidido por Alejandro 2026-12-18). */
+export async function inDemo(db: SupabaseClient, tenantId: string): Promise<boolean> {
+  const { data } = await db.from("tenant_accounts").select("status").eq("tenant_id", tenantId).maybeSingle();
+  return data?.status === "pilot";
+}
+
 /** Cobra un intento y deja el resultado. Si se pagó, crea el comprobante pendiente (billing_charge_paid). */
 export async function chargeAttempt(db: SupabaseClient, k: PlatformCulqi, row: AttemptRow, card: { cardId: string; email: string }): Promise<{ r: PlanCharge; attempt?: number; paid?: Paid; open?: boolean }> {
+  // Red de seguridad: ningún cobro (plan, servicio, IA, WhatsApp) a una marca en demo.
+  if (await inDemo(db, row.tenantId)) return { r: { kind: "declined", code: "DEMO", message: DEMO_MSG } };
   const a = await openAttempt(db, k, row);
   if ("open" in a) return { r: { kind: "unknown", message: OPEN_MSG }, open: true };
   if ("error" in a) return { r: { kind: "declined", code: "DB", message: "No pudimos registrar el cobro. Intenta de nuevo en unos minutos." } };
@@ -295,6 +305,7 @@ export async function quotePlan(tenantId: string, plan: PlanId): Promise<{ ok: t
   const k = await platformCulqi(db);
   if (!k) return { ok: false, message: "El cobro con tarjeta todavía no está configurado." };
   const { acct, profile } = await loadAccount(db, tenantId);
+  if (acct?.status === "pilot") return { ok: false, message: DEMO_MSG };
   if (acct?.comped) return { ok: false, message: "Tu plan es sin costo: no hace falta cambiarlo." };
   const from = (acct?.plan ?? "free") as PlanId;
   const paidUntil = acct?.billing_state === "active" ? acct.paid_until : null;
@@ -361,6 +372,7 @@ export async function changePlan(i: ChangeInput): Promise<ChangeResult> {
   if (!acct) return { ok: false, message: "No encontramos tu cuenta." };
   if (acct.comped) return { ok: false, message: "Tu plan es sin costo: no hace falta cambiarlo." };
   if (acct.status === "suspended" || acct.status === "closed") return { ok: false, message: "Tu tienda no está activa. Escríbenos." };
+  if (acct.status === "pilot") return { ok: false, message: DEMO_MSG };
   const today = todayLima();
   const from = (acct.plan ?? "free") as PlanId;
   const active = acct.billing_state === "active" && acct.paid_until != null && acct.paid_until > today;
@@ -441,7 +453,7 @@ export async function changeCard(i: Omit<ChangeInput, "plan">): Promise<ChangeRe
   if (receiptErr) return { ok: false, message: receiptErr };
   const saved = await storeCard(db, k, { ...i, plan: "free" }, profile);
   if (!("cardId" in saved)) return saved;
-  if (acct && (acct.billing_state === "grace" || (acct.plan && acct.plan !== "free" && !acct.comped && (!acct.paid_until || acct.paid_until <= todayLima())))) {
+  if (acct && acct.status !== "pilot" && (acct.billing_state === "grace" || (acct.plan && acct.plan !== "free" && !acct.comped && (!acct.paid_until || acct.paid_until <= todayLima())))) {
     const line = await renewOne(db, k, billing, plans, acct, { ...(profile ?? ({} as Profile)), card_id: saved.cardId, email: saved.email, live: k.live }, todayLima(), true);
     return { ok: true, message: `Tarjeta guardada. ${line}` };
   }
@@ -526,7 +538,8 @@ export async function runBilling(today = todayLima()): Promise<BillingLine[]> {
   const { data: accts } = await db.from("tenant_accounts").select(ACCOUNT_COLS).in("plan", ["pro", "deluxe"]);
   const out: BillingLine[] = [];
   for (const a of (accts ?? []) as Account[]) {
-    if (a.comped || a.status === "suspended" || a.status === "closed") continue;
+    // En demo (piloto) no se cobra: el plan corre sin cobro hasta pasar a producción.
+    if (a.comped || a.status === "pilot" || a.status === "suspended" || a.status === "closed") continue;
     const due = !a.paid_until || a.paid_until <= today || a.billing_state === "grace";
     if (!due) continue;
     const { data: p } = await db.from("billing_profiles").select("tenant_id, customer_id, card_id, card_brand, card_last4, email, live").eq("tenant_id", a.tenant_id).maybeSingle();
