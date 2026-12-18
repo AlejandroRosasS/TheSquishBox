@@ -3,8 +3,8 @@
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { currentMember } from "@/lib/instagram/auth";
 import { isRole, type Role } from "@/lib/team/roles";
-import { AI_PACK_IDS, type AiPackId, type AiProfileData } from "@/lib/ai/config";
-import { aiConfig, aiState, aiStatus, draftProduct, suggestCategories, type CategorySuggestion, draftReport, editProfile, runEvaluation, saveAnswers, setItemStatus, type AiState } from "@/lib/ai/server";
+import { AI_PACK_IDS, type AiPackId, type AiProfileData, type SeoTextAdvice } from "@/lib/ai/config";
+import { aiConfig, aiState, aiStatus, draftProduct, suggestCategories, adviseSeoText, type CategorySuggestion, type SeoTarget, draftReport, editProfile, runEvaluation, saveAnswers, setItemStatus, type AiState } from "@/lib/ai/server";
 import { buyAgent, buyDiagnosis, changePack, exitAnnual, setCancel, setOverage } from "@/lib/ai/billing";
 
 /**
@@ -132,4 +132,17 @@ export async function aiCategoryAction(): Promise<{ ok: boolean; message: string
   const { ready, status } = await aiStatus(db, m.tenantId, await aiConfig(db));
   if (!ready || !status.active) return { ok: false, message: "Esto lo hace el Asesor IA.", needsPack: true };
   return suggestCategories({ tenantId: m.tenantId, slug: m.slug, userId: m.userId });
+}
+
+/** Admin › SEO › Ajustes: consejo del asesor para el título y la descripción de una página (no guarda). */
+export async function aiSeoTextAction(target: SeoTarget, current: { title: string; description: string }): Promise<{ ok: boolean; message: string; data?: SeoTextAdvice; needsPack?: boolean }> {
+  const m = await manager();
+  if (typeof m === "string") return { ok: false, message: m };
+  const db = serviceClient();
+  const { ready, status } = await aiStatus(db, m.tenantId, await aiConfig(db));
+  if (!ready || !status.active) return { ok: false, message: "Esto lo hace el Asesor IA.", needsPack: true };
+  const ok = target?.kind === "home" || (target?.kind === "page" && typeof target.key === "string") || (target?.kind === "product" && typeof target.id === "string");
+  if (!ok) return { ok: false, message: "Página no válida." };
+  const s = (v: unknown) => String(v ?? "").slice(0, 400);
+  return adviseSeoText({ tenantId: m.tenantId, slug: m.slug, userId: m.userId }, target, { title: s(current?.title), description: s(current?.description) });
 }

@@ -56,13 +56,37 @@ Elige la categoría de Google de cada línea y, solo si un producto va en una ca
 - Piensa en lo que el cliente compra (ej. una caja sorpresa de juguetes es un regalo de juguetes, no una caja de almacenamiento).
 - why: una frase corta en español de Perú, con tuteo, sin tecnicismos, que explique por qué esa categoría.
 - products: solo los productos que necesitan una categoría distinta a la de su línea (puede ir vacío).`,
+  seoText: `${BASE}
+
+Tarea: aconsejar sobre el título y la descripción para Google de UNA página (inicio, otra página o un producto), mirando sus datos reales: clics, impresiones y posición de la página, la etapa de la tienda («madurez») y los cambios recientes de esa página con sus resultados antes y después.
+Cómo decidir (verdict):
+- wait: la página cambió su título o descripción hace menos de 4 semanas. Google tarda de 2 a 4 semanas en volver a evaluarla: cambiar seguido no deja medir. Recomienda esperar, salvo que sea un fracaso claro.
+- revert: después de un cambio reciente los resultados se cayeron claramente (por ejemplo, clics o impresiones por día a la mitad o menos, o la posición empeoró mucho) y lo anterior funcionaba mejor: recomienda volver a lo anterior (revert con el título y la descripción de antes) o corregir el problema.
+- improve: hay impresiones pero pocos clics para su posición, el texto no usa las búsquedas reales, o está vacío o es genérico.
+- keep: el texto está bien y los resultados van dentro de lo esperado para la etapa.
+Con pocos datos (tienda que recién arranca o página con muy pocas impresiones), dilo y no saques conclusiones de números chicos.
+- headline: una frase con la recomendación principal.
+- reasoning: 2 a 4 frases pedagógicas con los números que lo respaldan (fechas de cambios, clics, impresiones, posición) y la etapa.
+- titleOptions: exactamente 3 títulos distintos, con búsquedas reales; el primero es el recomendado. Respeta el límite de caracteres que te damos. En productos y otras páginas no pongas el nombre de la tienda (se agrega solo); en inicio sí puede ir.
+- description: una descripción que invite a hacer clic, dentro del límite; descriptionWhy: por qué, en una frase.
+- revert: solo si verdict = revert y hay una versión anterior; si no, null.
+Aunque recomiendes esperar o dejarlo así, igual da las opciones (el dueño decide).`,
 } as const;
 
 const str = { type: "string" };
 const strList = { type: "array", items: str };
 const obj = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
-export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report" | "categoryTop" | "category", Record<string, unknown>> = {
+export const SCHEMAS: Record<"evaluate" | "profile" | "product" | "report" | "categoryTop" | "category" | "seoText", Record<string, unknown>> = {
+  seoText: obj({
+    verdict: { type: "string", enum: ["keep", "wait", "improve", "revert"] },
+    headline: str,
+    reasoning: str,
+    titleOptions: { type: "array", items: obj({ title: str, why: str }) },
+    description: str,
+    descriptionWhy: str,
+    revert: { anyOf: [obj({ title: str, description: str }), { type: "null" }] },
+  }),
   categoryTop: obj({ tops: strList }),
   category: obj({
     lines: { type: "array", items: obj({ lineId: str, code: str, why: str }) },

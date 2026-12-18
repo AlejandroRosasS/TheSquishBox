@@ -885,3 +885,13 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .gcat-code { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: var(--a-teal-bg); color: var(--a-teal); font-weight: 700; font-size: 12px; }
 .gcat-code.soft { background: var(--a-sunken); color: var(--a-text-2); }
 .gcat-ai { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--a-blue-bg); border: 1px solid #C7D5FA; border-radius: 10px; padding: 12px 14px; }
+
+/* SEO › Google Shopping › Revisión del catálogo: tarjeta por producto con el color de su peor prioridad */
+.cat-rev { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--a-border); border-left-width: 4px; border-radius: 10px; }
+.cat-rev.lvl-error { border-left-color: #BE185D; }
+.cat-rev.lvl-warn { border-left-color: var(--a-blue); }
+.cat-rev.lvl-info { border-left-color: var(--a-teal); }
+
+/* Consejo del Asesor IA para título y descripción (SEO › Ajustes) */
+.seo-ai { border: 1px solid #C7D5FA; background: color-mix(in srgb, var(--a-blue-bg) 55%, var(--a-surface)); border-radius: 10px; padding: 12px 14px; }
+.seo-ai-opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--a-surface); border: 1px solid var(--a-border); border-radius: 8px; padding: 8px 10px; }

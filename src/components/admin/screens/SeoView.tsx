@@ -20,6 +20,7 @@ import { BingStatus } from "../BingStatus";
 import { GaSecretSettings } from "../GaSecretSettings";
 import { GoogleCategoryPicker } from "../GoogleCategoryPicker";
 import { AiCategoryButton } from "../AiCategoryButton";
+import { AiSeoHelper } from "../AiSeoHelper";
 import type { CategorySuggestion } from "@/lib/ai/server";
 import { catalogDiagnosis, type Issue } from "@/lib/googleShopping";
 import { validDomain } from "@/lib/hosts";
@@ -56,29 +57,51 @@ function Serp({ url, title, description, favicon }: { url: string; title: string
 }
 
 const ISSUE_ORDER: Record<Issue["level"], number> = { error: 0, warn: 1, info: 2 };
-const ISSUE_TAG: Record<Issue["level"], [string, string]> = { error: ["No sale", "err"], warn: ["Mejorar", "warn"], info: ["Sugerencia", "info"] };
+/** Mismos colores de prioridad que el Asesor IA: alta (fucsia), media (azul), baja (verde azulado). */
+const ISSUE_TAG: Record<Issue["level"], { pill: string; st: string; what: string }> = {
+  error: { pill: "Prioridad alta", st: "prio-alta", what: "No sale en Google" },
+  warn: { pill: "Prioridad media", st: "prio-media", what: "Le resta en Google" },
+  info: { pill: "Prioridad baja", st: "prio-baja", what: "Sugerencia" },
+};
 
-/** Revisión del catálogo para Google: lo que impide o resta, por producto. */
+/** Revisión del catálogo para Google: lo que impide o resta, por producto, con prioridad. */
 function CatalogReview({ store, products }: ReturnType<typeof catalogDiagnosis>) {
-  const withIssues = products.filter((p) => p.issues.length).sort((a, b) => Math.min(...a.issues.map((i) => ISSUE_ORDER[i.level])) - Math.min(...b.issues.map((i) => ISSUE_ORDER[i.level])));
-  const errors = [...store, ...products.flatMap((p) => p.issues)].filter((i) => i.level === "error").length;
+  const worst = (is: Issue[]) => Math.min(...is.map((i) => ISSUE_ORDER[i.level]));
+  const withIssues = products.filter((p) => p.issues.length).sort((a, b) => worst(a.issues) - worst(b.issues));
+  const all = [...store, ...products.flatMap((p) => p.issues)];
+  const count = (l: Issue["level"]) => all.filter((i) => i.level === l).length;
+  const errors = count("error");
   const ok = products.length - withIssues.length;
   return (
     <div className="stack g3" style={{ padding: "16px 20px", borderTop: "1px solid var(--a-border)" }}>
-      <div className="stack g1">
+      <div className="stack g2">
         <b>Revisión del catálogo</b>
         <p className="a-cap">
           {errors ? `${errors} ${errors === 1 ? "problema impide" : "problemas impiden"} que algo salga en Google.` : "Nada impide que tus productos salgan en Google."}
           {ok > 0 && ` ${ok} ${ok === 1 ? "producto está" : "productos están"} completos.`}
         </p>
+        <div className="row g2 wrap-row" aria-label="Resumen por prioridad">
+          {(["error", "warn", "info"] as const).map((l) => (
+            <span key={l} className={`st ${count(l) ? ISSUE_TAG[l].st : "cancelado"}`}>{ISSUE_TAG[l].pill}: {count(l)}</span>
+          ))}
+          {ok > 0 && <span className="st entregado">Completos: {ok}</span>}
+        </div>
       </div>
-      {store.map((i, k) => <p key={k} className={`a-banner ${ISSUE_TAG[i.level][1]}`}>{i.text}</p>)}
+      {store.map((i, k) => (
+        <div key={k} className={`cat-rev lvl-${i.level}`}>
+          <span className="row g2 wrap-row"><span className={`st ${ISSUE_TAG[i.level].st}`}>{ISSUE_TAG[i.level].pill}</span><b>Toda la tienda</b></span>
+          <span className="a-cap">{i.text}</span>
+        </div>
+      ))}
       {withIssues.map((p) => (
-        <div key={p.id} className="stack g1">
+        <div key={p.id} className={`cat-rev lvl-${p.issues.reduce((w, i) => (ISSUE_ORDER[i.level] < ISSUE_ORDER[w] ? i.level : w), "info" as Issue["level"])}`}>
           <span className="a-label">{p.name}</span>
-          <ul className="stack g1" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          <ul className="stack g2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
             {[...p.issues].sort((a, b) => ISSUE_ORDER[a.level] - ISSUE_ORDER[b.level]).map((i, k) => (
-              <li key={k} className="a-cap"><b>{ISSUE_TAG[i.level][0]}:</b> {i.text}</li>
+              <li key={k} className="row g2" style={{ alignItems: "flex-start" }}>
+                <span className={`st ${ISSUE_TAG[i.level].st}`} title={ISSUE_TAG[i.level].what}>{ISSUE_TAG[i.level].pill}</span>
+                <span className="a-cap" style={{ paddingTop: 3 }}>{i.text}</span>
+              </li>
             ))}
           </ul>
         </div>
@@ -245,6 +268,7 @@ export function SeoView() {
             <h2 className="a-h2" id="seo-gen">Página de inicio</h2>
             <Counted label="Título" value={seo.siteTitle} onChange={(v) => set({ siteTitle: v })} max={SEO_LIMITS.title} hint="Lo que sale en azul en Google y en la pestaña del navegador." />
             <Counted label="Descripción" long value={seo.description} onChange={(v) => set({ description: v })} max={SEO_LIMITS.description} hint="También se usa en las páginas que no tienen descripción propia." />
+            <AiSeoHelper target={{ kind: "home" }} title={seo.siteTitle} description={seo.description} onTitle={(v) => set({ siteTitle: v })} onDescription={(v) => set({ description: v })} />
             <div className="a-field">
               <label htmlFor="seo-tpl">Formato del título en las demás páginas</label>
               <input id="seo-tpl" className="a-input" value={seo.titleTemplate} onChange={(e) => set({ titleTemplate: e.target.value })} aria-invalid={!templateOk || undefined} />
@@ -264,6 +288,7 @@ export function SeoView() {
                   <div className="stack g4" style={{ paddingBottom: 16 }}>
                     <Counted label="Título" value={cur.title} onChange={(v) => setPage(pg.key, { title: v })} max={SEO_LIMITS.title} />
                     <Counted label="Descripción" long value={cur.description} placeholder={seo.description} onChange={(v) => setPage(pg.key, { description: v })} max={SEO_LIMITS.description} hint="Vacía = usa la descripción de inicio." />
+                    <AiSeoHelper target={{ kind: "page", key: pg.key }} title={cur.title} description={cur.description} onTitle={(v) => setPage(pg.key, { title: v })} onDescription={(v) => setPage(pg.key, { description: v })} />
                     <Serp url={`${host} › ${pg.path.slice(1)}`} title={applyTemplate(seo, cur.title)} description={cur.description || seo.description} favicon={favicon} />
                   </div>
                 </details>
@@ -288,6 +313,7 @@ export function SeoView() {
                   <div className="stack g4" style={{ paddingBottom: 16 }}>
                     <Counted label="Título" value={o.title ?? ""} placeholder={p.name} onChange={(v) => setProduct(p.id, { title: v })} max={SEO_LIMITS.title} />
                     <Counted label="Descripción" long value={o.description ?? ""} placeholder={p.description} onChange={(v) => setProduct(p.id, { description: v })} max={SEO_LIMITS.description} />
+                    <AiSeoHelper target={{ kind: "product", id: p.id }} title={o.title ?? ""} description={o.description ?? ""} onTitle={(v) => setProduct(p.id, { title: v })} onDescription={(v) => setProduct(p.id, { description: v })} />
                     <Serp url={`${host} › p › ${p.id}`} title={applyTemplate(seo, title)} description={desc} favicon={favicon} />
                   </div>
                 </details>
