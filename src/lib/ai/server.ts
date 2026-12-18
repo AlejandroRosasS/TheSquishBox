@@ -7,6 +7,8 @@ import { coverageText, deliveryDistricts, presenceOf } from "@/lib/presence";
 import { seoAudit } from "@/lib/seo/audit";
 import { reportFrom, type SeoReport } from "@/lib/seo/report";
 import { plainText } from "@/lib/format";
+import { SEO_LIMITS } from "@/lib/seo";
+import { parseTaxonomy, taxonomyUrl, type TaxonomyEntry } from "@/lib/googleTaxonomy";
 import { todayLima } from "@/lib/news";
 import { claudeJson, type ClaudeJson } from "./claude";
 import {
@@ -28,6 +30,7 @@ import {
   type AiTask,
   type ProductDraft,
   type ReportDraft,
+  type SeoTextAdvice,
 } from "./config";
 import { SCHEMAS, SYSTEM } from "./prompts";
 import { maturityForAi, maturityFrom, type DayRow, type Maturity, type MaturityConfig } from "./maturity";
@@ -422,6 +425,173 @@ export async function draftReport(c: Ctx): Promise<Result> {
   const { error } = await db.from("ai_items").insert({ tenant_id: c.tenantId, kind: "report", target: todayLima(), content: r.data, credits, created_by: c.userId });
   if (error) return { ok: false, message: missing(error.message) };
   return { ok: true, message: `Listo: tu informe está abajo (${credits} créditos).` };
+}
+
+export type CategorySuggestion = { lines: { lineId: string; id: string; path: string; why: string }[]; products: { productId: string; id: string; path: string; why: string }[] };
+
+/**
+ * Categorías de Google Shopping elegidas por el asesor (no guarda nada: el admin las pone como borrador para revisar y publicar).
+ * Dos llamadas: primero el primer nivel de la taxonomía (lista corta), luego la categoría exacta con solo esas ramas.
+ */
+export async function suggestCategories(c: Ctx): Promise<Result<CategorySuggestion>> {
+  const db = serviceClient();
+  const g = await gate(db, c, "category", false);
+  if (!g.ok) return g;
+  const b = await loadBundleFromDb(c.slug);
+  if (!b) return { ok: false, message: "No encontramos la tienda en la base." };
+  let taxonomy: TaxonomyEntry[];
+  try {
+    const res = await fetch(taxonomyUrl("es-ES"), { next: { revalidate: 604800 } });
+    taxonomy = res.ok ? parseTaxonomy(await res.text()) : [];
+  } catch {
+    taxonomy = [];
+  }
+  if (!taxonomy.length) return { ok: false, message: "No pudimos leer la lista de categorías de Google. Inténtalo en un rato." };
+
+  const listed = b.catalog.products.filter((p) => p.status !== "draft");
+  const lineIds = new Set(listed.map((p) => p.line));
+  const catalog = {
+    tienda: b.tenant.name,
+    lineas: b.catalog.lines.filter((l) => lineIds.has(l.id)).map((l) => ({ lineId: l.id, nombre: l.name })),
+    productos: listed.slice(0, 80).map((p) => ({ productId: p.id, lineId: p.line, nombre: p.name, descripcion: cut(plainText(p.description), 300) })),
+  };
+  if (!catalog.lineas.length) return { ok: false, message: "Aún no tienes productos publicados." };
+  const context = `Catálogo (JSON):\n${JSON.stringify(catalog)}`;
+  const model = g.cfg.models.category;
+
+  const tops = [...new Set(taxonomy.map((e) => e.path.split(" > ")[0]))];
+  const r1 = await claudeJson<{ tops: string[] }>({ model, system: SYSTEM.categoryTop, context, task: `Categorías de primer nivel de Google:\n${tops.join("\n")}`, schema: SCHEMAS.categoryTop, effort: "low", maxTokens: 4000 });
+  let credits = await recordUsage(db, c.tenantId, c.userId, "category", model, r1, true);
+  if (!r1.ok) return r1;
+  const chosen = r1.data.tops.filter((t) => tops.includes(t)).slice(0, 3);
+  if (!chosen.length) return { ok: false, message: "El asesor no encontró una categoría de Google para tu catálogo. Elígela a mano." };
+  const branch = taxonomy.filter((e) => chosen.some((t) => e.path === t || e.path.startsWith(`${t} > `)));
+
+  const r2 = await claudeJson<{ lines: { lineId: string; code: string; why: string }[]; products: { productId: string; code: string; why: string }[] }>({
+    model,
+    system: SYSTEM.category,
+    context,
+    task: `Taxonomía de Google (código - ruta):\n${branch.map((e) => `${e.id} - ${e.path}`).join("\n")}\n\nElige la categoría de cada línea y de los productos que van en otra.`,
+    schema: SCHEMAS.category,
+    effort: "medium",
+    maxTokens: 8000,
+  });
+  credits += await recordUsage(db, c.tenantId, c.userId, "category", model, r2, true);
+  if (!r2.ok) return r2;
+
+  // Solo códigos reales de Google y líneas/productos que existen.
+  const byId = new Map(taxonomy.map((e) => [e.id, e]));
+  const why = (s: string) => String(s ?? "").trim().slice(0, 240);
+  const lines = r2.data.lines.filter((x) => lineIds.has(x.lineId) && byId.has(String(x.code))).map((x) => ({ lineId: x.lineId, id: String(x.code), path: byId.get(String(x.code))!.path, why: why(x.why) }));
+  const lineCode = new Map(lines.map((l) => [l.lineId, l.id]));
+  const products = r2.data.products
+    .filter((x) => byId.has(String(x.code)))
+    .map((x) => ({ x, p: listed.find((p) => p.id === x.productId) }))
+    .filter(({ x, p }) => p && lineCode.get(p.line) !== String(x.code))
+    .map(({ x }) => ({ productId: x.productId, id: String(x.code), path: byId.get(String(x.code))!.path, why: why(x.why) }));
+  if (!lines.length) return { ok: false, message: "El asesor no devolvió categorías válidas. Inténtalo de nuevo." };
+  return { ok: true, message: `El asesor eligió ${lines.length} ${lines.length === 1 ? "categoría de línea" : "categorías de línea"}${products.length ? ` y ${products.length} de productos` : ""} (${credits} créditos). Revísalas y toca «Publicar» para guardarlas.`, data: { lines, products } };
+}
+
+export type SeoTarget = { kind: "home" } | { kind: "page"; key: string } | { kind: "product"; id: string };
+
+/** Ruta pública de la página (igual que en seo_changes y Search Console). */
+export function seoTargetPath(t: SeoTarget): string {
+  if (t.kind === "home") return "/";
+  if (t.kind === "product") return `/p/${t.id}`;
+  return t.key.startsWith("linea:") ? `/tienda/${t.key.slice(6)}` : `/${t.key}`;
+}
+
+const dayMs = 86_400_000;
+const ymd = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/**
+ * Consejo del asesor para el título y la descripción de una página: lee sus clics, impresiones y posición
+ * (Search Console por página), la etapa de la tienda y los cambios recientes con su efecto antes/después.
+ * No guarda nada: el admin pone lo que el dueño elija como borrador.
+ */
+export async function adviseSeoText(c: Ctx, target: SeoTarget, current: { title: string; description: string }): Promise<Result<SeoTextAdvice>> {
+  const db = serviceClient();
+  const g = await gate(db, c, "seoText", false);
+  if (!g.ok) return g;
+  const prof = await loadProfile(db, c.tenantId);
+  const ctx = await loadContext(db, c.slug, prof.profile, c.tenantId);
+  if (!ctx) return { ok: false, message: "No encontramos la tienda en la base." };
+  const path = seoTargetPath(target);
+  const product = target.kind === "product" ? ctx.bundle.catalog.products.find((p) => p.id === target.id) : null;
+  if (target.kind === "product" && !product) return { ok: false, message: "No encontramos ese producto." };
+
+  // Resultados diarios de esta página (últimos 120 días).
+  const since = ymd(Date.now() - 120 * dayMs);
+  const q = db.from("seo_page_daily").select("day, page, clicks, impressions, position").eq("tenant_id", c.tenantId).gte("day", since);
+  const { data: rowsRaw } = path === "/" ? await q : await q.like("page", `%${path}`);
+  const rows = (rowsRaw ?? []).filter((r) => {
+    try {
+      return new URL(String(r.page)).pathname === path;
+    } catch {
+      return false;
+    }
+  });
+  const daily = new Map<string, { c: number; i: number; pw: number }>();
+  for (const r of rows) {
+    const d = daily.get(String(r.day)) ?? { c: 0, i: 0, pw: 0 };
+    d.c += Number(r.clicks ?? 0);
+    d.i += Number(r.impressions ?? 0);
+    d.pw += Number(r.position ?? 0) * Number(r.impressions ?? 0);
+    daily.set(String(r.day), d);
+  }
+  const lastDay = [...daily.keys()].sort().at(-1) ?? ymd(Date.now() - 3 * dayMs);
+  const windowStats = (from: string, to: string) => {
+    let cl = 0, im = 0, pw = 0, n = 0;
+    for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += dayMs) {
+      const d = daily.get(ymd(t));
+      n++;
+      if (!d) continue;
+      cl += d.c;
+      im += d.i;
+      pw += d.pw;
+    }
+    return { dias: n, clics: cl, impresiones: im, clicsPorDia: n ? +(cl / n).toFixed(2) : 0, impresionesPorDia: n ? +(im / n).toFixed(1) : 0, ctr: im ? `${((cl / im) * 100).toFixed(1)}%` : "—", posicion: im ? +(pw / im).toFixed(1) : null };
+  };
+  const last28 = windowStats(ymd(Date.parse(`${lastDay}T00:00:00Z`) - 27 * dayMs), lastDay);
+  const prev28 = windowStats(ymd(Date.parse(`${lastDay}T00:00:00Z`) - 55 * dayMs), ymd(Date.parse(`${lastDay}T00:00:00Z`) - 28 * dayMs));
+
+  // Cambios de esta página con su efecto (14 días antes contra lo que va desde el cambio).
+  const { data: ch } = await db.from("seo_changes").select("at, field, label, before, after").eq("tenant_id", c.tenantId).eq("path", path).gte("at", `${since}T00:00:00Z`).order("at", { ascending: false }).limit(12);
+  const cambios = (ch ?? []).map((x) => {
+    const day = String(x.at).slice(0, 10);
+    const daysAgo = Math.round((Date.now() - Date.parse(String(x.at))) / dayMs);
+    return {
+      fecha: day,
+      haceDias: daysAgo,
+      que: x.label,
+      antes: cut(String(x.before ?? ""), 200) || "(vacío)",
+      despues: cut(String(x.after ?? ""), 200) || "(vacío)",
+      resultados14DiasAntes: windowStats(ymd(Date.parse(`${day}T00:00:00Z`) - 14 * dayMs), ymd(Date.parse(`${day}T00:00:00Z`) - dayMs)),
+      resultadosDesdeElCambio: day <= lastDay ? windowStats(day, lastDay) : "todavía sin datos de Google (llegan con 2 o 3 días de atraso)",
+    };
+  });
+
+  const seo = ctx.bundle.seo;
+  const pagina = {
+    tipo: target.kind === "home" ? "página de inicio" : target.kind === "product" ? "producto" : "otra página",
+    ruta: path,
+    producto: product ? { id: product.id, nombre: product.name, descripcion: cut(plainText(product.description), 500) } : undefined,
+    tituloActual: current.title || "(vacío: usa el nombre)",
+    descripcionActual: current.description || "(vacía: usa la descripción general o la del producto)",
+    formatoDelTitulo: target.kind === "home" ? "el título va tal cual" : `en Google se ve como «${seo.titleTemplate}» (%s = tu título)`,
+    limites: { titulo: SEO_LIMITS.title, descripcion: SEO_LIMITS.description },
+    resultadosUltimos28Dias: last28,
+    resultados28DiasAnteriores: prev28,
+    ultimoDiaConDatos: lastDay,
+    cambiosRecientes: cambios.length ? cambios : "sin cambios registrados en los últimos 120 días",
+  };
+  const model = g.cfg.models.seoText;
+  const r = await claudeJson<SeoTextAdvice>({ model, system: SYSTEM.seoText, context: ctx.context, task: `Página a revisar (JSON): ${JSON.stringify(pagina)}`, schema: SCHEMAS.seoText, effort: "medium", maxTokens: 8000 });
+  const credits = await recordUsage(db, c.tenantId, c.userId, "seoText", model, r, true);
+  if (!r.ok) return r;
+  const data: SeoTextAdvice = { ...r.data, titleOptions: r.data.titleOptions.slice(0, 3), revert: r.data.verdict === "revert" ? r.data.revert : null };
+  return { ok: true, message: `Listo (${credits} créditos).`, data };
 }
 
 export async function setItemStatus(tenantId: string, id: number, status: "applied" | "discarded"): Promise<Result> {

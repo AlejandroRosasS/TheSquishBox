@@ -67,6 +67,15 @@ export function AiAdvisorView() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- leer el estado del asesor desde el servidor al abrir
     void load();
   }, [load]);
+  // Llegada desde otra pantalla («Ver packs anuales / mes a mes»): elegir la modalidad y bajar a los packs.
+  const ready = Boolean(state?.ready);
+  useEffect(() => {
+    if (!ready) return;
+    const m = new URLSearchParams(window.location.search).get("modo");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- modalidad que viene en el link
+    if (m === "annual" || m === "monthly") setMode(m);
+    if (window.location.hash === "#ai-packs") requestAnimationFrame(() => document.getElementById("ai-packs")?.scrollIntoView({ block: "start" }));
+  }, [ready]);
 
   const run = async (key: string, fn: () => Promise<{ ok: boolean; message: string }>) => {
     setBusy(key);
