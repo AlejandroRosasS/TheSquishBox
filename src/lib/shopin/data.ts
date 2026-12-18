@@ -155,7 +155,8 @@ export type BrandDetail = {
   members: Member[];
   modules: Modules;
   /** Módulo de videos (adicional pagado). null = falta la migración 0028. */
-  video: { enabled: boolean; quotaMb: number; usedMb: number } | null;
+  /** `serveMb`: tope de MB servidos al mes (null sin la migración 0053; 0 = sin tope). */
+  video: { enabled: boolean; quotaMb: number; usedMb: number; serveMb: number | null } | null;
   alerts: FailedAlert[];
   audit: AuditRow[];
   /** Plan y consumo del mes. null = falta la migración 0029. */
@@ -184,11 +185,13 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
       .order("created_at", { ascending: false })
       .limit(10),
     db.from("platform_audit").select("id, action, actor, detail, at").eq("tenant_id", brand.id).order("at", { ascending: false }).limit(20),
-    db.from("tenant_accounts").select("video_enabled, video_quota_mb").eq("tenant_id", brand.id).maybeSingle(),
+    // «*»: incluye video_serve_mb cuando la migración 0053 ya está.
+    db.from("tenant_accounts").select("*").eq("tenant_id", brand.id).maybeSingle(),
     db.rpc("video_used_mb", { tenant_slug: slug }),
     db.rpc("tenant_usage", { tenant_slug: slug }),
   ]);
-  const video = vacct.error || vused.error ? null : { enabled: Boolean(vacct.data?.video_enabled), quotaMb: Number(vacct.data?.video_quota_mb ?? 500), usedMb: Number(vused.data) || 0 };
+  const serve = vacct.data && "video_serve_mb" in vacct.data ? Number(vacct.data.video_serve_mb) : vacct.data ? null : 51200;
+  const video = vacct.error || vused.error ? null : { enabled: Boolean(vacct.data?.video_enabled), quotaMb: Number(vacct.data?.video_quota_mb ?? 500), usedMb: Number(vused.data) || 0, serveMb: serve };
 
   // Correos del equipo: vienen de Auth (no están en tablas públicas).
   const people: Member[] = await Promise.all(

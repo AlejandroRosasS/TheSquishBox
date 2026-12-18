@@ -53,7 +53,8 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
       .eq("tenant_id", t.id)
       .neq("status", "draft")
       .order("position"),
-    db.from("media").select("src, origin, width, height, alt, frames").eq("tenant_id", t.id),
+    // «*» y no una lista: así la tienda no se cae si la columna `variants` (0053) aún no está en la base.
+    db.from("media").select("*").eq("tenant_id", t.id),
     // Si la migración de pagos aún no está aplicada, la tienda sigue sin tarjeta (no se rompe).
     db.rpc("culqi_public_key", { tenant_slug: slug }),
     // Sin la migración 0008 no hay campañas: la tienda sigue con los precios regulares.
@@ -65,7 +66,8 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
     // Sin la migración 0033 no hay agendas: «Reservar cita» sigue por WhatsApp.
     db.rpc("public_agendas", { tenant_slug: slug }),
   ]);
-  const videosOn = !vplan.error && planFromRpc(vplan.data).enabled;
+  // Pasado el tope de video servido del mes, la tienda muestra solo fotos hasta el mes siguiente.
+  const videosOn = !vplan.error && planFromRpc(vplan.data).enabled && planFromRpc(vplan.data).serving;
   const campData = !camp.error && camp.data ? (camp.data as { campaigns?: unknown; next_change?: string | null }) : null;
   for (const r of [docs, lines, products, media]) if (r.error) throw new Error(`Supabase: ${r.error.message}`);
 
@@ -141,6 +143,6 @@ export async function loadBundleFromDb(slug: string): Promise<DbBundle | null> {
     agendas: !ags.error ? readAgendas(ags.data) : [],
     docDates: Object.fromEntries((docs.data ?? []).filter((d) => d.updated_at).map((d) => [d.kind, d.updated_at as string])),
     culqiKey: !culqi.error && typeof culqi.data === "string" && culqi.data ? culqi.data : null,
-    media: Object.fromEntries((media.data ?? []).map((m) => [m.src, { src: m.src, origin: m.origin, width: m.width ?? undefined, height: m.height ?? undefined, alt: m.alt, frames: m.frames ?? {} }])) as MediaMap,
+    media: Object.fromEntries((media.data ?? []).map((m) => [m.src, { src: m.src, origin: m.origin, width: m.width ?? undefined, height: m.height ?? undefined, alt: m.alt, frames: m.frames ?? {}, ...(Array.isArray(m.variants) && m.variants.length ? { variants: m.variants.map(Number) } : {}) }])) as MediaMap,
   };
 }

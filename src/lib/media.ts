@@ -42,6 +42,8 @@ export type MediaItem = {
   name?: string;
   alt?: string;
   frames?: Partial<Record<FormatId, Frame>>;
+  /** Anchos (px) de las copias livianas WebP que hay junto a la foto (ver `variantUrl`). */
+  variants?: number[];
   createdAt?: string;
 };
 
@@ -190,3 +192,29 @@ export function sizeWarning(width: number | undefined, format: FormatId, zoom = 
 }
 
 export const isLocal = (src: string | undefined) => !!src && src.startsWith("local:");
+
+/* ── Copias livianas ──
+ * Cada foto de Supabase puede tener copias WebP más chicas al lado: «…/abc.jpg» → «…/abc.w480.webp».
+ * La tienda las ofrece con srcset y el navegador baja solo la que necesita (una miniatura de la grilla
+ * pesa ~30 KB en vez de la foto entera). Son lo que más baja el tráfico, que es lo que cuesta servir.
+ */
+
+/** Anchos que se generan. Uno que no sea menor que la foto original no se genera. */
+export const VARIANT_WIDTHS = [480, 960, 1600] as const;
+
+/** Las copias solo existen para fotos del bucket «media» de Supabase. */
+export const canHaveVariants = (src: string) => /\/storage\/v1\/object\/public\/media\/.+\.(jpe?g|png|webp)$/i.test(src) && !isVariant(src);
+
+/** «…/abc.jpg» → «…/abc.w480.webp». */
+export const variantUrl = (src: string, width: number) => src.replace(/\.(jpe?g|png|webp)$/i, `.w${width}.webp`);
+
+export const isVariant = (src: string) => /\.w\d+\.webp$/i.test(src);
+
+/** srcset de una foto con copias, o undefined si no tiene. Incluye la original cuando se sabe su ancho. */
+export function srcSetOf(item: Pick<MediaItem, "src" | "variants" | "width"> | undefined, url: string | undefined): string | undefined {
+  if (!item?.variants?.length || !url || url !== item.src) return undefined;
+  const ws = [...item.variants].sort((a, b) => a - b);
+  const parts = ws.map((w) => `${variantUrl(item.src, w)} ${w}w`);
+  if (item.width && item.width > ws[ws.length - 1]) parts.push(`${item.src} ${item.width}w`);
+  return parts.join(", ");
+}

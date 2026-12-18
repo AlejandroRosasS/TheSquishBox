@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { asset } from "@/lib/assets";
-import { isLocal, normFrame, type FormatId, type Frame, type MediaItem, type MediaMap } from "@/lib/media";
+import { VARIANT_WIDTHS, canHaveVariants, isLocal, normFrame, variantUrl, type FormatId, type Frame, type MediaItem, type MediaMap } from "@/lib/media";
 import { dataKey, usePersisted } from "@/lib/admin/storage";
-import { cachedLocalUrl, deleteBlob, forgetLocalUrl, loadLocalUrl, prepareImage, putBlob, rememberLocalUrl } from "@/lib/admin/mediaStore";
+import { cachedLocalUrl, deleteBlob, forgetLocalUrl, imageSize, loadLocalUrl, makeVariants, prepareImage, putBlob, rememberLocalUrl } from "@/lib/admin/mediaStore";
 import { MediaProvider } from "@/components/Photo";
 import { refreshStore } from "@/app/admin/actions";
 import { useDb } from "./DbContext";
@@ -37,16 +37,35 @@ function collectIg(...sources: unknown[]): string[] {
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 
-type Row = { id: string; src: string; origin: "ig" | "upload"; ig_media_id: string | null; width: number | null; height: number | null; alt: string; frames: MediaItem["frames"]; created_at: string };
+type Row = { id: string; src: string; origin: "ig" | "upload"; ig_media_id: string | null; width: number | null; height: number | null; alt: string; frames: MediaItem["frames"]; variants?: number[] | null; created_at: string };
 
 const fromRow = (r: Row): MediaItem => ({
   id: r.id, src: r.src, origin: r.origin, ...(r.ig_media_id ? { igMediaId: r.ig_media_id } : {}),
   ...(r.width ? { width: r.width } : {}), ...(r.height ? { height: r.height } : {}),
-  alt: r.alt, frames: r.frames ?? {}, createdAt: r.created_at,
+  alt: r.alt, frames: r.frames ?? {}, ...(r.variants?.length ? { variants: r.variants.map(Number) } : {}), createdAt: r.created_at,
 });
 
 /** Ruta dentro del bucket a partir de la URL pública (para borrar el archivo). */
 const storagePath = (url: string) => url.split("/storage/v1/object/public/media/")[1];
+
+type Client = NonNullable<ReturnType<typeof useDb>>["client"];
+
+/**
+ * Genera y sube las copias livianas WebP de una foto ya subida. Devuelve los anchos que quedaron
+ * (vacío si el navegador no escribe WebP o si falló la subida).
+ */
+async function uploadVariants(client: Client, src: string, source: Blob): Promise<number[]> {
+  const path = storagePath(src);
+  if (!path || !canHaveVariants(src)) return [];
+  const done: number[] = [];
+  for (const v of await makeVariants(source, VARIANT_WIDTHS)) {
+    const vPath = storagePath(variantUrl(src, v.width));
+    if (!vPath) continue;
+    const { error } = await client.storage.from("media").upload(vPath, v.blob, { contentType: "image/webp", cacheControl: "31536000", upsert: true });
+    if (!error) done.push(v.width);
+  }
+  return done;
+}
 
 /**
  * Fotos de la marca en el admin.
@@ -71,12 +90,54 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!client || !tenantId) return;
     let alive = true;
-    client.from("media").select("id, src, origin, ig_media_id, width, height, alt, frames, created_at").eq("tenant_id", tenantId)
+    // «*»: incluye `variants` cuando la migración 0053 ya está (sin ella, el admin sigue igual).
+    client.from("media").select("*").eq("tenant_id", tenantId)
       .then(({ data }) => alive && setRows(Object.fromEntries(((data ?? []) as Row[]).map((r) => [r.src, fromRow(r)]))));
     return () => {
       alive = false;
     };
   }, [client, tenantId]);
+
+  // Fotos de antes (y las que trae Instagram) sin copias livianas: se generan acá, de a una y en
+  // segundo plano, mientras el equipo usa el admin. Cada una se intenta una sola vez por sesión.
+  const tried = useRef(new Set<string>());
+  useEffect(() => {
+    if (!client || !tenantId) return;
+    const prefix = `/storage/v1/object/public/media/${slug}/`;
+    const pending = Object.values(rows).filter(
+      (r) => r.id && !r.variants?.length && r.src.includes(prefix) && canHaveVariants(r.src) && !tried.current.has(r.src),
+    );
+    if (!pending.length) return;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const done: Record<string, MediaItem> = {};
+      for (const item of pending) {
+        if (!alive) break;
+        tried.current.add(item.src);
+        try {
+          const res = await fetch(item.src);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          const variants = await uploadVariants(client, item.src, blob);
+          if (!variants.length) continue;
+          const size = item.width && item.height ? { width: item.width, height: item.height } : await imageSize(blob);
+          const { data, error } = await client.from("media").update({ variants, width: size.width, height: size.height }).eq("id", item.id).select().single();
+          if (error || !data) continue;
+          done[item.src] = fromRow(data as Row);
+        } catch {
+          // Sin red o sin permiso: queda para la próxima vez que abran el admin.
+        }
+      }
+      // Todo junto al final: cambiar `rows` en medio reiniciaría este efecto.
+      if (!Object.keys(done).length) return;
+      setRows((prev) => ({ ...prev, ...done }));
+      await refreshStore().catch(() => {});
+    }, 3000);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [client, tenantId, slug, rows]);
 
   /** Guarda un cambio de una foto (en la base o en el navegador). */
   const write = useCallback(
@@ -94,14 +155,15 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
         const cur = rows[src];
         if (cur?.id) await client.from("media").delete().eq("id", cur.id);
         const path = storagePath(src);
-        if (path) await client.storage.from("media").remove([path]);
+        const copies = (cur?.variants ?? []).map((w) => storagePath(variantUrl(src, w))).filter(Boolean);
+        if (path) await client.storage.from("media").remove([path, ...copies]);
         setRows((prev) => {
           const next = { ...prev };
           delete next[src];
           return next;
         });
       } else {
-        const body = { tenant_id: ready.tenantId, src, origin: item.origin, ig_media_id: item.igMediaId ?? null, width: item.width ?? null, height: item.height ?? null, alt: item.alt ?? "", frames: item.frames ?? {} };
+        const body = { tenant_id: ready.tenantId, src, origin: item.origin, ig_media_id: item.igMediaId ?? null, width: item.width ?? null, height: item.height ?? null, alt: item.alt ?? "", frames: item.frames ?? {}, ...(item.variants ? { variants: item.variants } : {}) };
         const q = item.id ? client.from("media").update(body).eq("id", item.id).select().single() : client.from("media").insert(body).select().single();
         const { data, error } = await q;
         if (error) throw new Error(error.message);
@@ -153,16 +215,18 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
           const { blob, width, height } = await prepareImage(file);
           const id = uid();
           let src = `local:${id}`;
+          let variants: number[] = [];
           if (ready && client) {
             const path = `${slug}/${id}.jpg`;
             const { error } = await client.storage.from("media").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
             if (error) throw new Error(`no se pudo subir (${error.message})`);
             src = client.storage.from("media").getPublicUrl(path).data.publicUrl;
+            variants = await uploadVariants(client, src, blob).catch(() => []);
           } else {
             await putBlob(id, blob);
             rememberLocalUrl(src, blob);
           }
-          await write(src, { src, origin: "upload", width, height, name: file.name, createdAt: new Date().toISOString() });
+          await write(src, { src, origin: "upload", width, height, name: file.name, ...(variants.length ? { variants } : {}), createdAt: new Date().toISOString() });
           added.push(src);
         } catch (e) {
           errors.push(`${file.name}: ${e instanceof Error ? e.message : "no se pudo subir"}`);
