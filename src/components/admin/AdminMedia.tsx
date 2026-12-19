@@ -61,7 +61,7 @@ async function uploadVariants(client: Client, src: string, source: Blob): Promis
   for (const v of await makeVariants(source, VARIANT_WIDTHS)) {
     const vPath = storagePath(variantUrl(src, v.width));
     if (!vPath) continue;
-    const { error } = await client.storage.from("media").upload(vPath, v.blob, { contentType: "image/webp", cacheControl: "31536000", upsert: true });
+    const { error } = await client.storage.from("media").upload(vPath, v.blob, { contentType: v.blob.type || "image/jpeg", cacheControl: "31536000", upsert: true });
     if (!error) done.push(v.width);
   }
   return done;

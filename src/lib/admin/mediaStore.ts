@@ -97,9 +97,10 @@ export function forgetLocalUrl(src: string) {
 }
 
 /**
- * Copias livianas WebP de una foto (ver `variantUrl` en lib/media): solo los anchos menores que la
- * original. Si el navegador no sabe escribir WebP (Safari viejo) devuelve [] y la foto queda como
- * está; otro navegador las genera después al abrir el admin.
+ * Copias livianas de una foto (ver `variantUrl` en lib/media): solo los anchos menores que la
+ * original. En WebP; Safari (iPhone incluido) no sabe escribir WebP, así que ahí salen en JPEG con
+ * el mismo nombre «.wNNN.webp» y se suben con su tipo real (image/jpeg): el navegador mira el tipo,
+ * no la extensión, y la copia igual pesa una fracción de la original.
  */
 export async function makeVariants(source: Blob, widths: readonly number[]): Promise<{ width: number; blob: Blob }[]> {
   const bmp = await createImageBitmap(source, { imageOrientation: "from-image" });
@@ -117,8 +118,9 @@ export async function makeVariants(source: Blob, widths: readonly number[]): Pro
       ctx.fillRect(0, 0, w, h);
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(bmp, 0, 0, w, h);
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.8));
-      if (!blob || blob.type !== "image/webp") return [];
+      let blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.8));
+      if (!blob || blob.type !== "image/webp") blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.8));
+      if (!blob) return [];
       out.push({ width: w, blob });
     }
     return out;
