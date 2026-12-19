@@ -58,7 +58,7 @@ export function orderMessage(o: OrderRow, origin: string, event = "order_new"): 
   const c = (o.customer ?? {}) as Record<string, unknown>;
   const d = (o.delivery ?? {}) as Record<string, unknown>;
   const who = [str(c.name), str(c.phone)].filter(Boolean).join(" · ");
-  const date = dayLabel(d.date);
+  const date = [dayLabel(d.date), str(d.time)].filter(Boolean).join(", ");
 
   if (o.kind === "party") {
     const p = (o.party ?? {}) as Record<string, unknown>;

@@ -14,7 +14,8 @@ import { saveOrder } from "@/lib/orders";
 import { kickAlerts, orderCode, placeOrder } from "@/lib/db/orders";
 import { gaItem, gaValue, track } from "@/lib/analytics";
 import { useBlocked } from "@/lib/useClosedToday";
-import { nextShippingDay, rangeLabel, shippingBlockOn, upcomingBlocks, type BlockedDay, type ShipMode } from "@/lib/blockedDays";
+import { DEFAULT_SCHEDULE, scheduleOf, slotLabel, timeLabel, WEEKDAYS, weekdayOf, type ShipMode } from "@/lib/schedule";
+import { countFrom, dayOption, dayOptions, firstOpenDay, type DayOption } from "@/lib/blockedDays";
 import { addDaysIso, longDay, policiesOf } from "@/lib/policies";
 import { closedOn, directionsUrl, fullAddress, groupedHours, pickupLocales, pickupSnapshot } from "@/lib/locales";
 import { authenticate3DS, chargeOrder, deviceFingerprint, openCulqiCheckout, preloadCulqi } from "@/lib/culqi/client";
@@ -49,11 +50,15 @@ export function CheckoutView() {
   const [f, setF] = useState({
     name: "", phone: "", email: "",
     address: "", district: sf.checkout.defaultDistrict in rates ? sf.checkout.defaultDistrict : (Object.keys(rates)[0] ?? ""), reference: "", date: "", recipient: "", gift: "",
-    pickupDate: "",
+    pickupDate: "", time: "", pickupTime: "",
     dni: "", ruc: "", razon: "",
     cardNumber: "", cardExp: "", cardCvv: "",
   });
-  const [ship, setShip] = useState<Ship>("delivery");
+  // Días, franjas y hora de corte de la marca (Ajustes › Entregas y cambios).
+  const sched = scheduleOf(sf);
+  const [ship, setShip] = useState<Ship>(sched.delivery.on ? "delivery" : "pickup");
+  /** Cuántas tandas extra de fechas mostró el cliente con «Ver más fechas». */
+  const [moreDays, setMoreDays] = useState(0);
   // Locales con recojo (Admin › Tiendas físicas). Sin ninguno, el recojo es el «punto acordado» de siempre.
   const pickups = useMemo(() => pickupLocales(tenant), [tenant]);
   const [pickupId, setPickupId] = useState<string>(pickups.length === 1 ? pickups[0].id : "");
@@ -75,29 +80,53 @@ export function CheckoutView() {
   const [sending, setSending] = useState(false);
   /** Compra terminada: mientras navega a la confirmación no se muestra «carrito vacío». */
   const [done, setDone] = useState(false);
-  // Días libres de la marca (Ajustes › Delivery y días libres) y hoy en hora de Lima.
+  // Días libres, hoy y la hora actual (hora de Lima).
   const blocked = useBlocked();
   const today = blocked.today;
-  // Anticipación mínima de la marca (Textos › Envíos y cambios): las fechas antes de esto no se pueden elegir.
-  // Si ese día cae en un día sin entregas, la fecha más cercana pasa al siguiente día libre.
+  // Anticipación: la general (Ajustes › Entregas y cambios) o la de la zona (Editar tarifas › Días de entrega).
+  // Se cuenta desde hoy o, pasada la hora de corte, desde mañana. La fecha más cercana salta los días sin entregas.
   const pol = policiesOf(sf);
-  const minDelivery = today ? nextShippingDay(blocked.list, addDaysIso(today, pol.deliveryLeadDays), "delivery") : undefined;
-  const minPickup = today ? nextShippingDay(blocked.list, addDaysIso(today, pol.pickupLeadDays), "pickup") : undefined;
-  const leadHint = (lead: number, min: string | undefined, mode: ShipMode) => {
-    if (!today || !min) return "";
-    const first = lead > 0 ? `Necesitamos ${plural(lead, "día", "días")} para preparar tu pedido: la fecha más cercana es el ${longDay(min)}. ` : min !== today ? `La fecha más cercana es el ${longDay(min)}. ` : "";
-    const soon = upcomingBlocks(blocked.list, today, mode).filter((b) => b.to >= min).slice(0, 3);
-    const what = mode === "delivery" ? "delivery" : "recojo";
-    return first + (soon.length ? `No hay ${what} ${soon.map((b) => `${b.from === b.to ? "el " : ""}${rangeLabel(b)}${b.note ? ` (${b.note})` : ""}`).join(", ")}. ` : "");
+  const zoneDays = (sf.checkout.deliveryDays ?? {})[f.district];
+  const base = today ? countFrom(today, blocked.now, sched.cutoff) : undefined;
+  const cutoffPassed = !!today && base !== today;
+  // Con Tiendas físicas, los días de recojo salen de cada local (su horario y sus cierres).
+  const pickSched = pickups.length ? { ...sched, pickup: { ...sched.pickup, days: DEFAULT_SCHEDULE.pickup.days } } : sched;
+  const pickupExtra = (d: string) => (pickupAt ? closedOn(pickupAt, d) : null);
+  const startDelivery = base ? addDaysIso(base, zoneDays ? zoneDays.min : pol.deliveryLeadDays) : undefined;
+  const startPickup = base ? addDaysIso(base, pol.pickupLeadDays) : undefined;
+  const minDelivery = startDelivery ? firstOpenDay(startDelivery, "delivery", sched, blocked.list) : null;
+  const minPickup = startPickup ? firstOpenDay(startPickup, "pickup", pickSched, blocked.list, pickupExtra) : null;
+  const dayCount = 8 * (1 + moreDays);
+  const deliveryOptions = startDelivery ? dayOptions(startDelivery, dayCount, "delivery", sched, blocked.list) : [];
+  const pickupOptions = startPickup ? dayOptions(startPickup, dayCount, "pickup", pickSched, blocked.list, pickupExtra) : [];
+  const slots = ship === "delivery" ? sched.delivery.slots : pickups.length ? [] : sched.pickup.slots;
+  const leadHint = (mode: ShipMode) => {
+    const parts: string[] = [];
+    if (mode === "delivery" && zoneDays) parts.push(`A ${f.district} llega en ${zoneDays.min === zoneDays.max ? plural(zoneDays.min, "día", "días") : `${zoneDays.min} a ${zoneDays.max} días`} desde tu compra.`);
+    else {
+      const lead = mode === "delivery" ? pol.deliveryLeadDays : pol.pickupLeadDays;
+      if (lead > 0) parts.push(`Necesitamos ${plural(lead, "día", "días")} para preparar tu pedido.`);
+    }
+    if (cutoffPassed) parts.push(`Los pedidos después de las ${timeLabel(sched.cutoff)} cuentan desde mañana.`);
+    return parts.length ? `${parts.join(" ")} ` : "";
   };
-  const blockMsg = (b: BlockedDay, day: string, mode: ShipMode) =>
-    `${b.from === b.to ? `El ${longDay(day)}` : `Del ${rangeLabel(b).replace(/^del /, "")}`} no hay ${mode === "delivery" ? "delivery" : "recojo"}${b.note ? ` (${b.note})` : ""}. La fecha más cercana es el ${longDay(nextShippingDay(blocked.list, day, mode))}.`;
-  /** Al elegir una fecha bloqueada se avisa en el momento, sin esperar a «Confirmar». */
-  const pickDate = (k: "date" | "pickupDate", mode: ShipMode) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = e.target.value;
-    setF((prev) => ({ ...prev, [k]: v }));
-    const b = v ? shippingBlockOn(blocked.list, v, mode) : null;
-    setErrors((x) => ({ ...x, [k]: b ? blockMsg(b, v, mode) : "" }));
+  /** Mensaje cuando la fecha elegida ya no sirve (ej. cambió el distrito). */
+  const dateError = (day: string, mode: ShipMode): string => {
+    const min = mode === "delivery" ? minDelivery : minPickup;
+    if (min && day < min) return `La fecha más cercana es el ${longDay(min)}.`;
+    const o = dayOption(day, mode, mode === "delivery" ? sched : pickSched, blocked.list, mode === "pickup" ? pickupExtra : undefined);
+    if (o.ok) return "";
+    if (mode === "pickup" && pickupAt && pickupExtra(day)) return `${pickupAt.name} ${pickupExtra(day)}. Elige otra fecha.`;
+    const what = mode === "delivery" ? "delivery" : "recojo";
+    return `El ${longDay(day)} no hay ${what}${o.why ? ` (${o.why})` : ` (no ${what === "delivery" ? "entregamos" : "atendemos"} los ${WEEKDAYS[weekdayOf(day)].name.toLowerCase()})`}. Elige otra fecha.`;
+  };
+  const pickDay = (k: "date" | "pickupDate") => (day: string) => {
+    setF((prev) => ({ ...prev, [k]: day }));
+    setErrors((x) => ({ ...x, [k]: "" }));
+  };
+  const pickSlot = (k: "time" | "pickupTime") => (label: string) => {
+    setF((prev) => ({ ...prev, [k]: label }));
+    setErrors((x) => ({ ...x, [k]: "" }));
   };
 
   useEffect(() => {
@@ -167,18 +196,14 @@ export function CheckoutView() {
     if (isDelivery) {
       if (f.address.trim().length < 5) e.address = "Escribe tu dirección.";
       if (!f.date) e.date = "Elige una fecha.";
-      else if (minDelivery && f.date < minDelivery) e.date = `La fecha más cercana es el ${longDay(minDelivery)}.`;
-      else if (shippingBlockOn(blocked.list, f.date, "delivery")) e.date = blockMsg(shippingBlockOn(blocked.list, f.date, "delivery")!, f.date, "delivery");
+      else if (dateError(f.date, "delivery")) e.date = dateError(f.date, "delivery");
+      if (slots.length && !f.time) e.time = "Elige un horario.";
       if (f.gift.length > 120) e.gift = "Máximo 120 caracteres.";
     } else {
       if (pickups.length && !pickupAt) e.pickupLocal = "Elige dónde recoges tu pedido.";
       if (!f.pickupDate) e.pickupDate = "Elige una fecha.";
-      else if (minPickup && f.pickupDate < minPickup) e.pickupDate = `La fecha más cercana es el ${longDay(minPickup)}.`;
-      else if (shippingBlockOn(blocked.list, f.pickupDate, "pickup")) e.pickupDate = blockMsg(shippingBlockOn(blocked.list, f.pickupDate, "pickup")!, f.pickupDate, "pickup");
-      else if (pickupAt) {
-        const why = closedOn(pickupAt, f.pickupDate);
-        if (why) e.pickupDate = `${pickupAt.name} ${why}. Elige otra fecha.`;
-      }
+      else if (dateError(f.pickupDate, "pickup")) e.pickupDate = dateError(f.pickupDate, "pickup");
+      if (slots.length && !f.pickupTime) e.pickupTime = "Elige un horario.";
     }
     if (doc === "boleta" && digits(f.dni).length !== 8) e.dni = "El DNI tiene 8 dígitos.";
     if (doc === "factura") {
@@ -196,8 +221,8 @@ export function CheckoutView() {
   const customerInfo = () => ({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(), ...(promoLabel ? { marketing: promo } : {}) });
   const shippingInfo = () =>
     isDelivery
-      ? { type: "delivery" as const, address: f.address.trim(), district: f.district, reference: f.reference.trim(), date: f.date, recipient: f.recipient.trim(), gift: f.gift.trim(), ...(courier ? { courier } : {}) }
-      : { type: "pickup" as const, date: f.pickupDate, ...(pickupAt ? { local: pickupSnapshot(pickupAt) } : {}) };
+      ? { type: "delivery" as const, address: f.address.trim(), district: f.district, reference: f.reference.trim(), date: f.date, ...(slots.length && f.time ? { time: f.time } : {}), recipient: f.recipient.trim(), gift: f.gift.trim(), ...(courier ? { courier } : {}) }
+      : { type: "pickup" as const, date: f.pickupDate, ...(slots.length && f.pickupTime ? { time: f.pickupTime } : {}), ...(pickupAt ? { local: pickupSnapshot(pickupAt) } : {}) };
   const docData = () => (doc === "boleta" ? { type: "boleta" as const, dni: digits(f.dni) } : { type: "factura" as const, ruc: digits(f.ruc), razon: f.razon.trim() });
 
   const orderErrorText = (msg: string) =>
@@ -267,8 +292,8 @@ export function CheckoutView() {
           items,
           customer: { ...customerInfo(), doc: docData() },
           delivery: shipping.type === "delivery"
-            ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
-            : { mode: "pickup", date: shipping.date, ...(shipping.local ? { local: shipping.local } : {}) },
+            ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, ...(shipping.time ? { time: shipping.time } : {}), recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
+            : { mode: "pickup", date: shipping.date, ...(shipping.time ? { time: shipping.time } : {}), ...(shipping.local ? { local: shipping.local } : {}) },
           payment_method: "tarjeta",
           gift_message: shipping.type === "delivery" ? shipping.gift : "",
         });
@@ -355,8 +380,8 @@ export function CheckoutView() {
             items,
             customer: { ...customerInfo(), doc: docData() },
             delivery: shipping.type === "delivery"
-              ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
-              : { mode: "pickup", date: shipping.date, ...(shipping.local ? { local: shipping.local } : {}) },
+              ? { mode: "delivery", address: shipping.address, district: shipping.district, reference: shipping.reference, date: shipping.date, ...(shipping.time ? { time: shipping.time } : {}), recipient: shipping.recipient, ...(shipping.courier ? { courier: shipping.courier } : {}) }
+              : { mode: "pickup", date: shipping.date, ...(shipping.time ? { time: shipping.time } : {}), ...(shipping.local ? { local: shipping.local } : {}) },
             payment_method: pay,
             gift_message: shipping.type === "delivery" ? shipping.gift : "",
           });
@@ -406,12 +431,16 @@ export function CheckoutView() {
             <section className="co-block" aria-labelledby="co-2">
               <div className="co-step"><span className="n">2</span><h2 id="co-2" className="h4">Entrega</h2></div>
               <div className="grid2" role="radiogroup" aria-label="Tipo de entrega">
-                <button className={`opt ${isDelivery ? "on" : ""}`} type="button" role="radio" aria-checked={isDelivery} onClick={() => setShip("delivery")}>
-                  <span className="radio" /><IconTruck /><span className="grow"><b>Delivery</b><br /><span className="small muted">{sf.checkout.deliveryLabel}</span></span>
-                </button>
-                <button className={`opt ${!isDelivery ? "on" : ""}`} type="button" role="radio" aria-checked={!isDelivery} onClick={() => setShip("pickup")}>
-                  <span className="radio" /><IconPin /><span className="grow"><b>Recojo</b><br /><span className="small muted">{pickups.length === 1 ? `En ${pickups[0].name} · Gratis` : pickups.length > 1 ? `En ${pickups.length} locales · Gratis` : sf.checkout.pickupLabel}</span></span>
-                </button>
+                {sched.delivery.on && (
+                  <button className={`opt ${isDelivery ? "on" : ""}`} type="button" role="radio" aria-checked={isDelivery} onClick={() => setShip("delivery")}>
+                    <span className="radio" /><IconTruck /><span className="grow"><b>Delivery</b><br /><span className="small muted">{sf.checkout.deliveryLabel}</span></span>
+                  </button>
+                )}
+                {sched.pickup.on && (
+                  <button className={`opt ${!isDelivery ? "on" : ""}`} type="button" role="radio" aria-checked={!isDelivery} onClick={() => setShip("pickup")}>
+                    <span className="radio" /><IconPin /><span className="grow"><b>Recojo</b><br /><span className="small muted">{pickups.length === 1 ? `En ${pickups[0].name} · Gratis` : pickups.length > 1 ? `En ${pickups.length} locales · Gratis` : sf.checkout.pickupLabel}</span></span>
+                  </button>
+                )}
               </div>
 
               {isDelivery ? (
@@ -429,10 +458,10 @@ export function CheckoutView() {
                     <span className="row g3"><IconPin size="sm" style={{ color: "var(--primary)" }} /><span><b>{coordinate ? `Delivery a ${f.district}${courier ? ` por ${courier}` : ""}` : `Delivery estimado a ${f.district}`}</b><br /><span className="small muted">{coordinate ? "Te escribimos por WhatsApp para acordar el costo antes de enviar. No se suma ahora." : "El costo final se confirma al coordinar tu entrega."}</span></span></span>
                     <b style={{ whiteSpace: "nowrap" }}>{estLabel}</b>
                   </div>
-                  <div className="grid2">
-                    <div className={fieldCls("date")}><label htmlFor="c-date">Fecha preferida</label><input className="input" type="date" min={minDelivery} value={f.date} onChange={pickDate("date", "delivery")} {...aria("date")} /><span className="hint">{leadHint(pol.deliveryLeadDays, minDelivery, "delivery")}Es una fecha tentativa: te la confirmamos por WhatsApp, junto con la hora.</span>{err("date")}</div>
-                    <div className="field"><label htmlFor="c-recipient">¿Quién recibe? <span className="muted" style={{ fontWeight: 500 }}>(opcional)</span></label><input id="c-recipient" className="input" placeholder="Si no eres tú" value={f.recipient} onChange={set("recipient")} /></div>
-                  </div>
+                  <DayPicker id="date" label="¿Qué día te lo llevamos?" options={deliveryOptions} value={f.date} today={today} onPick={pickDay("date")} error={errors.date} canMore={dayCount < 48} onMore={() => setMoreDays((n) => n + 1)}
+                    hint={`${leadHint("delivery")}${slots.length ? "Es una fecha tentativa: te la confirmamos por WhatsApp." : "Es una fecha tentativa: te la confirmamos por WhatsApp, junto con la hora."}`} />
+                  {slots.length > 0 && <SlotPicker id="time" label="¿En qué horario?" slots={slots.map(slotLabel)} value={f.time} onPick={pickSlot("time")} error={errors.time} />}
+                  <div className="field"><label htmlFor="c-recipient">¿Quién recibe? <span className="muted" style={{ fontWeight: 500 }}>(opcional)</span></label><input id="c-recipient" className="input" placeholder="Si no eres tú" value={f.recipient} onChange={set("recipient")} /></div>
                   <div className={fieldCls("gift")}><label htmlFor="c-gift">¿Es un regalo? Déjale un mensaje <span className="muted" style={{ fontWeight: 500 }}>(opcional)</span></label><textarea className="textarea" style={{ minHeight: 88 }} maxLength={120} value={f.gift} onChange={set("gift")} {...aria("gift")} /><span className="hint">{sf.checkout.giftHint} ({f.gift.length}/120)</span>{err("gift")}</div>
                 </div>
               ) : (
@@ -464,7 +493,9 @@ export function CheckoutView() {
                   ) : (
                     <div className="note"><IconPin size="sm" /><span><Rich text={sf.checkout.pickupNote} /></span></div>
                   )}
-                  <div className={fieldCls("pickupDate")}><label htmlFor="c-pickupDate">Fecha preferida de recojo</label><input className="input" type="date" min={minPickup} value={f.pickupDate} onChange={pickDate("pickupDate", "pickup")} {...aria("pickupDate")} /><span className="hint">{leadHint(pol.pickupLeadDays, minPickup, "pickup")}{pickups.length ? "Es una fecha tentativa: te confirmamos el día y la hora por WhatsApp." : "Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp."}</span>{err("pickupDate")}</div>
+                  <DayPicker id="pickupDate" label="¿Qué día recoges?" options={pickupOptions} value={f.pickupDate} today={today} onPick={pickDay("pickupDate")} error={errors.pickupDate} canMore={dayCount < 48} onMore={() => setMoreDays((n) => n + 1)}
+                    hint={`${leadHint("pickup")}${pickups.length ? "Es una fecha tentativa: te confirmamos el día y la hora por WhatsApp." : "Es una fecha tentativa: te confirmamos el día y el lugar por WhatsApp."}`} />
+                  {slots.length > 0 && <SlotPicker id="pickupTime" label="¿En qué horario?" slots={slots.map(slotLabel)} value={f.pickupTime} onPick={pickSlot("pickupTime")} error={errors.pickupTime} />}
                 </div>
               )}
             </section>
@@ -600,5 +631,54 @@ function CheckoutHeader() {
         <span className="secure"><IconLock size="sm" /><span className="only-d">Pago seguro</span></span>
       </div>
     </header>
+  );
+}
+
+/** Días que puede elegir el cliente, como botones (los que no se pueden van tachados con el motivo). */
+function DayPicker({ id, label, options, value, today, onPick, error, hint, canMore, onMore }: {
+  id: string; label: string; options: DayOption[]; value: string; today: string | undefined; onPick: (day: string) => void;
+  error?: string; hint: string; canMore: boolean; onMore: () => void;
+}) {
+  const tomorrow = today ? addDaysIso(today, 1) : "";
+  return (
+    <div className={`field ${error ? "error" : ""}`}>
+      <span className="label" id={`c-${id}`}>{label}</span>
+      {options.length === 0 ? (
+        <div className="day-grid" aria-hidden="true" style={{ minHeight: 64 }} />
+      ) : (
+        <div className="day-grid" role="radiogroup" aria-labelledby={`c-${id}`} aria-describedby={error ? `c-${id}-err` : `c-${id}-hint`}>
+          {options.map((o) => {
+            const on = o.ok && value === o.day;
+            const wd = WEEKDAYS[weekdayOf(o.day)];
+            const tag = !o.ok ? o.reason : o.day === today ? "Hoy" : o.day === tomorrow ? "Mañana" : "";
+            const n = Number(o.day.slice(8, 10));
+            return (
+              <button key={o.day} type="button" role="radio" aria-checked={on} disabled={!o.ok} className={`day-opt${on ? " on" : ""}${o.ok ? "" : " off"}`}
+                aria-label={`${longDay(o.day)}${o.ok ? "" : `, no disponible${o.why ? `: ${o.why}` : ""}`}`} onClick={() => onPick(o.day)}>
+                <span className="d-w">{wd.abbr}</span><span className="d-n">{n}</span><span className="d-t">{tag}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {canMore && options.length > 0 && <button type="button" className="link-btn small" style={{ alignSelf: "flex-start", minHeight: 44 }} onClick={onMore}>Ver más fechas</button>}
+      <span className="hint" id={`c-${id}-hint`}>{hint}</span>
+      {error ? <p className="err-msg" id={`c-${id}-err`}>{error}</p> : null}
+    </div>
+  );
+}
+
+/** Franjas horarias de la marca (opcional: sin franjas no se muestra). */
+function SlotPicker({ id, label, slots, value, onPick, error }: { id: string; label: string; slots: string[]; value: string; onPick: (s: string) => void; error?: string }) {
+  return (
+    <div className={`field ${error ? "error" : ""}`}>
+      <span className="label" id={`c-${id}`}>{label}</span>
+      <div className="slot-grid" role="radiogroup" aria-labelledby={`c-${id}`} aria-describedby={error ? `c-${id}-err` : undefined}>
+        {slots.map((sl) => (
+          <button key={sl} type="button" role="radio" aria-checked={value === sl} className={`opt slot-opt ${value === sl ? "on" : ""}`} onClick={() => onPick(sl)}>{sl}</button>
+        ))}
+      </div>
+      {error ? <p className="err-msg" id={`c-${id}-err`}>{error}</p> : null}
+    </div>
   );
 }
