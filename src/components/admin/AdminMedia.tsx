@@ -42,7 +42,7 @@ type Row = { id: string; src: string; origin: "ig" | "upload"; ig_media_id: stri
 const fromRow = (r: Row): MediaItem => ({
   id: r.id, src: r.src, origin: r.origin, ...(r.ig_media_id ? { igMediaId: r.ig_media_id } : {}),
   ...(r.width ? { width: r.width } : {}), ...(r.height ? { height: r.height } : {}),
-  alt: r.alt, frames: r.frames ?? {}, ...(r.variants?.length ? { variants: r.variants.map(Number) } : {}), createdAt: r.created_at,
+  alt: r.alt, frames: r.frames ?? {}, ...(Array.isArray(r.variants) ? { variants: r.variants.map(Number) } : {}), createdAt: r.created_at,
 });
 
 /** Ruta dentro del bucket a partir de la URL pública (para borrar el archivo). */
@@ -51,20 +51,25 @@ const storagePath = (url: string) => url.split("/storage/v1/object/public/media/
 type Client = NonNullable<ReturnType<typeof useDb>>["client"];
 
 /**
- * Genera y sube las copias livianas WebP de una foto ya subida. Devuelve los anchos que quedaron
- * (vacío si el navegador no escribe WebP o si falló la subida).
+ * Genera y sube las copias livianas de una foto ya subida. Devuelve los anchos que quedaron
+ * (vacío = se revisó y ninguna copia ahorra lo suficiente), o `null` si falló alguna subida
+ * y hay que reintentar otro día.
  */
-async function uploadVariants(client: Client, src: string, source: Blob): Promise<number[]> {
+async function uploadVariants(client: Client, src: string, source: Blob): Promise<number[] | null> {
   const path = storagePath(src);
-  if (!path || !canHaveVariants(src)) return [];
+  if (!path || !canHaveVariants(src)) return null;
   const done: number[] = [];
   for (const v of await makeVariants(source, VARIANT_WIDTHS)) {
+    // Una copia que no ahorra al menos un 30 % no sirve: la tienda sigue usando la original.
+    // (Pasa con fotos de Instagram ya muy comprimidas cuando el navegador no escribe WebP.)
+    if (v.blob.size > source.size * 0.7) continue;
     const vPath = storagePath(variantUrl(src, v.width));
     if (!vPath) continue;
     // Sin `upsert`: sobrescribir exige permiso de lectura en storage, que el equipo no tiene.
     // Si la copia ya estaba (un intento anterior a medias), sirve igual.
     const { error } = await client.storage.from("media").upload(vPath, v.blob, { contentType: v.blob.type || "image/jpeg", cacheControl: "31536000" });
     if (!error || /exist|duplicate/i.test(error.message)) done.push(v.width);
+    else return null;
   }
   return done;
 }
@@ -107,7 +112,7 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
     if (!client || !tenantId) return;
     const prefix = `/storage/v1/object/public/media/${slug}/`;
     const pending = Object.values(rows).filter(
-      (r) => r.id && !r.variants?.length && r.src.includes(prefix) && canHaveVariants(r.src) && !tried.current.has(r.src),
+      (r) => r.id && !r.variants && r.src.includes(prefix) && canHaveVariants(r.src) && !tried.current.has(r.src),
     );
     if (!pending.length) return;
     let alive = true;
@@ -121,7 +126,7 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
           if (!res.ok) continue;
           const blob = await res.blob();
           const variants = await uploadVariants(client, item.src, blob);
-          if (!variants.length) continue;
+          if (!variants) continue;
           const size = item.width && item.height ? { width: item.width, height: item.height } : await imageSize(blob);
           const { data, error } = await client.from("media").update({ variants, width: size.width, height: size.height }).eq("id", item.id).select().single();
           if (error || !data) continue;
@@ -223,18 +228,18 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
           const { blob, width, height } = await prepareImage(file);
           const id = uid();
           let src = `local:${id}`;
-          let variants: number[] = [];
+          let variants: number[] | null = null;
           if (ready && client) {
             const path = `${slug}/${id}.jpg`;
             const { error } = await client.storage.from("media").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
             if (error) throw new Error(`no se pudo subir (${error.message})`);
             src = client.storage.from("media").getPublicUrl(path).data.publicUrl;
-            variants = await uploadVariants(client, src, blob).catch(() => []);
+            variants = await uploadVariants(client, src, blob).catch(() => null);
           } else {
             await putBlob(id, blob);
             rememberLocalUrl(src, blob);
           }
-          await write(src, { src, origin: "upload", width, height, name: file.name, ...(variants.length ? { variants } : {}), createdAt: new Date().toISOString() });
+          await write(src, { src, origin: "upload", width, height, name: file.name, ...(variants ? { variants } : {}), createdAt: new Date().toISOString() });
           added.push(src);
         } catch (e) {
           errors.push(`${file.name}: ${e instanceof Error ? e.message : "no se pudo subir"}`);
