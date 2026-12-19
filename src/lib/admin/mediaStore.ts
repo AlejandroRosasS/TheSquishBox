@@ -119,7 +119,7 @@ export async function makeVariants(source: Blob, widths: readonly number[]): Pro
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(bmp, 0, 0, w, h);
       let blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.8));
-      if (!blob || blob.type !== "image/webp") blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.8));
+      if (!blob || blob.type !== "image/webp") blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.75));
       if (!blob) return [];
       out.push({ width: w, blob });
     }
