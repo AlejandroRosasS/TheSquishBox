@@ -14,8 +14,8 @@ export type PlanLimits = { price: number; storageMb: number | null; visits: numb
 
 export const DEFAULT_PLANS: Record<PlanId, PlanLimits> = {
   free: { price: 0, storageMb: 50, visits: 3000, orders: 30, emails: 100, telegram: 300, videoMb: 0, locales: 2, agendas: 2, appointments: 10 },
-  pro: { price: 19.9, storageMb: 1024, visits: 30000, orders: 300, emails: 1000, telegram: 3000, videoMb: 0, locales: 6, agendas: 6, appointments: null },
-  deluxe: { price: 69.9, storageMb: 5120, visits: 100000, orders: null, emails: null, telegram: null, videoMb: 5120, locales: null, agendas: null, appointments: null },
+  pro: { price: 19.9, storageMb: 500, visits: 20000, orders: 300, emails: 300, telegram: 3000, videoMb: 0, locales: 6, agendas: 6, appointments: null },
+  deluxe: { price: 69.9, storageMb: 5120, visits: 50000, orders: null, emails: 2000, telegram: null, videoMb: 5120, locales: null, agendas: null, appointments: null },
 };
 
 /** Reglas del paso de plan (platform_settings 'plan_rules', editables en Shopin › Planes). */
