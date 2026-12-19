@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveBilling, saveCulqiKeys } from "@/app/app/actions";
+import { saveBilling, saveCulqiKeys, saveHubCurrencies } from "@/app/app/actions";
 
 /** Shopin › Cobros: llaves de Culqi de la empresa + interruptor general, gracia y reintentos. */
-export function BillingEditor({ enabled, graceDays, retryDays, keyMode, canEdit }: { enabled: boolean; graceDays: number; retryDays: number[]; keyMode: "test" | "live" | null; canEdit: boolean }) {
+export function BillingEditor({ enabled, graceDays, retryDays, keyMode, canEdit, hubUsd }: { enabled: boolean; graceDays: number; retryDays: number[]; keyMode: "test" | "live" | null; canEdit: boolean; hubUsd: boolean }) {
   const [on, setOn] = useState(enabled);
+  const [usd, setUsd] = useState(hubUsd);
   const [grace, setGrace] = useState(String(graceDays));
   const [retry, setRetry] = useState(retryDays.join(", "));
   const [pk, setPk] = useState("");
@@ -65,6 +66,17 @@ export function BillingEditor({ enabled, graceDays, retryDays, keyMode, canEdit 
           </div>
           <p className="a-cap">Al terminar la gracia sin pago, la marca vuelve a las reglas de Free (la tienda y los pedidos nunca se cortan). Las marcas «gratis» nunca se cobran.</p>
           {canEdit && <div><button className="a-btn primary" type="submit" disabled={pending}>Guardar</button></div>}
+        </form>
+      </section>
+      <section className="a-card stack g3">
+        <h2 className="a-label">Hub de cobros (Qoti y otros productos)</h2>
+        <form className="stack g2" onSubmit={(e) => { e.preventDefault(); act(() => saveHubCurrencies(usd), usd ? "Listo: el hub ya acepta cobros en dólares." : "Listo: el hub cobra solo en soles."); }}>
+          <p className="a-sub">Los otros productos cobran con esta misma cuenta Culqi y sus comprobantes llegan a Comprobantes. En soles, siempre. Shopin cobra solo en soles.</p>
+          <label className="row g2">
+            <input type="checkbox" checked={usd} onChange={(e) => setUsd(e.target.checked)} disabled={!canEdit} />
+            <span><b>También en dólares</b> · prende esto solo cuando Culqi haya habilitado dólares en la cuenta de la empresa. Si no, Culqi rechaza esos cobros.</span>
+          </label>
+          {canEdit && <div><button className="a-btn" type="submit" disabled={pending}>Guardar monedas</button></div>}
         </form>
       </section>
       {msg && <p className={msg.ok ? "a-note" : "shp-err"} role="status">{msg.text}</p>}

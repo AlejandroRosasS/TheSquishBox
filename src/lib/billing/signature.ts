@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
  * Firma de los pedidos que otros productos de Prep4Sales (Qoti, …) le hacen al hub de cobros.
@@ -30,6 +30,18 @@ export function signingPayload(timestamp: string, nonce: string, method: string,
 
 export function sign(key: string, timestamp: string, nonce: string, method: string, pathWithQuery: string, body: string): string {
   return createHmac("sha256", key).update(signingPayload(timestamp, nonce, method, pathWithQuery, body)).digest("hex");
+}
+
+/** Cabeceras de un pedido firmado a `url` (el producto al hub, o el aviso del hub al producto). */
+export function signedHeaders(key: string, product: string, method: string, url: string, body: string, nowS = Math.floor(Date.now() / 1000), nonce = randomBytes(16).toString("hex")): Record<string, string> {
+  const u = new URL(url);
+  const timestamp = String(nowS);
+  return {
+    "x-billing-product": product,
+    "x-billing-timestamp": timestamp,
+    "x-billing-nonce": nonce,
+    "x-billing-signature": sign(key, timestamp, nonce, method, u.pathname + u.search, body),
+  };
 }
 
 /** Llaves por producto desde BILLING_CLIENT_KEYS. Ignora las cortas: una llave débil es peor que ninguna. */

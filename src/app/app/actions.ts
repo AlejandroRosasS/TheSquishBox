@@ -434,6 +434,20 @@ export async function saveBilling(raw: { enabled: boolean; graceDays: string; re
   return { ok: true };
 }
 
+/**
+ * Shopin › Cobros: monedas que cobra el hub para Qoti y otros productos. Soles siempre; dólares solo cuando Culqi
+ * los habilitó en la cuenta de la empresa (si no, Culqi rechazaría el cobro). Shopin sigue cobrando en soles.
+ */
+export async function saveHubCurrencies(usd: boolean): Promise<Result> {
+  const o = await ownerOnly();
+  if (!o.ok) return o;
+  const value = { currencies: usd ? ["PEN", "USD"] : ["PEN"] };
+  const { error } = await serviceClient().from("platform_settings").upsert({ key: "billing_hub", value, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, message: error.message };
+  await audit(o.userId, "billing_hub.currencies", null, value);
+  return { ok: true };
+}
+
 /** Llaves de la cuenta Culqi de la EMPRESA (cobra los planes). La secreta nunca vuelve al navegador. */
 export async function saveCulqiKeys(publicKey: string, secretKey: string): Promise<Result> {
   const o = await ownerOnly();

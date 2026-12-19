@@ -1,4 +1,5 @@
 import { DEMO_MSG, inDemo } from "@/lib/demo";
+import { notifyProduct } from "./notify";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/db/service";
 import { todayLima } from "@/lib/news";
@@ -231,7 +232,8 @@ export async function applyServicePaid(db: SupabaseClient, p: Paid, charge?: Cul
 
 /**
  * Un cargo de la cuenta de la plataforma que confirma Culqi (webhook) o que alguien revisó en Shopin.
- * Solo acepta cargos de planes (metadata canal = <producto>-plan: shopin-plan, qoti-plan, …) con su intento, aprobados y en soles.
+ * Solo acepta cargos de planes (metadata canal = <producto>-plan: shopin-plan, qoti-plan, …) con su intento, aprobados y en la
+ * moneda del intento (soles en Shopin; soles o dólares en los productos del hub).
  */
 export async function settleCharge(db: SupabaseClient, chargeId: string, actor: string | null = null, note: string | null = null): Promise<{ ok: true; paid: Paid } | { ok: false; message: string }> {
   const k = await platformCulqi(db);
@@ -246,14 +248,18 @@ export async function settleCharge(db: SupabaseClient, chargeId: string, actor: 
   const product = canal[1];
   const attempt = Number(charge.metadata?.attempt);
   if (!chargeSucceeded(charge)) return { ok: false, message: "Culqi dice que ese cobro no se aprobó." };
-  if ((charge.currency_code ?? charge.currency ?? "PEN") !== "PEN") return { ok: false, message: "El cobro no está en soles." };
   if ((charge.amount_refunded ?? 0) > 0) return { ok: false, message: "Ese cobro tiene una devolución: revísalo a mano." };
-  const { data: row } = await db.from("billing_charges").select("product").eq("id", attempt).maybeSingle();
+  const { data: row } = await db.from("billing_charges").select("*").eq("id", attempt).maybeSingle();
   if (!row || (row.product ?? "shopin") !== product) return { ok: false, message: "El intento del cobro no corresponde a ese producto." };
+  // La moneda de Culqi tiene que ser la del intento (antes de 0056 no hay columna: soles).
+  const currency = charge.currency_code ?? charge.currency ?? "PEN";
+  const expected = (row.currency as string | undefined) ?? "PEN";
+  if (currency !== expected) return { ok: false, message: `El cobro está en ${currency} y el intento en ${expected}.` };
   try {
-    const paid = await confirmPaid(db, attempt, charge.id, charge.amount / 100, actor, note);
-    // Solo Shopin aplica el plan aquí; los otros productos leen el estado del cobro en el hub.
+    const paid = await confirmPaid(db, attempt, charge.id, charge.amount / 100, actor, note, row.currency ? currency : undefined);
+    // Solo Shopin aplica el plan aquí; a los otros productos se les avisa (si tienen notify_url) y además pueden consultar.
     if (product === "shopin") await applyPaid(db, paid, charge);
+    else if (paid.transitioned) await notifyProduct(db, product, { event: "charge.paid", attempt, chargeId: charge.id, invoiceId: paid.invoice_id });
     return { ok: true, paid };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "No se pudo registrar." };
@@ -270,6 +276,8 @@ export async function voidAttempt(db: SupabaseClient, attempt: number, actor: st
     .select("id");
   if (error) return { ok: false, message: error.message };
   if (!data?.length) return { ok: false, message: "Ese intento ya no está por confirmar." };
+  const { data: row } = await db.from("billing_charges").select("product").eq("id", attempt).maybeSingle();
+  if (row?.product && row.product !== "shopin") await notifyProduct(db, row.product as string, { event: "charge.void", attempt });
   return { ok: true };
 }
 

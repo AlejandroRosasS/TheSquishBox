@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendTeamEmail } from "@/lib/team/email";
 import { SHOPIN_NAME } from "@/lib/shopin/mode";
-import { soles } from "@/lib/plans";
+import { money } from "@/lib/billing/currency";
 import { noticeRetryDue, type ReceiptType } from "./rules";
 
 /**
@@ -50,6 +50,8 @@ export type Paid = {
   period_start: string;
   period_end: string;
   amount: number;
+  /** PEN o USD (0056); antes de la migración no viene y es PEN. */
+  currency?: string;
   live: boolean;
 };
 
@@ -57,8 +59,10 @@ export type Paid = {
  * Marca pagado el intento `attempt` con el cobro `chargeId` de Culqi y deja su comprobante pendiente.
  * Idempotente: repetirlo (o que llegue a la vez por dos vías) no crea nada nuevo.
  */
-export async function confirmPaid(db: SupabaseClient, attempt: number, chargeId: string, amount: number, actor: string | null = null, note: string | null = null): Promise<Paid> {
-  const { data, error } = await db.rpc("billing_charge_paid", { p_attempt: attempt, p_charge_id: chargeId, p_amount: amount, p_actor: actor, p_note: note });
+export async function confirmPaid(db: SupabaseClient, attempt: number, chargeId: string, amount: number, actor: string | null = null, note: string | null = null, currency?: string): Promise<Paid> {
+  // La moneda solo viaja si se sabe (cobros del hub y webhook): la base la compara con la del intento (0056).
+  const args = { p_attempt: attempt, p_charge_id: chargeId, p_amount: amount, p_actor: actor, p_note: note, ...(currency ? { p_currency: currency } : {}) };
+  const { data, error } = await db.rpc("billing_charge_paid", args);
   if (error || !data) throw new Error(`billing_charge_paid: ${error?.message ?? "sin respuesta"}`);
   const p = data as Paid;
   if (p.invoice_new) {
@@ -73,6 +77,7 @@ type InvoiceRow = {
   tenant_id: string | null;
   product: string;
   live: boolean;
+  currency: string;
   doc_type: ReceiptType;
   customer: { docType?: string; doc?: string; name?: string; address?: string; email?: string };
   description: string;
@@ -108,7 +113,7 @@ export async function sendInvoiceNotice(db: SupabaseClient, invoiceId: number, f
     await db.from("billing_invoices").update({ notice_status: "failed", notice_error: message.slice(0, 300) }).eq("id", invoiceId);
     return { ok: false as const, message };
   };
-  const { data: inv } = await db.from("billing_invoices").select("id, tenant_id, product, live, doc_type, customer, description, amount, base, igv, paid_at, charge_id").eq("id", invoiceId).maybeSingle();
+  const { data: inv } = await db.from("billing_invoices").select("id, tenant_id, product, live, currency, doc_type, customer, description, amount, base, igv, paid_at, charge_id").eq("id", invoiceId).maybeSingle();
   if (!inv) return fail("No existe el comprobante.");
   const r = inv as InvoiceRow;
   const to = await recipients(db, r.live);
@@ -118,10 +123,10 @@ export async function sendInvoiceNotice(db: SupabaseClient, invoiceId: number, f
     ? await db.from("tenants").select("name").eq("id", r.tenant_id).maybeSingle()
     : { data: { name: [r.customer?.name || "cliente", r.product === "shopin" ? "" : `(${r.product})`].filter(Boolean).join(" ") } };
   const test = r.live ? "" : "PRUEBA (no emitir) · ";
-  const subject = `${test}Comprobante por emitir: ${r.doc_type === "factura" ? "Factura" : "Boleta"} ${soles(Number(r.amount))} · ${t?.name ?? "marca"}`;
+  const subject = `${test}Comprobante por emitir: ${r.doc_type === "factura" ? "Factura" : "Boleta"} ${money(Number(r.amount), r.currency)} · ${t?.name ?? "marca"}`;
   const lines = [
     r.live ? `${r.product === "shopin" ? "Shopin" : `El hub de cobros (${r.product})`} confirmó un cobro de suscripción y falta emitir su comprobante en SUNAT SOL.` : "Es un cobro en MODO PRUEBA de Culqi: NO lo emitas en SOL.",
-    `${r.doc_type === "factura" ? "Factura" : "Boleta"} por ${soles(Number(r.amount))} (IGV incluido) · ${t?.name ?? "marca"}. Los datos del cliente están en Shopin.`,
+    `${r.doc_type === "factura" ? "Factura" : "Boleta"} por ${money(Number(r.amount), r.currency)} (IGV incluido) · ${t?.name ?? "marca"}. Los datos del cliente están en Shopin.`,
     "Antes de entrar a SOL, abre el caso y toca «Tomar para emitir en SOL». Si Shopin no te da la reserva, no lo emitas: alguien más ya lo está emitiendo.",
   ];
   let ok = true;

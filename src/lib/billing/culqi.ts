@@ -104,12 +104,12 @@ export type PlanCharge =
   | { kind: "unknown"; message: string };
 
 /** Cobra a la tarjeta guardada. Sin 3DS posible (cobro automático): si el banco lo pide, cuenta como rechazo. */
-export async function chargeCard(k: PlatformCulqi, o: { cardId: string; email: string; amount: number; description: string; metadata: Record<string, string> }): Promise<PlanCharge> {
+export async function chargeCard(k: PlatformCulqi, o: { cardId: string; email: string; amount: number; currency?: "PEN" | "USD"; description: string; metadata: Record<string, string> }): Promise<PlanCharge> {
   let r: Awaited<ReturnType<typeof call<CulqiCharge>>>;
   try {
     r = await call<CulqiCharge>(k, "POST", "/charges", {
       amount: Math.round(o.amount * 100),
-      currency_code: "PEN",
+      currency_code: o.currency ?? "PEN",
       email: o.email,
       source_id: o.cardId,
       description: o.description.slice(0, 80),
