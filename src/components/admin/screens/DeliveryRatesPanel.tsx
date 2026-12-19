@@ -5,16 +5,17 @@ import { zoneErrors, type DeliveryMode, type DeliveryZone } from "@/lib/delivery
 import { useAdmin } from "../AdminContext";
 import { Switch } from "../AdminPage";
 import { AIInfo } from "../AdminIcons";
-import { useDeliveryZones } from "../AdminDelivery";
+import { useDeliveryZones, type DeliveryState } from "../AdminDelivery";
 import { useDb } from "../DbContext";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Admin › Ajustes › Tarifas de delivery: precio fijo o «a coordinar» por distrito, costo promedio y activo. */
-export function DeliveryRatesPanel() {
+export function DeliveryRatesPanel({ state }: { state?: DeliveryState } = {}) {
   const { toast } = useAdmin();
   const db = useDb();
-  const { zones, save } = useDeliveryZones();
+  const own = useDeliveryZones();
+  const { zones, save } = state ?? own;
   const [edit, setEdit] = useState<DeliveryZone[] | null>(null);
   const [newD, setNewD] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,7 +45,7 @@ export function DeliveryRatesPanel() {
       <div className="a-card-h" style={{ flexWrap: "wrap" }}>
         <div className="stack g1">
           <h2 className="a-h2" id="aj-rates">Tarifas de delivery</h2>
-          <p className="a-cap">Por distrito: <b>precio fijo</b> (se cobra en la compra) o <b>a coordinar</b> (la tienda muestra «A coordinar», el total va sin delivery y acuerdas el costo por WhatsApp; puedes anotar el courier, ej. Olva). Los distritos inactivos no aparecen en la tienda. Si no entregas el mismo día, pon los días mínimos de anticipación en Textos › Envíos y cambios.</p>
+          <p className="a-cap">Por distrito: <b>precio fijo</b> (se cobra en la compra) o <b>a coordinar</b> (la tienda muestra «A coordinar», el total va sin delivery y acuerdas el costo por WhatsApp; puedes anotar el courier, ej. Olva). Los distritos inactivos no aparecen en la tienda. <b>Días de entrega</b> (opcional): para zonas que tardan más que tu anticipación general, ej. «2» o «3 a 5» para provincias; vacío = la general.</p>
         </div>
         <button className="a-btn sm" type="button" onClick={() => setNewD("")}>+ Agregar distrito</button>
       </div>
@@ -64,7 +65,7 @@ export function DeliveryRatesPanel() {
           <button className="a-btn ghost sm" type="button" onClick={() => setNewD(null)}>Cancelar</button>
         </form>
       )}
-      <div className="rate zone head"><span>Distrito</span><span>Tipo</span><span>Cobro / courier</span><span>Costo promedio</span><span>Margen</span><span>Activo</span></div>
+      <div className="rate zone head"><span>Distrito</span><span>Tipo</span><span>Cobro / courier</span><span>Costo promedio</span><span>Días de entrega</span><span>Margen</span><span>Activo</span></div>
       {list.map((z, i) => {
         const coord = z.mode === "coordinate";
         const fee = parseFloat(z.fee), cost = parseFloat(z.cost);
@@ -93,6 +94,7 @@ export function DeliveryRatesPanel() {
               )}
             </div>
             <div><span className="m-lbl">Costo</span><div className="a-prefix"><span>S/</span><input inputMode="decimal" value={z.cost} onChange={(e) => setZone(i, { cost: e.target.value })} aria-label={`Costo ${z.name}`} /></div></div>
+            <div><span className="m-lbl">Días de entrega</span><input className="a-input" value={z.days ?? ""} onChange={(e) => setZone(i, { days: e.target.value })} placeholder="General" aria-label={`Días de entrega ${z.name} (opcional)`} style={{ minHeight: 38, fontSize: 14 }} /></div>
             <span className="mg a-cap" style={{ fontWeight: 700, color: coord || !has ? undefined : m >= 0 ? "#1F6B35" : "#B42318" }}>
               {!z.on ? "No aparece" : coord ? "A coordinar" : has ? `${m >= 0 ? "+" : "−"} S/ ${Math.abs(m)}` : "—"}
             </span>

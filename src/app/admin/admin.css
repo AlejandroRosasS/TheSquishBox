@@ -382,7 +382,7 @@ html:has(.adm), body:has(.adm) { background: #F5F5F2; }
 /* Ajustes › Medios de pago: comisión %, fijo, ejemplo y si descuenta IGV. */
 .rate.fee { grid-template-columns: minmax(0, 1.3fr) 110px 130px 160px 64px; }
 /* Ajustes › Tarifas de delivery: tipo (precio fijo / a coordinar), cobro, costo, margen y activo. */
-.rate.zone { grid-template-columns: minmax(0, 1.2fr) 150px 130px 130px 90px 52px; }
+.rate.zone { grid-template-columns: minmax(0, 1.2fr) 150px 130px 130px 100px 90px 52px; }
 .rate.zone .a-select { min-height: 44px; padding-block: 6px; font-size: 14px; }
 .rate.off .tp { opacity: .5; }
 .fee-igv { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; align-items: center; padding: 16px 20px; border-bottom: 1px solid #E2E3DD; }
@@ -1013,14 +1013,66 @@ button.a-tr.inv-row:focus-visible { outline: 3px solid var(--a-focus); outline-o
 .a-link { background: none; border: 0; padding: 0; font: inherit; color: var(--a-blue); text-decoration: underline; cursor: pointer; }
 .kb-archive { padding: 4px 2px; }
 
-/* Ajustes › Días sin atención o sin entregas */
-.blk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: end; padding-bottom: 12px; border-bottom: 1px dashed var(--a-border); }
-.blk-row > .a-field:nth-child(3), .blk-row > .a-field:nth-child(4) { grid-column: 1 / -1; }
-.blk-row > button { justify-self: start; min-height: 44px; }
-@media (min-width: 980px) {
-  .blk-row { grid-template-columns: 160px 160px 210px 1fr auto; }
-  .blk-row > .a-field:nth-child(3), .blk-row > .a-field:nth-child(4) { grid-column: auto; }
+/* Ajustes › Entregas y cambios */
+.ship-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ship-tile { gap: 2px; padding: 12px 14px; }
+.ship-tile b { font-size: 16px; }
+.ship-tile.warn { background: #FFF7E6; border-color: #F5C26B; }
+.ship-cols { display: grid; gap: 16px; align-items: start; }
+.ship-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.ship-day { width: 44px; height: 44px; border-radius: 99px; border: 1px solid var(--a-border-2); background: var(--a-surface); color: var(--a-text-2); font: inherit; font-weight: 700; cursor: pointer; }
+.ship-day.on { background: var(--a-text); border-color: var(--a-text); color: var(--a-surface); }
+.ship-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 4px 0 12px; border-radius: 99px; border: 1px solid var(--a-border-2); background: var(--a-surface); font-size: 14px; font-weight: 600; }
+.ship-chip > button { min-width: 32px; min-height: 32px; border: 0; background: none; border-radius: 99px; font-size: 18px; line-height: 1; color: var(--a-text-2); cursor: pointer; }
+.ship-chip > button:hover { background: var(--a-sunken); }
+.ship-chip.soft { padding: 0 12px; min-height: 30px; background: var(--a-sunken); border-color: transparent; font-weight: 500; font-size: 13px; }
+.ship-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.zone-grp { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; align-items: start; padding: 12px 20px; border-top: 1px solid var(--a-border); }
+.zone-grp > b { padding-top: 5px; }
+.zone-grp > span:last-child:empty { display: none; }
+.zone-grp > span:last-child { grid-column: 2; }
+.ship-details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.ship-details > summary::-webkit-details-marker { display: none; }
+.ship-details > summary::after { content: "›"; margin-left: auto; font-size: 20px; transition: transform .15s; }
+.ship-details[open] > summary::after { transform: rotate(90deg); }
+.ship-bar { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 14px; background: var(--a-surface); border: 1px solid var(--a-border-2); box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+@media (min-width: 760px) {
+  .ship-sum { grid-template-columns: repeat(4, 1fr); }
+  .ship-grid { grid-template-columns: 1fr 1fr; }
 }
+@media (min-width: 980px) {
+  .ship-cols { grid-template-columns: minmax(0, 1fr) 340px; }
+  .ship-cols > aside { position: sticky; top: 16px; }
+  .ship-cols.wide { grid-template-columns: minmax(0, 1fr); }
+  .ship-cols.wide > aside { position: static; max-width: 420px; }
+}
+/* Días libres en calendario */
+.cal { display: flex; flex-direction: column; gap: 8px; }
+.cal-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-h .a-btn { min-width: 44px; min-height: 44px; font-size: 18px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-dow { text-align: center; font-size: 12px; font-weight: 700; color: var(--a-text-2); padding: 2px 0; }
+.cal-day { aspect-ratio: 1; min-height: 40px; border-radius: 10px; border: 1px solid transparent; background: var(--a-surface); font: inherit; font-size: 14px; font-weight: 600; color: var(--a-text); cursor: pointer; }
+.cal-day:hover:not(:disabled) { border-color: var(--a-border-2); }
+.cal-day:disabled { color: var(--a-border-2); cursor: default; }
+.cal-day.rest { background: var(--a-sunken); color: var(--a-text-2); }
+.cal-day.today { border-color: var(--a-text); }
+.cal-day.sel { box-shadow: 0 0 0 2px var(--a-blue); }
+.cal-day.k-closed, .cal-legend i.k-closed { background: #FDE2E1; color: #912018; }
+.cal-day.k-noShipping, .cal-legend i.k-noShipping { background: #FEF0C7; color: #93370D; }
+.cal-day.k-noDelivery, .cal-legend i.k-noDelivery { background: #DCEBFF; color: #1849A9; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.cal-edit { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--a-sunken); }
+.cal-kind { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; min-height: 44px; padding: 6px 0; cursor: pointer; }
+.cal-kind input { width: 18px; height: 18px; margin-top: 2px; }
+.cal-kind > span { display: flex; flex-direction: column; }
+.cal-chip { padding-left: 0; }
+.cal-chip.k-closed { border-color: #F7B4AE; }
+.cal-chip.k-noShipping { border-color: #F5C26B; }
+.cal-chip.k-noDelivery { border-color: #9DC2FF; }
+.ship-chip > .cal-chip-main { border: 0; background: none; font: inherit; font-size: 13px; line-height: 1.25; min-height: 36px; padding: 4px 4px 4px 12px; cursor: pointer; text-align: left; color: var(--a-text); }
 .srv-pack-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .srv-pack-list li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; border-top: 1px solid var(--a-border); padding-top: 4px; }
 .srv-packs { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
