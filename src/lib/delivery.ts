@@ -12,7 +12,34 @@
  */
 
 export type DeliveryMode = "fixed" | "coordinate";
-export type DeliveryZone = { name: string; mode: DeliveryMode; fee: string; cost: string; on: boolean; /** Courier que usa la marca para esa zona (ej. «Olva»). */ courier?: string };
+export type DeliveryZone = {
+  name: string; mode: DeliveryMode; fee: string; cost: string; on: boolean;
+  /** Courier que usa la marca para esa zona (ej. «Olva»). */ courier?: string;
+  /** Días de entrega de esa zona, como lo escribe la marca: «2» o «3 a 5». Vacío = la anticipación general. */ days?: string;
+};
+
+/** Días mínimo y máximo de una zona (desde la compra). */
+export type ZoneDays = { min: number; max: number };
+
+/** «2» → 2 a 2; «3 a 5», «3-5», «3 – 5» → 3 a 5. Vacío o raro = null (usa la anticipación general). Tope 60. */
+export function parseZoneDays(text: string | undefined): ZoneDays | null {
+  const nums = (text ?? "").match(/\d+/g)?.slice(0, 2).map((n) => Math.min(60, parseInt(n, 10)));
+  if (!nums?.length) return null;
+  const [a, b = a] = nums;
+  return { min: Math.min(a, b), max: Math.max(a, b) };
+}
+
+/** Días por zona que lee el checkout: solo las zonas activas que los tienen. */
+export function zoneDaysFrom(zones: DeliveryZone[]): Record<string, ZoneDays> {
+  const out: Record<string, ZoneDays> = {};
+  for (const z of zones) {
+    const d = parseZoneDays(z.days);
+    if (z.on && z.name.trim() && d) out[z.name.trim()] = d;
+  }
+  return out;
+}
+
+const daysText = (d: ZoneDays | undefined) => (!d ? "" : d.min === d.max ? String(d.min) : `${d.min} a ${d.max}`);
 
 const num = (v: string) => {
   const n = parseFloat(v.replace(",", "."));
@@ -23,12 +50,13 @@ const isZone = (z: unknown): z is DeliveryZone =>
   !!z && typeof z === "object" && typeof (z as DeliveryZone).name === "string" && ((z as DeliveryZone).mode === "fixed" || (z as DeliveryZone).mode === "coordinate");
 
 /** Lista del admin: la guardada o, si aún no hay, la que sale de las tarifas publicadas (`null` = a coordinar). */
-export function zonesFrom(saved: unknown, rates: Record<string, number | null>, costs: Record<string, number> = {}, couriers: Record<string, string> = {}): DeliveryZone[] {
+export function zonesFrom(saved: unknown, rates: Record<string, number | null>, costs: Record<string, number> = {}, couriers: Record<string, string> = {}, zoneDays: Record<string, ZoneDays> = {}): DeliveryZone[] {
   if (Array.isArray(saved) && saved.length && saved.every(isZone)) {
-    return saved.map((z) => ({ name: z.name, mode: z.mode, fee: String(z.fee ?? ""), cost: String(z.cost ?? ""), on: z.on !== false, courier: typeof z.courier === "string" ? z.courier : "" }));
+    return saved.map((z) => ({ name: z.name, mode: z.mode, fee: String(z.fee ?? ""), cost: String(z.cost ?? ""), on: z.on !== false, courier: typeof z.courier === "string" ? z.courier : "", days: typeof z.days === "string" ? z.days : daysText(zoneDays[z.name]) }));
   }
   return Object.entries(rates).map(([name, fee]) => ({
     courier: couriers[name] ?? "",
+    days: daysText(zoneDays[name]),
     name,
     mode: fee === null ? "coordinate" : "fixed",
     fee: fee === null ? "" : String(fee),

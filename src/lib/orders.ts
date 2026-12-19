@@ -12,8 +12,8 @@ export type Order = {
   createdAt: string;
   customer: { name: string; phone: string; email: string };
   shipping:
-    | { type: "delivery"; address: string; district: string; reference: string; date: string; recipient: string; gift: string; courier?: string }
-    | { type: "pickup"; date: string; local?: PickupLocal };
+    | { type: "delivery"; address: string; district: string; reference: string; date: string; /** Franja elegida (si la marca tiene franjas), ej. «10 a. m. – 1 p. m.». */ time?: string; recipient: string; gift: string; courier?: string }
+    | { type: "pickup"; date: string; time?: string; local?: PickupLocal };
   doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string };
   payment: { method: string };
   lines: OrderLine[];

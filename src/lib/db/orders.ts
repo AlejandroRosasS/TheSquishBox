@@ -25,8 +25,8 @@ export type PlaceOrderInput = {
   /** `marketing`: el cliente marcó «quiero recibir promociones» (sin la casilla, no va). */
   customer: { name: string; phone: string; email: string; marketing?: boolean; doc: { type: "boleta"; dni: string } | { type: "factura"; ruc: string; razon: string } };
   delivery:
-    | { mode: "delivery"; address: string; district: string; reference: string; date: string; recipient: string }
-    | { mode: "pickup"; date: string; local?: PickupLocal };
+    | { mode: "delivery"; address: string; district: string; reference: string; date: string; time?: string; recipient: string }
+    | { mode: "pickup"; date: string; time?: string; local?: PickupLocal };
   payment_method: string;
   gift_message: string;
 };
@@ -233,7 +233,7 @@ export function toAdminOrder(r: OrderRow, events: EventRow[], catalog: { product
     district: pickup ? (local ? `Recojo · ${local.name}` : "Recojo") : str(d.district),
     address: pickup ? local?.address ?? "" : str(d.address),
     reference: pickup ? "" : str(d.reference),
-    date: dayLabel(d.date),
+    date: [dayLabel(d.date), str(d.time)].filter(Boolean).join(" · "),
     doc: docLabel(c.doc),
     deliveryFee: fee,
     ...(!pickup && r.delivery_fee == null ? { deliveryToAgree: true } : {}),

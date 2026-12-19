@@ -37,7 +37,7 @@ const days = (min: number, max: number): Ld => ({ "@type": "QuantitativeValue", 
 /**
  * Envío de la oferta (Google: shippingDetails). Merchant Center no admite zonas dentro de Perú: va UNA tarifa para el país.
  * Google pide que no sea menor que la del checkout (si no es exacta, sobreestimar), así que se usa la que la marca puso en
- * Textos › Envíos y cambios o, si está en 0, la MÁS ALTA de los distritos activos con precio fijo. Sin ninguna, no se publica.
+ * Ajustes › Entregas y cambios o, si está en 0, la MÁS ALTA de los distritos activos con precio fijo. Sin ninguna, no se publica.
  */
 export function shippingLd(bundle: TenantBundle): Ld | undefined {
   const { tenant, storefront } = bundle;
@@ -70,7 +70,7 @@ function feesLd(bundle: TenantBundle, kind: ReturnFeeKind, amount: number, prefi
 
 /**
  * Política de cambios (Google: hasMerchantReturnPolicy), con el link a la página Cambios y devoluciones.
- * Sale de Admin › Textos › Envíos y cambios. Va igual en la tienda (OnlineStore) y en cada oferta.
+ * Sale de Admin › Ajustes › Entregas y cambios. Va igual en la tienda (OnlineStore) y en cada oferta.
  * - `returnFees` siempre va (Google lo marca como faltante si no está). Es el costo por defecto.
  * - Cambios por fallas: `itemDefectReturnFees` (puede ser gratis aunque el resto lo pague el cliente).
  * - Cambios por arrepentimiento: `customerRemorseReturnFees`, solo si la marca los acepta. Schema.org no tiene un valor

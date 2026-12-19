@@ -321,6 +321,10 @@ export type Storefront = {
     defaultDistrict: string;
     /** Días sin atención o sin entregas (Admin › Ajustes › Delivery). Ver src/lib/blockedDays.ts. */
     blockedDays?: import("./blockedDays").BlockedDay[];
+    /** Días de entrega por zona (Editar tarifas › Días de entrega). Ver src/lib/delivery.ts. */
+    deliveryDays?: Record<string, import("./delivery").ZoneDays>;
+    /** Días de la semana, franjas y hora de corte (Ajustes › Entregas y cambios). Ver src/lib/schedule.ts. */
+    schedule?: Partial<import("./schedule").Schedule>;
   };
   /** Envíos y cambios para Google y las páginas legales (ver src/lib/policies.ts). */
   policies?: Partial<import("./policies").Policies>;

@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { dataKey, usePersisted } from "@/lib/admin/storage";
+import { useEffect, useRef, useState } from "react";
 import { useAdmin } from "../AdminContext";
-import { AdminPage, DemoNote, Switch } from "../AdminPage";
+import { AdminPage, Switch } from "../AdminPage";
 import { AIChevron } from "../AdminIcons";
 import { CulqiSettings } from "../CulqiSettings";
 import { IgConnectionRow } from "../IgConnectionRow";
@@ -13,20 +12,17 @@ import { CustomPagesSettings } from "../CustomPagesSettings";
 import { SubscriptionPanel } from "../SubscriptionPanel";
 import { useRole } from "../useRole";
 import { PaymentFeesPanel } from "./PaymentFeesPanel";
-import { DeliveryRatesPanel } from "./DeliveryRatesPanel";
-import { BlockedDaysPanel } from "./BlockedDaysPanel";
+import { ShippingSettings } from "./ShippingSettings";
 import { useInventory } from "../AdminInventory";
 import { useToday } from "@/lib/useToday";
 import { useTextsDraft } from "./useTextsDraft";
 import { businessOf, isPlaceholder } from "@/lib/legal";
 import { AiTip } from "../ai/AiTip";
 
-type Settings = { pickup: { on: boolean; point: string; hours: string } };
-
 const TABS = [
   { id: "empresa", label: "Datos de empresa" },
   { id: "conexiones", label: "Conexiones" },
-  { id: "delivery", label: "Delivery y días libres" },
+  { id: "delivery", label: "Entregas y cambios" },
   { id: "pagos", label: "Comisiones e IGV" },
   { id: "modulos", label: "Módulos" },
   { id: "suscripcion", label: "Suscripción" },
@@ -53,8 +49,6 @@ function FullSettings() {
   // Lo publicado (o el borrador) de Textos, para mostrar los datos de la empresa al día.
   const { bundle: live } = useTextsDraft();
   const biz = businessOf(tenant, live.storefront);
-  const initial: Settings = useMemo(() => ({ pickup: { on: true, point: "", hours: "" } }), []);
-  const [s, setS] = usePersisted<Settings>(dataKey(tenant.slug, "settings"), initial);
   // Tab activo: se refleja en el hash (#delivery) para poder enlazarlo y volver con «Atrás».
   const [tab, setTab] = useState<TabId>("empresa");
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({ empresa: null, conexiones: null, delivery: null, pagos: null, modulos: null, suscripcion: null });
@@ -96,7 +90,7 @@ function FullSettings() {
 
   return (
     <AdminPage title="Ajustes">
-      <div className="a-head"><div className="stack g1"><h1 className="a-h1">Ajustes</h1><p className="a-sub">Datos de la empresa, conexiones, tarifas de delivery y días libres, comisiones e IGV, y módulos.</p></div></div>
+      <div className="a-head"><div className="stack g1"><h1 className="a-h1">Ajustes</h1><p className="a-sub">Datos de la empresa, conexiones, entregas (días, horarios, tarifas, días libres y cambios), comisiones e IGV, y módulos.</p></div></div>
       <div className="ai-tips"><AiTip kind="policies" label="Revisar mis políticas" busyLabel="Revisando tus políticas…" what="Tu Asesor IA revisa tus políticas de envío, cambios y pagos: lo que está confuso, lo que falta y lo que puede traerte reclamos, con el texto sugerido." /></div>
       <nav className="only-m stack g2" aria-label="Más secciones">
         {more.map((m) => <Link key={m.href} className="a-btn block" href={m.href} style={{ justifyContent: "space-between" }}>{m.label}<AIChevron size="sm" /></Link>)}
@@ -128,19 +122,7 @@ function FullSettings() {
         </section>
       </div>
       <div role="tabpanel" id="aj-panel-delivery" aria-labelledby="aj-tab-delivery" hidden={tab !== "delivery"}>
-        <section className="a-card flush" aria-labelledby="aj-rates">
-          <DeliveryRatesPanel />
-          <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12, background: "#FAFAF8" }}>
-            <div className="row between"><div><b>Recojo en punto de entrega acordado</b><p className="a-cap">Gratis para el cliente · se coordina por WhatsApp</p></div><Switch on={s.pickup.on} onChange={(v) => setS((x) => ({ ...x, pickup: { ...x.pickup, on: v } }))} label="Recojo activo" /></div>
-            <div className="a-grid2">
-              <div className="a-field"><label htmlFor="t-dir">Punto de entrega</label><input id="t-dir" className="a-input" placeholder="[Punto de entrega, ej.: estación o centro comercial]" value={s.pickup.point} onChange={(e) => setS((x) => ({ ...x, pickup: { ...x.pickup, point: e.target.value } }))} /></div>
-              <div className="a-field"><label htmlFor="t-hor">Horario de recojo</label><input id="t-hor" className="a-input" placeholder="Ej.: lun a sáb, 10 a. m. – 6 p. m." value={s.pickup.hours} onChange={(e) => setS((x) => ({ ...x, pickup: { ...x.pickup, hours: e.target.value } }))} /></div>
-            </div>
-          </div>
-        </section>
-        <section className="a-card flush" aria-labelledby="aj-blocked" style={{ marginTop: 16 }}>
-          <BlockedDaysPanel />
-        </section>
+        <ShippingSettings />
       </div>
       <div role="tabpanel" id="aj-panel-pagos" aria-labelledby="aj-tab-pagos" hidden={tab !== "pagos"}>
         <PaymentFeesPanel />
@@ -172,7 +154,6 @@ function FullSettings() {
       <div role="tabpanel" id="aj-panel-suscripcion" aria-labelledby="aj-tab-suscripcion" hidden={tab !== "suscripcion"}>
         {tab === "suscripcion" && <SubscriptionPanel />}
       </div>
-      <DemoNote>El recojo (punto y horario) todavía se guarda solo en este navegador.</DemoNote>
     </AdminPage>
   );
 }

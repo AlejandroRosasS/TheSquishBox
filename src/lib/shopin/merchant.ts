@@ -53,7 +53,7 @@ async function storefrontOf(tenantId: string): Promise<Storefront | null> {
 const micros = (soles: number) => String(Math.round(soles * 1_000_000));
 const pen = (soles: number) => ({ amountMicros: micros(soles), currencyCode: "PEN" });
 
-/** Tarifa para Google: la de Textos › Envíos y cambios o la más alta de los distritos (como el feed y el JSON-LD). */
+/** Tarifa para Google: la de Ajustes › Entregas y cambios o la más alta de los distritos (como el feed y el JSON-LD). */
 function shippingRate(sf: Storefront): number | null {
   const p = policiesOf(sf);
   if (p.googleShippingRate > 0) return p.googleShippingRate;
@@ -116,7 +116,7 @@ export async function setupMerchant(b: Brand, developerEmail: string): Promise<M
   // 4. Envío: una sola tarifa para todo Perú (Merchant Center no admite zonas en Perú)
   const p = policiesOf(sf);
   const rate = shippingRate(sf);
-  if (rate == null) warnings.push("Envío: falta la tarifa (Textos › Envíos y cambios › Costo de envío para Google, o los distritos).");
+  if (rate == null) warnings.push("Envío: falta la tarifa (Ajustes › Entregas y cambios › Datos para Google, o los distritos).");
   else {
     const cur = await googleApi<{ etag?: string }>(SC, "GET", `${acc}/shippingSettings`);
     const sh = await googleApi(SC, "POST", `${acc}/shippingSettings:insert`, {

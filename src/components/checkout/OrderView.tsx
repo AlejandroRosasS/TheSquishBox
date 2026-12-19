@@ -73,7 +73,7 @@ export function OrderView({ id, demo }: { id: string; demo?: Order }) {
   const optIn = merchantId && order.customer.email && country
     ? { merchantId, orderId: order.id, email: order.customer.email, country, deliveryDate: estimatedDeliveryDate(order.createdAt, s.date, policiesOf(sf)), lang: googleLang(tenant.locale) }
     : null;
-  const dateText = s.date ? formatDate(s.date, { weekday: "short", day: "numeric", month: "short" }) : "";
+  const dateText = (s.date ? formatDate(s.date, { weekday: "short", day: "numeric", month: "short" }) : "").replace(/\.$/, "") + (s.time ? `, ${s.time}` : "");
 
   return (
     <>

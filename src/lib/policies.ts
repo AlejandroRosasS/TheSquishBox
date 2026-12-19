@@ -1,7 +1,7 @@
 import type { Storefront } from "./types";
 
 /**
- * Envíos y cambios de la marca (Admin › Textos › Envíos y cambios). Son la fuente de:
+ * Envíos y cambios de la marca (Admin › Ajustes › Entregas y cambios). Son la fuente de:
  * - los datos que Google lee de cada producto (shippingDetails y hasMerchantReturnPolicy del JSON-LD),
  * - las variables {deliveryDaysMin}, {deliveryDaysMax} y {returnDays} de las páginas Entregas y Cambios.
  * Días de preparación y de traslado en días hábiles; días de cambio en días calendario.

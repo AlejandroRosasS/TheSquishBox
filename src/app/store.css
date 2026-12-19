@@ -802,3 +802,19 @@ body.no-scroll { overflow: hidden; }
   .bk-day { min-height: 68px; }
   .bk-sum { order: -1; }
 }
+
+/* Checkout: días y franjas que puede elegir el cliente (Ajustes › Entregas y cambios) */
+.day-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 760px) { .day-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.day-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64px; padding: 6px 2px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; line-height: 1.15; }
+.day-opt .d-w { font-size: 12px; font-weight: 700; }
+.day-opt .d-n { font-size: 18px; font-weight: 800; }
+.day-opt .d-t { font-size: 10px; font-weight: 700; min-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.day-opt.on { border: 2px solid var(--primary); background: var(--primary); color: var(--on-primary); }
+.day-opt.on .d-t { color: var(--on-primary); }
+.day-opt.off { border-style: dashed; background: transparent; color: var(--text-2); cursor: not-allowed; }
+.day-opt.off .d-n { text-decoration: line-through; }
+.day-opt:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.slot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.slot-opt { justify-content: center; font-weight: 700; min-height: 52px; text-align: center; }
+.link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--primary); text-decoration: underline; cursor: pointer; }

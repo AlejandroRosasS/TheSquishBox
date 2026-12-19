@@ -14,7 +14,7 @@ import { absoluteFrom } from "@/lib/basePath";
 
 /**
  * Costo de envío que se le informa a Google: una sola tarifa para todo el país (Merchant Center no admite zonas en Perú).
- * La de Textos › Envíos y cambios o, en 0, la MÁS ALTA de los distritos activos con precio fijo (Google pide no informar
+ * La de Ajustes › Entregas y cambios o, en 0, la MÁS ALTA de los distritos activos con precio fijo (Google pide no informar
  * menos de lo que cobra el checkout). null = no hay ninguna tarifa fija: no se informa envío.
  */
 export function googleShippingRate(bundle: TenantBundle): number | null {
@@ -147,7 +147,7 @@ const MIN_DESCRIPTION = 50;
  */
 export function catalogDiagnosis(bundle: TenantBundle): { store: Issue[]; products: { id: string; name: string; issues: Issue[] }[] } {
   const store: Issue[] = [];
-  if (googleShippingRate(bundle) == null) store.push({ level: "warn", text: "Sin costo de envío para Google: completa los distritos o el «Costo de envío para Google» en Textos › Envíos y cambios." });
+  if (googleShippingRate(bundle) == null) store.push({ level: "warn", text: "Sin costo de envío para Google: completa los distritos o el «Costo de envío para Google» en Ajustes › Entregas y cambios." });
   if (!bundle.tenant.domain) store.push({ level: "error", text: "La marca no tiene dominio: Google necesita links completos." });
   const products = visibleProducts(bundle.catalog).map((p) => {
     const issues: Issue[] = [];

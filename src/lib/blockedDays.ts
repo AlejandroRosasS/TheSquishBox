@@ -1,4 +1,5 @@
 import type { Storefront } from "./types";
+import type { Schedule } from "./schedule";
 
 /**
  * Días en que la marca se toma un respiro (Admin › Ajustes › Delivery › Días sin atención o sin entregas).
@@ -102,4 +103,52 @@ export function rangeLabel(b: Pick<BlockedDay, "from" | "to">): string {
   if (b.from === b.to) return `${a.d} de ${a.m}`;
   if (a.y === z.y && a.m === z.m) return `del ${a.d} al ${z.d} de ${z.m}`;
   return `del ${a.d} de ${a.m} al ${z.d} de ${z.m}`;
+}
+
+/* ── Días que puede elegir el cliente en el checkout ── */
+
+/** AAAA-MM-DD + n días, al mediodía UTC. */
+const addDaysIso = (day: string, n: number) => {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Qué días puede elegir el cliente en el checkout, juntando:
+ * - los días de la semana de la marca (Ajustes › Entregas y cambios),
+ * - los días libres (blockedDays),
+ * - y, en recojo en un local, lo que diga ese local (`extra`, ej. cerrado los domingos).
+ */
+export type DayOption = { day: string; ok: boolean; /** Por qué no se puede (corto, para el botón). */ reason: string; /** Motivo largo para el mensaje. */ why: string };
+
+/** Desde qué día se cuenta la anticipación: hoy o, pasada la hora de corte, mañana. */
+export function countFrom(today: string, nowTime: string, cutoff: string): string {
+  return cutoff && nowTime >= cutoff ? addDaysIso(today, 1) : today;
+}
+
+export function dayOption(day: string, mode: ShipMode, schedule: Schedule, blocked: BlockedDay[], extra?: (day: string) => string | null): DayOption {
+  const b = shippingBlockOn(blocked, day, mode);
+  if (b) {
+    const short = b.kind === "closed" ? "Cerrado" : b.note && b.note.length <= 12 ? b.note : "No hay";
+    return { day, ok: false, reason: short, why: b.note || (b.kind === "closed" ? "no atendemos" : "") };
+  }
+  if (!schedule[mode].days[(new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7]) return { day, ok: false, reason: "No hay", why: "" };
+  const x = extra?.(day);
+  if (x) return { day, ok: false, reason: "Cerrado", why: x };
+  return { day, ok: true, reason: "", why: "" };
+}
+
+/** `count` días seguidos desde `from` (incluido), cada uno con si se puede elegir. */
+export function dayOptions(from: string, count: number, mode: ShipMode, schedule: Schedule, blocked: BlockedDay[], extra?: (day: string) => string | null): DayOption[] {
+  return Array.from({ length: count }, (_, i) => dayOption(addDaysIso(from, i), mode, schedule, blocked, extra));
+}
+
+/** Primer día que se puede elegir desde `from` (hasta 120 días). null = ninguno (todo apagado). */
+export function firstOpenDay(from: string, mode: ShipMode, schedule: Schedule, blocked: BlockedDay[], extra?: (day: string) => string | null): string | null {
+  for (let i = 0; i < 120; i++) {
+    const d = addDaysIso(from, i);
+    if (dayOption(d, mode, schedule, blocked, extra).ok) return d;
+  }
+  return null;
 }
