@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { PLAN_IDS, type PlanId } from "@/lib/plans";
 
 /**
- * Enlace a la página de pago de Shopin (shopin.prep4sales.com/app/pagar).
+ * Enlace a la página de pago de Shopin (www.prep4sales.com/shopin/pagar).
  *
  * Por qué existe: el plan lo cobra Prep4Sales con SU cuenta de Culqi, y la pasarela exige que se cobre
  * desde la URL afiliada. El panel de cada marca vive en el dominio de la marca, así que el botón «Pagar»

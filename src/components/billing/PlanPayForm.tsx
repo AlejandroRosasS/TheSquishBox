@@ -29,7 +29,7 @@ export type PayActions = {
 /**
  * Formulario para pasar a un plan (o solo cambiar la tarjeta, con plan = null): muestra cuánto se cobra hoy,
  * pide la tarjeta con Culqi Checkout (cuenta de la plataforma) y resuelve 3DS si el banco lo pide.
- * Solo se usa en la página de pago de Shopin (/app/pagar): ver src/lib/billing/payLink.ts.
+ * Solo se usa en la página de pago de Shopin (/shopin/pagar): ver src/lib/billing/payLink.ts.
  */
 export function PlanPayForm({ plan, defaults, actions, onCancel, onDone, cancelLabel = "Cancelar" }: { plan: PlanId | null; defaults: PayDefaults; actions: PayActions; onCancel: () => void; onDone: (message: string) => void; cancelLabel?: string }) {
   const id = useId();

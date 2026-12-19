@@ -1,22 +1,33 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { readPayLink } from "@/lib/billing/payLink";
-import { ShopinLogo } from "@/components/shopin/ShopinLogo";
+import { SHOPIN_LOGOS, SHOPIN_LOGO_RATIO, shopinAssetUrl } from "@/lib/shopin/brand";
 import { PayScreen } from "./PayScreen";
 import type { PayDefaults } from "@/components/billing/PlanPayForm";
 import type { ReceiptData } from "@/lib/invoicing/rules";
 
-export const metadata: Metadata = { title: "Pago de tu plan" };
-export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Pago de tu plan · Shopin", robots: { index: false, follow: false } };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /**
- * Página de pago de Shopin: el único lugar donde se cobra el plan de una marca (la URL afiliada a Culqi).
+ * Página de pago de Shopin: el único lugar donde se cobra el plan de una marca. Se ve como
+ * www.prep4sales.com/shopin/pagar (la URL afiliada a Culqi), que la web corporativa reenvía aquí.
  * Se llega desde «Pagar» en el panel de la marca, con un enlace firmado que vence en 30 minutos
- * (src/lib/billing/payLink.ts). Abierta sin sesión en src/proxy.ts.
+ * (src/lib/billing/payLink.ts). Abierta sin sesión en src/proxy.ts (SHOPIN_SERVER).
  */
-export default async function PayPage({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
+type Search = Promise<{ t?: string }>;
+
+export default function PayPage({ searchParams }: { searchParams: Search }) {
+  return (
+    <Suspense fallback={<main className="shp-login shp-pay" id="contenido"><div className="a-card"><p className="a-sub" aria-busy="true">Cargando…</p></div></main>}>
+      <Pay searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Pay({ searchParams }: { searchParams: Search }) {
   const { t } = await searchParams;
   const intent = readPayLink(t);
   let brand = "";
@@ -47,7 +58,9 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
     <main className="shp-login shp-pay" id="contenido">
       <div className="a-card">
         <div className="stack g2" style={{ alignItems: "center", textAlign: "center" }}>
-          <p className="shp-logo"><ShopinLogo height={40} /></p>
+          {/* URL absoluta: la página se ve desde www.prep4sales.com, que no tiene las fotos de Shopin. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <p className="shp-logo"><img src={shopinAssetUrl(SHOPIN_LOGOS.logoOnLight)} alt="Shopin" height={40} width={Math.round(40 * SHOPIN_LOGO_RATIO)} /></p>
           {brand && <p className="a-sub">Pago del plan de <b>{brand}</b></p>}
         </div>
         {intent && defaults && t ? (

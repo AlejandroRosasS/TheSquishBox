@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useAdmin } from "./AdminContext";
 import { useDb } from "./DbContext";
 import { payLinkAction } from "@/app/admin/plan-actions";
@@ -58,36 +58,74 @@ export const cardText = (c: Billing["card"]) => (c ? [c.brand, c.last4 ? `••
 
 /**
  * Pop-up de «Pagar» / «Cambiar tarjeta». El panel de la marca no cobra: el plan lo cobra Prep4Sales con su
- * cuenta de Culqi, y Culqi exige cobrar desde la URL afiliada. Así que este pop-up pide un enlace firmado
- * y lleva al dueño a la página de pago de Shopin (shopin.prep4sales.com/app/pagar), que vuelve aquí al terminar.
- * Ver src/lib/billing/payLink.ts. `billing` y `onDone` se mantienen por compatibilidad con quien lo abre.
+ * cuenta de Culqi, y Culqi exige cobrar desde la URL afiliada. Así que este pop-up pide un enlace firmado y
+ * abre la página de pago (www.prep4sales.com/shopin/pagar) en una pestaña nueva: el panel queda abierto.
+ * Al pagar, esa pestaña se cierra sola y aquí se recarga la suscripción. Ver src/lib/billing/payLink.ts.
  */
-export function PlanCheckout({ plan, onClose }: { plan: PlanId | null; billing: Billing | null; onClose: () => void; onDone: (message: string) => void }) {
+export function PlanCheckout({ plan, onClose, onDone }: { plan: PlanId | null; billing: Billing | null; onClose: () => void; onDone: (message: string) => void }) {
   const id = useId();
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<"ask" | "opening" | "paying">("ask");
+  const tab = useRef<Window | null>(null);
+  const finished = useRef(false);
+
+  const finish = useCallback(() => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone("Listo. Si completaste el pago, tu suscripción ya está al día.");
+  }, [onDone]);
+
+  // Cuando la pestaña de pago se cierra (sola al pagar, o la cierra el dueño), se recarga la suscripción.
+  useEffect(() => {
+    if (step !== "paying") return;
+    const t = window.setInterval(() => { if (tab.current?.closed) finish(); }, 800);
+    return () => window.clearInterval(t);
+  }, [step, finish]);
 
   const go = async () => {
     setErr(null);
-    setBusy(true);
+    setStep("opening");
+    // Se abre en el mismo clic (si no, el navegador la bloquea) y después se le pone la dirección firmada.
+    const w = window.open("", "_blank");
     const back = window.location.href.split("#")[0] + "#suscripcion";
     const r = await payLinkAction(plan, back).catch(() => ({ ok: false as const, message: "No se pudo abrir la página de pago. Intenta de nuevo." }));
     if (!r.ok) {
-      setBusy(false);
+      w?.close();
+      setStep("ask");
       return setErr(r.message);
     }
-    window.location.assign(r.url);
+    if (!w) {
+      setStep("ask");
+      return setErr("Tu navegador bloqueó la pestaña de pago. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.");
+    }
+    w.opener = null;
+    w.location.href = r.url;
+    tab.current = w;
+    setStep("paying");
   };
 
   return (
-    <div className="plan-pop" onKeyDown={(e) => { if (e.key === "Escape" && !busy) onClose(); }}>
+    <div className="plan-pop" onKeyDown={(e) => { if (e.key === "Escape" && step !== "opening") onClose(); }}>
       <div className="a-dialog stack g4" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} style={{ width: "min(480px, calc(100vw - 24px))" }}>
         <h2 className="a-h2" id={`${id}-h`}>{plan ? `Pasar al plan ${PLAN_LABEL[plan]}` : "Cambiar tarjeta"}</h2>
-        <p>Tu plan lo cobra Shopin. Te llevamos a la página de pago segura de Shopin y, al terminar, vuelves aquí.</p>
+        {step === "paying" ? (
+          <p role="status">Abrimos la página de pago de Shopin en otra pestaña. Cuando termines, esa pestaña se cierra sola y aquí verás tu suscripción al día.</p>
+        ) : (
+          <p>Tu plan lo cobra Shopin. Abrimos su página de pago segura en una pestaña nueva; tu panel se queda abierto aquí.</p>
+        )}
         {err && <p className="a-err" role="alert">{err}</p>}
         <div className="row g2" style={{ justifyContent: "flex-end", flexWrap: "wrap" }}>
-          <button className="a-btn" type="button" onClick={onClose} disabled={busy}>Cancelar</button>
-          <button className="a-btn primary" type="button" onClick={() => void go()} disabled={busy} autoFocus>{busy ? "Abriendo…" : "Ir a pagar"}</button>
+          {step === "paying" ? (
+            <>
+              <button className="a-btn" type="button" onClick={() => tab.current?.focus()}>Ir a la pestaña de pago</button>
+              <button className="a-btn primary" type="button" onClick={finish}>Ya terminé</button>
+            </>
+          ) : (
+            <>
+              <button className="a-btn" type="button" onClick={onClose} disabled={step === "opening"}>Cancelar</button>
+              <button className="a-btn primary" type="button" onClick={() => void go()} disabled={step === "opening"} autoFocus>{step === "opening" ? "Abriendo…" : "Ir a pagar"}</button>
+            </>
+          )}
         </div>
       </div>
     </div>

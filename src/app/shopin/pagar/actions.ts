@@ -8,7 +8,7 @@ import type { PayInput } from "@/app/admin/plan-actions";
 import type { PlanId } from "@/lib/plans";
 
 /**
- * Acciones de la página de pago de Shopin (/app/pagar). No piden sesión: la autoriza el enlace firmado
+ * Acciones de la página de pago de Shopin (/shopin/pagar). No piden sesión: la autoriza el enlace firmado
  * que el panel de la marca pidió para un dueño (o el Revisor) de esa marca. Se vuelve a comprobar que
  * esa persona siga siendo dueña y que el pedido sea el mismo del enlace (mismo plan o solo tarjeta).
  */

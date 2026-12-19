@@ -46,18 +46,19 @@ export async function proxy(request: NextRequest) {
   return res;
 }
 
-/** Rutas del servidor de Shopin que siguen bajo /shopin: crons de vercel.json, webhooks de Culqi y Telegram, API. */
-const SHOPIN_SERVER = /^\/shopin\/(cron|culqi|telegram|api)(\/|$)/;
+/**
+ * Rutas de Shopin que siguen bajo /shopin: crons de vercel.json, webhooks de Culqi y Telegram, API, y la página
+ * de pago del plan (se ve como www.prep4sales.com/shopin/pagar; la autoriza su enlace firmado, sin sesión).
+ */
+const SHOPIN_SERVER = /^\/shopin\/(cron|culqi|telegram|api|pagar)(\/|$)/;
 
 /** Landing pública de Shopin: vive en la web corporativa (repo prep4sales-web). */
 const SHOPIN_LANDING = "https://www.prep4sales.com/shopin";
 
 /**
- * Puertas del panel que se abren sin sesión: la entrada (no se enlaza en ningún lado), el enlace de clave nueva
- * y la página de pago del plan (la autoriza su enlace firmado; ver src/lib/billing/payLink.ts).
- */
+/** Puertas del panel que se abren sin sesión: la entrada (no se enlaza en ningún lado) y el enlace de clave nueva. */
 const SHOPIN_LOGIN_PATH = "/app/ingresar";
-const OPEN_WITHOUT_SESSION = new Set([SHOPIN_LOGIN_PATH, "/app/clave", "/app/pagar"]);
+const OPEN_WITHOUT_SESSION = new Set([SHOPIN_LOGIN_PATH, "/app/clave"]);
 
 /**
  * Verificación de sitio de Google (Merchant Center, Search Console) para el dominio de Shopin.
