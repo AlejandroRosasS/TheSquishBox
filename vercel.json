@@ -29,6 +29,10 @@
     {
       "path": "/shopin/cron/indexnow",
       "schedule": "17 * * * *"
+    },
+    {
+      "path": "/api/media/variants",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
