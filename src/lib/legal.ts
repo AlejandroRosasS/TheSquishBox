@@ -30,7 +30,7 @@ export function businessOf(tenant: Tenant, sf: Storefront): Business {
 
 /**
  * Reemplaza {name}, {legalName}, {ruc}, {address}, {email}, {phone} en los textos legales y, si se pasa
- * `sf`, también {deliveryDaysMin}, {deliveryDaysMax} y {returnDays} (Textos › Envíos y cambios).
+ * `sf`, también {deliveryDaysMin}, {deliveryDaysMax} y {returnDays} (Ajustes › Entregas y cambios).
  */
 export function fillLegal(text: string, tenant: Tenant, b: Business, sf?: Pick<Storefront, "policies">): string {
   const { hidden: _hidden, ...data } = b;
