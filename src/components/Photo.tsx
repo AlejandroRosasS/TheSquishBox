@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from "react";
 import { asset } from "@/lib/assets";
-import { frameOf, frameStyle, frameVars, type FormatId, type MediaMap, type Slot } from "@/lib/media";
+import { frameOf, frameStyle, frameVars, srcSetOf, type FormatId, type MediaMap, type Slot } from "@/lib/media";
 
 type MediaCtx = {
   /** src guardado → URL que puede mostrar el navegador (o undefined si aún no está lista). */
@@ -41,13 +41,18 @@ type Props = {
   fetchPriority?: "high" | "low" | "auto";
   className?: string;
   style?: CSSProperties;
+  /**
+   * Ancho con que se ve la foto (atributo `sizes`), para que el navegador elija la copia liviana
+   * justa. Sin esto asume todo el ancho de la pantalla, que está bien para portadas y franjas.
+   */
+  sizes?: string;
 };
 
 /**
  * Foto de la tienda con encuadre por formato. Va dentro de un contenedor con overflow: hidden
  * (.ph, .hero, .tile…) y se recorta con object-fit: cover.
  */
-export function Photo({ src, alt, slot, srcMobile, loading, fetchPriority, className, style }: Props) {
+export function Photo({ src, alt, slot, srcMobile, loading, fetchPriority, className, style, sizes = "100vw" }: Props) {
   const { resolve, media, mode } = useMedia();
   const s = typeof slot === "string" ? { d: slot, m: slot } : slot;
   const mSrc = srcMobile || src;
@@ -55,18 +60,23 @@ export function Photo({ src, alt, slot, srcMobile, loading, fetchPriority, class
   const mUrl = resolve(mSrc);
   const fD = frameOf(media, src, s.d);
   const fM = frameOf(media, mSrc, s.m);
+  const dSet = srcSetOf(media[src], dUrl);
+  const mSet = srcSetOf(media[mSrc], mUrl);
 
   if (mode !== "auto") {
     const url = mode === "m" ? mUrl : dUrl;
     const f = mode === "m" ? fM : fD;
     if (!url) return <span className={className} aria-label={alt} role="img" />;
-    return <img src={url} alt={alt} loading={loading} fetchPriority={fetchPriority} className={className} style={{ ...frameStyle(f), ...style }} />;
+    const set = mode === "m" ? mSet : dSet;
+    return <img src={url} srcSet={set} sizes={set ? sizes : undefined} alt={alt} loading={loading} fetchPriority={fetchPriority} className={className} style={{ ...frameStyle(f), ...style }} />;
   }
 
   if (!dUrl) return <span className={className} aria-label={alt} role="img" />;
   const img = (
     <img
       src={dUrl}
+      srcSet={dSet}
+      sizes={dSet ? sizes : undefined}
       alt={alt}
       loading={loading}
       fetchPriority={fetchPriority}
@@ -78,7 +88,7 @@ export function Photo({ src, alt, slot, srcMobile, loading, fetchPriority, class
   // Foto distinta en celular: el navegador descarga solo la que corresponde.
   return (
     <picture style={{ display: "contents" }}>
-      <source media="(max-width: 760px)" srcSet={mUrl} />
+      <source media="(max-width: 760px)" srcSet={mSet ?? mUrl} sizes={mSet ? sizes : undefined} />
       {img}
     </picture>
   );

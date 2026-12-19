@@ -305,19 +305,22 @@ export async function markLaunchStep(slug: string, step: string, done: boolean):
  * Módulo de videos (adicional pagado) de una marca: prendido/apagado y cupo en MB.
  * Apagado: la tienda deja de mostrar videos (los archivos se conservan) y el equipo no puede subir más.
  */
-export async function setVideoModule(slug: string, enabled: boolean, rawQuota: string): Promise<Result> {
+export async function setVideoModule(slug: string, enabled: boolean, rawQuota: string, rawServeGb?: string): Promise<Result> {
   const o = await ownerOnly();
   if (!o.ok) return o;
   const quota = Math.round(Number(rawQuota.replace(",", ".")));
   if (!Number.isFinite(quota) || quota < 0 || quota > 100000) return { ok: false, message: "El cupo va en MB, de 0 a 100000 (100 GB)." };
+  // Tope de video servido al mes, en GB (0 = sin tope). Sin el campo (antes de la migración 0053) no se toca.
+  const serveGb = rawServeGb == null ? null : Number(rawServeGb.replace(",", "."));
+  if (serveGb != null && (!Number.isFinite(serveGb) || serveGb < 0 || serveGb > 10000)) return { ok: false, message: "El tope de video servido va en GB, de 0 a 10000 (0 = sin tope)." };
   const db = serviceClient();
   const { data: tenant } = await db.from("tenants").select("id").eq("slug", slug).maybeSingle();
   if (!tenant) return { ok: false, message: "No existe esa marca." };
   const { error } = await db
     .from("tenant_accounts")
-    .upsert({ tenant_id: tenant.id, video_enabled: enabled, video_quota_mb: quota, updated_at: new Date().toISOString(), updated_by: o.userId }, { onConflict: "tenant_id" });
-  if (error) return { ok: false, message: /video_/.test(error.message) ? "Falta correr la migración 0028 en Supabase." : error.message };
-  await audit(o.userId, "tenant.video_module", tenant.id, { enabled, quota_mb: quota });
+    .upsert({ tenant_id: tenant.id, video_enabled: enabled, video_quota_mb: quota, ...(serveGb != null ? { video_serve_mb: Math.round(serveGb * 1024) } : {}), updated_at: new Date().toISOString(), updated_by: o.userId }, { onConflict: "tenant_id" });
+  if (error) return { ok: false, message: /video_serve/.test(error.message) ? "Falta correr la migración 0053 en Supabase." : /video_/.test(error.message) ? "Falta correr la migración 0028 en Supabase." : error.message };
+  await audit(o.userId, "tenant.video_module", tenant.id, { enabled, quota_mb: quota, ...(serveGb != null ? { serve_gb: serveGb } : {}) });
   return { ok: true };
 }
 

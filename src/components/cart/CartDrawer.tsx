@@ -72,7 +72,7 @@ export function CartDrawer() {
               {cart.lines.map((it) => (
                 <div className="line" key={it.key} style={{ gridTemplateColumns: "80px minmax(0, 1fr)" }}>
                   <div className="ph r45" style={{ width: 80 }}>
-                    <Photo src={variantImage(it.product, it.variant)} alt={it.product.name} slot={SLOTS.product} />
+                    <Photo src={variantImage(it.product, it.variant)} alt={it.product.name} slot={SLOTS.product} sizes="96px" />
                   </div>
                   <div className="stack g2">
                     <div className="row between g2" style={{ alignItems: "flex-start" }}>

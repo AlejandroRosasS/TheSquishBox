@@ -5,21 +5,25 @@ import type { Product, ProductVideo } from "./types";
  * Sin el módulo (o sin la migración 0028) todo sigue como antes: solo fotos.
  */
 
-export type VideoPlan = { enabled: boolean; quotaMb: number; usedMb: number };
-export const NO_VIDEO: VideoPlan = { enabled: false, quotaMb: 0, usedMb: 0 };
+/** `serving`: false cuando la marca pasó su tope de video servido del mes (migración 0053). */
+export type VideoPlan = { enabled: boolean; quotaMb: number; usedMb: number; serving: boolean };
+export const NO_VIDEO: VideoPlan = { enabled: false, quotaMb: 0, usedMb: 0, serving: true };
 
-/** Límite por archivo (el plan gratis de Supabase no acepta más de 50 MB por archivo). */
-export const MAX_VIDEO_MB = 50;
-/** Recomendado para que cargue rápido en celular. */
-export const IDEAL_VIDEO_MB = 20;
+/**
+ * Límite por archivo. Cada reproducción baja el video entero y eso es lo que más cuesta servir:
+ * un video de 8 MB cuesta la mitad que uno de 16 MB.
+ */
+export const MAX_VIDEO_MB = 25;
+/** Recomendado: 720p, unos 30 segundos. Carga rápido en celular y cuesta poco servirlo. */
+export const IDEAL_VIDEO_MB = 8;
 export const VIDEO_ACCEPT = "video/mp4";
 
-type PlanRow = { enabled?: boolean; quota_mb?: number; used_mb?: number | string } | null;
+type PlanRow = { enabled?: boolean; quota_mb?: number; used_mb?: number | string; serving?: boolean } | null;
 
 export function planFromRpc(data: unknown): VideoPlan {
   const r = data as PlanRow;
   if (!r) return NO_VIDEO;
-  return { enabled: Boolean(r.enabled), quotaMb: Number(r.quota_mb) || 0, usedMb: Number(r.used_mb) || 0 };
+  return { enabled: Boolean(r.enabled), quotaMb: Number(r.quota_mb) || 0, usedMb: Number(r.used_mb) || 0, serving: r.serving !== false };
 }
 
 export const quotaLeftMb = (p: VideoPlan) => Math.max(0, p.quotaMb - p.usedMb);

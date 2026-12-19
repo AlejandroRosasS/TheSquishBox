@@ -78,7 +78,7 @@ export function CartPageView() {
           {cart.lines.map((it) => (
             <div className="line" key={it.key}>
               <Link className="ph r45" href={`/p/${it.productId}`}>
-                <Photo src={variantImage(it.product, it.variant)} alt={it.product.name} slot={SLOTS.product} />
+                <Photo src={variantImage(it.product, it.variant)} alt={it.product.name} slot={SLOTS.product} sizes="96px" />
               </Link>
               <div className="stack g2">
                 <p className="small muted">{lineName(catalog, it.product.line)}</p>

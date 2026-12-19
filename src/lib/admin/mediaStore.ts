@@ -95,3 +95,42 @@ export function forgetLocalUrl(src: string) {
   if (u) URL.revokeObjectURL(u);
   urls.delete(src);
 }
+
+/**
+ * Copias livianas WebP de una foto (ver `variantUrl` en lib/media): solo los anchos menores que la
+ * original. Si el navegador no sabe escribir WebP (Safari viejo) devuelve [] y la foto queda como
+ * está; otro navegador las genera después al abrir el admin.
+ */
+export async function makeVariants(source: Blob, widths: readonly number[]): Promise<{ width: number; blob: Blob }[]> {
+  const bmp = await createImageBitmap(source, { imageOrientation: "from-image" });
+  try {
+    const out: { width: number; blob: Blob }[] = [];
+    for (const w of widths) {
+      if (w >= bmp.width) continue;
+      const h = Math.max(1, Math.round((bmp.height * w) / bmp.width));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return [];
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bmp, 0, 0, w, h);
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.8));
+      if (!blob || blob.type !== "image/webp") return [];
+      out.push({ width: w, blob });
+    }
+    return out;
+  } finally {
+    bmp.close();
+  }
+}
+
+/** Tamaño real de una foto (para guardarlo junto con sus copias). */
+export async function imageSize(source: Blob): Promise<{ width: number; height: number }> {
+  const bmp = await createImageBitmap(source, { imageOrientation: "from-image" });
+  const size = { width: bmp.width, height: bmp.height };
+  bmp.close();
+  return size;
+}

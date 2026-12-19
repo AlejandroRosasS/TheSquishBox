@@ -167,6 +167,11 @@ export function ProductVideoTools({ product: p, plan, onAdd, onPlanChange }: {
           <p>La portada del producto siempre es una foto: Google Shopping la exige.</p>
         </HelpLink>
       </div>
+      {plan.enabled && !plan.serving && (
+        <p className="a-cap">
+          Este mes tus videos ya se reprodujeron hasta el tope de tu plan. Tu tienda muestra solo las fotos y los videos vuelven el primer día del mes siguiente.
+        </p>
+      )}
       {orphans.paths.length > 0 && (
         <p className="a-cap">
           Tienes {orphans.paths.length} {orphans.paths.length === 1 ? "video" : "videos"} que ya no usa ningún producto ({mb(orphans.mb)}).{" "}

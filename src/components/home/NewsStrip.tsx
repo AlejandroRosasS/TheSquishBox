@@ -91,7 +91,7 @@ export function NewsStrip({ news }: { news: Storefront["news"] }) {
           const body = (
             <>
               <div className="ph r45">
-                <Photo src={n.image} alt={n.alt} slot="4:5" loading="lazy" />
+                <Photo src={n.image} alt={n.alt} slot="4:5" loading="lazy" sizes="260px" />
                 {n.reel && <span className="news-reel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg><span className="visually-hidden">Reel</span></span>}
               </div>
               {n.caption && <p className="news-cap">{n.caption}</p>}
