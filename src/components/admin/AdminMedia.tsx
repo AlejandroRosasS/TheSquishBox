@@ -61,8 +61,10 @@ async function uploadVariants(client: Client, src: string, source: Blob): Promis
   for (const v of await makeVariants(source, VARIANT_WIDTHS)) {
     const vPath = storagePath(variantUrl(src, v.width));
     if (!vPath) continue;
-    const { error } = await client.storage.from("media").upload(vPath, v.blob, { contentType: v.blob.type || "image/jpeg", cacheControl: "31536000", upsert: true });
-    if (!error) done.push(v.width);
+    // Sin `upsert`: sobrescribir exige permiso de lectura en storage, que el equipo no tiene.
+    // Si la copia ya estaba (un intento anterior a medias), sirve igual.
+    const { error } = await client.storage.from("media").upload(vPath, v.blob, { contentType: v.blob.type || "image/jpeg", cacheControl: "31536000" });
+    if (!error || /exist|duplicate/i.test(error.message)) done.push(v.width);
   }
   return done;
 }
