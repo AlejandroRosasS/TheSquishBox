@@ -6,6 +6,9 @@ import { changeCard, changePlan, quotePlan, saveReceipt, type ChangeResult, type
 import type { ReceiptData } from "@/lib/invoicing/rules";
 import type { Payer } from "@/lib/billing/culqi";
 import { PLAN_IDS, type PlanId } from "@/lib/plans";
+import { headers } from "next/headers";
+import { signPayLink } from "@/lib/billing/payLink";
+import { shopinBase } from "@/lib/invoicing/server";
 
 /**
  * Autoservicio de planes (Admin › Ajustes › Suscripción y pop-up de videos). Solo dueños de la marca:
@@ -74,4 +77,25 @@ export async function saveReceiptAction(receipt: Partial<ReceiptData>): Promise<
   if (typeof o === "string") return { ok: false, message: o };
   const err = await saveReceipt(serviceClient(), o.tenantId, o.userId, cleanReceipt(receipt) ?? {});
   return err ? { ok: false, message: err } : { ok: true };
+}
+
+/**
+ * Enlace a la página de pago de Shopin. El panel de la marca nunca abre Culqi: el plan lo cobra Prep4Sales
+ * y se paga en shopin.prep4sales.com/app/pagar (la URL afiliada a Culqi). Ver src/lib/billing/payLink.ts.
+ * `back`: a dónde volver al terminar; tiene que ser una página de este mismo sitio.
+ */
+export async function payLinkAction(plan: string | null, back: string): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+  const o = await owner();
+  if (typeof o === "string") return { ok: false, message: o };
+  if (plan !== null && !isPlan(plan)) return { ok: false, message: "Plan inválido." };
+  const origin = (await headers()).get("origin") ?? "";
+  let backUrl: URL;
+  try {
+    backUrl = new URL(back);
+  } catch {
+    return { ok: false, message: "No se pudo armar el enlace de pago." };
+  }
+  if (backUrl.protocol !== "https:" || !origin || backUrl.origin !== origin) return { ok: false, message: "No se pudo armar el enlace de pago." };
+  const t = signPayLink({ tenantId: o.tenantId, userId: o.userId, plan, back: backUrl.toString() });
+  return { ok: true, url: `${shopinBase()}/app/pagar?t=${encodeURIComponent(t)}` };
 }

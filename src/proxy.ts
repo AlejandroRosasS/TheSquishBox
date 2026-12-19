@@ -52,9 +52,12 @@ const SHOPIN_SERVER = /^\/shopin\/(cron|culqi|telegram|api)(\/|$)/;
 /** Landing pública de Shopin: vive en la web corporativa (repo prep4sales-web). */
 const SHOPIN_LANDING = "https://www.prep4sales.com/shopin";
 
-/** Puertas del panel que se abren sin sesión: la entrada (no se enlaza en ningún lado) y el enlace de clave nueva. */
+/**
+ * Puertas del panel que se abren sin sesión: la entrada (no se enlaza en ningún lado), el enlace de clave nueva
+ * y la página de pago del plan (la autoriza su enlace firmado; ver src/lib/billing/payLink.ts).
+ */
 const SHOPIN_LOGIN_PATH = "/app/ingresar";
-const OPEN_WITHOUT_SESSION = new Set([SHOPIN_LOGIN_PATH, "/app/clave"]);
+const OPEN_WITHOUT_SESSION = new Set([SHOPIN_LOGIN_PATH, "/app/clave", "/app/pagar"]);
 
 /**
  * Verificación de sitio de Google (Merchant Center, Search Console) para el dominio de Shopin.
