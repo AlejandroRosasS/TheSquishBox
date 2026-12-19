@@ -44,6 +44,9 @@ type Props = {
   /**
    * Ancho con que se ve la foto (atributo `sizes`), para que el navegador elija la copia liviana
    * justa. Sin esto asume todo el ancho de la pantalla, que está bien para portadas y franjas.
+   * En celular se declara a propósito un ancho menor al real (160 px en la grilla, 320 px a pantalla
+   * completa): con pantallas de densidad 3 el navegador elige la copia de 480 / 960 en vez de la
+   * original. Se ve nítido (≈2.5x) y baja mucho el tráfico, que es lo que cuesta en los planes.
    */
   sizes?: string;
 };

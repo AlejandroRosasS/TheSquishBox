@@ -112,7 +112,7 @@ export function ReviewFormView({ token }: { token: string }) {
           const p = product(i.productId);
           return (
             <div className="rv-item" key={i.productId}>
-              <div className="ph r11">{p?.images[0] && <Photo src={p.images[0]} alt="" slot={SLOTS.product} loading="lazy" sizes="(max-width: 760px) 50vw, 300px" />}</div>
+              <div className="ph r11">{p?.images[0] && <Photo src={p.images[0]} alt="" slot={SLOTS.product} loading="lazy" sizes="(max-width: 760px) 160px, 300px" />}</div>
               <div className="stack g3">
                 <p className="h4" style={{ margin: 0 }}>{i.name}</p>
                 <StarPicker name={`r-${i.productId}`} label={`Calificación de ${i.name}`} value={ratings[i.productId] ?? 0} onChange={(v) => setRatings((r) => ({ ...r, [i.productId]: v }))} />

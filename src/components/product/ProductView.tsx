@@ -129,7 +129,7 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
               ))}
             </div>
             <div className={`ph r45 ${allOut ? "dim" : ""}`} style={{ borderRadius: 24 }}>
-              <Photo src={images[img]} alt={`${p.name}, foto ${img + 1}`} slot={SLOTS.product} sizes="(max-width: 760px) 100vw, 490px" />
+              <Photo src={images[img]} alt={`${p.name}, foto ${img + 1}`} slot={SLOTS.product} sizes="(max-width: 760px) 320px, 490px" />
               {videoFor(p, images[img]) && <GalleryVideo key={images[img]} video={videoFor(p, images[img])!} label={`${p.name}, video ${img + 1}`} />}
               {allOut && <span className="tag badge sold">Agotado</span>}
             </div>
@@ -147,7 +147,7 @@ export function ProductView({ product: p, lineLabel }: { product: Product; lineL
             >
               {images.map((src, i) => (
                 <div key={src} className={`ph r45 ${allOut ? "dim" : ""}`}>
-                  <Photo src={src} alt={`${p.name}, foto ${i + 1}`} slot={SLOTS.product} sizes="100vw" loading={i === 0 ? "eager" : "lazy"} />
+                  <Photo src={src} alt={`${p.name}, foto ${i + 1}`} slot={SLOTS.product} sizes="320px" loading={i === 0 ? "eager" : "lazy"} />
                   {videoFor(p, src) && <GalleryVideo video={videoFor(p, src)!} label={`${p.name}, video ${i + 1}`} active={img === i} />}
                   {allOut && i === 0 && <span className="tag badge sold">Agotado</span>}
                 </div>
