@@ -8,7 +8,7 @@ import { CopyValue, InvoiceActions } from "@/components/shopin/InvoiceActions";
 import { date, serverNow } from "@/components/shopin/format";
 import { DOC_TYPES, docLabel, isStale, STATUS_CLASS, STATUS_LABEL, type InvoiceStatus } from "@/lib/invoicing/rules";
 import { invoicingSettings } from "@/lib/invoicing/server";
-import { soles } from "@/lib/plans";
+import { money } from "@/lib/billing/currency";
 import { todayLima } from "@/lib/news";
 
 export default function ComprobantePage({ params }: { params: Promise<{ id: string }> }) {
@@ -94,7 +94,7 @@ async function Comprobante({ params }: { params: Promise<{ id: string }> }) {
       <div className="shp-h">
         <div className="stack g1">
           <Link className="a-cap" href="/app/comprobantes">← Comprobantes</Link>
-          <h1 className="a-h1">{inv.status === "issued" ? docLabel(inv.issued_type ?? inv.doc_type, inv.series, inv.number) : `${inv.doc_type === "factura" ? "Factura" : "Boleta"} por emitir`} · {soles(Number(inv.amount))}</h1>
+          <h1 className="a-h1">{inv.status === "issued" ? docLabel(inv.issued_type ?? inv.doc_type, inv.series, inv.number) : `${inv.doc_type === "factura" ? "Factura" : "Boleta"} por emitir`} · {money(Number(inv.amount), inv.currency)}</h1>
           <p className="a-sub">{t?.name ?? `${inv.customer?.name || "Cliente"}${inv.product && inv.product !== "shopin" ? ` (${inv.product})` : ""}`} · cobrado el {date(inv.paid_at, true)}</p>
         </div>
         <span className={`st ${STATUS_CLASS[inv.status]}`}>{STATUS_LABEL[inv.status]}</span>
@@ -113,6 +113,7 @@ async function Comprobante({ params }: { params: Promise<{ id: string }> }) {
           {c.address ? <><dt>Dirección</dt><dd><CopyValue value={c.address} /></dd></> : null}
           <dt>Correo del cliente</dt><dd>{c.email ? <CopyValue value={c.email} /> : "—"}</dd>
           <dt>Descripción</dt><dd><CopyValue value={inv.description} /></dd>
+          <dt>Moneda</dt><dd>{inv.currency === "USD" ? <b>Dólares (US$): en SOL elige la moneda «Dólar americano»</b> : "Soles (S/)"}</dd>
           <dt>Cantidad</dt><dd>1 (servicio, unidad ZZ)</dd>
           <dt>Valor de venta</dt><dd><CopyValue value={Number(inv.base).toFixed(2)} /> {inv.currency}</dd>
           <dt>IGV 18 %</dt><dd>{Number(inv.igv).toFixed(2)} {inv.currency}</dd>

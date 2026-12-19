@@ -4,6 +4,7 @@ import { serviceClient, serviceConfigured } from "@/lib/db/service";
 import { normalizeReceipt, type ReceiptData } from "@/lib/invoicing/rules";
 import { confirmPaid, type Paid } from "@/lib/invoicing/server";
 import { chargeCard, deleteCard, ensureCustomer, platformCulqi, saveCard, type Payer, type PlanCharge } from "./culqi";
+import { chargeCurrency, hubCurrencies, MIN_CHARGE, money, type Currency } from "./currency";
 import { checkSignature, parseClientKeys } from "./signature";
 
 /**
@@ -120,10 +121,16 @@ export async function upsertAccount(db: SupabaseClient, product: string, externa
 }
 
 /** Lo que el navegador del producto necesita para abrir Culqi Checkout: solo la llave PÚBLICA. */
-export async function checkoutConfig(db: SupabaseClient): Promise<{ ok: true; publicKey: string; live: boolean } | { ok: false; message: string }> {
+export async function checkoutConfig(db: SupabaseClient): Promise<{ ok: true; publicKey: string; live: boolean; currencies: Currency[] } | { ok: false; message: string }> {
   const k = await platformCulqi(db);
   if (!k) return { ok: false, message: "Faltan las llaves de Culqi de la empresa." };
-  return { ok: true, publicKey: k.publicKey, live: k.live };
+  return { ok: true, publicKey: k.publicKey, live: k.live, currencies: await enabledCurrencies(db) };
+}
+
+/** Monedas que el hub cobra de verdad (Shopin › Cobros). Soles siempre; dólares solo si se prendieron. */
+export async function enabledCurrencies(db: SupabaseClient): Promise<Currency[]> {
+  const { data } = await db.from("platform_settings").select("value").eq("key", "billing_hub").maybeSingle();
+  return hubCurrencies(data?.value);
 }
 
 /** Guarda la tarjeta (token de Culqi Checkout) en la cuenta. Reemplaza la anterior. */
@@ -155,9 +162,10 @@ export async function saveAccountCard(db: SupabaseClient, a: HubAccount, token: 
   return { ok: true, account: data as HubAccount };
 }
 
-export type ChargeInput = { kind: "start" | "upgrade" | "renewal"; plan: string; periodStart: string; periodEnd: string; amount: number; description?: string };
+export type ChargeInput = { kind: "start" | "upgrade" | "renewal"; plan: string; periodStart: string; periodEnd: string; amount: number; currency: Currency; description?: string };
 
-export function checkChargeInput(raw: unknown): ChargeInput | string {
+/** Valida el pedido de cobro. `enabled`: monedas que el hub cobra hoy (enabledCurrencies). */
+export function checkChargeInput(raw: unknown, enabled: readonly Currency[] = ["PEN"]): ChargeInput | string {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const kind = r.kind;
   if (kind !== "start" && kind !== "upgrade" && kind !== "renewal") return "kind debe ser start, upgrade o renewal.";
@@ -167,11 +175,15 @@ export function checkChargeInput(raw: unknown): ChargeInput | string {
   const periodStart = String(r.periodStart ?? "");
   const periodEnd = String(r.periodEnd ?? "");
   if (!ymd.test(periodStart) || !ymd.test(periodEnd) || periodEnd <= periodStart) return "Periodo no válido.";
+  // Sin currency: soles, como antes. Una moneda que el hub no cobra se rechaza (nunca se cobra en soles).
+  const currency = chargeCurrency(r.currency, enabled);
+  if (currency !== "PEN" && currency !== "USD") return currency;
   const amount = Number(r.amount);
-  // Soles con IGV, hasta el céntimo. Culqi cobra desde S/ 3.00.
-  if (!Number.isFinite(amount) || amount < 3 || amount > 100_000 || Math.round(amount * 100) !== amount * 100) return "Monto no válido (S/ con dos decimales, mínimo 3.00).";
+  // Total con IGV en la moneda del cobro, hasta el céntimo, desde el mínimo de Culqi para esa moneda.
+  const min = MIN_CHARGE[currency];
+  if (!Number.isFinite(amount) || amount < min || amount > 100_000 || Math.round(amount * 100) !== amount * 100) return `Monto no válido (${currency} con dos decimales, mínimo ${money(min, currency)}).`;
   const description = typeof r.description === "string" ? r.description.replace(/\s+/g, " ").trim().slice(0, 80) : undefined;
-  return { kind, plan, periodStart, periodEnd, amount, description };
+  return { kind, plan, periodStart, periodEnd, amount, currency, description };
 }
 
 export type ChargeOutcome =
@@ -193,7 +205,7 @@ export async function chargeAccount(db: SupabaseClient, product: string, a: HubA
   if (!a.email) return { status: "error", message: "La cuenta no tiene correo." };
   const { data: row, error } = await db
     .from("billing_charges")
-    .insert({ product, account_id: a.id, tenant_id: null, kind: input.kind, plan: input.plan, period_start: input.periodStart, period_end: input.periodEnd, amount: input.amount, status: "processing", live: k.live })
+    .insert({ product, account_id: a.id, tenant_id: null, kind: input.kind, plan: input.plan, period_start: input.periodStart, period_end: input.periodEnd, amount: input.amount, currency: input.currency, status: "processing", live: k.live })
     .select("id")
     .single();
   if (error) {
@@ -206,8 +218,9 @@ export async function chargeAccount(db: SupabaseClient, product: string, a: HubA
     cardId: a.card_id,
     email: a.email,
     amount: input.amount,
+    currency: input.currency,
     description: input.description || `${productName} · Plan ${input.plan}`,
-    metadata: { canal: `${product}-plan`, attempt: String(attempt), account: a.external_id, plan: input.plan, kind: input.kind, period_start: input.periodStart, period_end: input.periodEnd },
+    metadata: { canal: `${product}-plan`, attempt: String(attempt), currency: input.currency, account: a.external_id, plan: input.plan, kind: input.kind, period_start: input.periodStart, period_end: input.periodEnd },
   });
   if (r.kind === "declined") {
     await db.from("billing_charges").update({ status: "failed", error: `${r.code}: ${r.message}`.slice(0, 300) }).eq("id", attempt).eq("status", "processing");
@@ -219,7 +232,7 @@ export async function chargeAccount(db: SupabaseClient, product: string, a: HubA
     return { status: "unknown", attempt, message: "Culqi no confirmó el cobro. Queda por confirmar; no lo intentes de nuevo." };
   }
   try {
-    const paid: Paid = await confirmPaid(db, attempt, r.charge.id, input.amount);
+    const paid: Paid = await confirmPaid(db, attempt, r.charge.id, input.amount, null, null, input.currency);
     return { status: "paid", attempt, chargeId: r.charge.id, invoiceId: paid.invoice_id };
   } catch (e) {
     console.error(`[hub-cobros] cobro ${r.charge.id} hecho pero no registrado (intento ${attempt}):`, e instanceof Error ? e.message : e);
@@ -232,7 +245,7 @@ export async function chargeAccount(db: SupabaseClient, product: string, a: HubA
 export async function accountStatus(db: SupabaseClient, a: HubAccount) {
   const { data: charges } = await db
     .from("billing_charges")
-    .select("id, kind, plan, amount, status, period_start, period_end, live, created_at")
+    .select("id, kind, plan, amount, currency, status, period_start, period_end, live, created_at")
     .eq("account_id", a.id)
     .neq("status", "void")
     .order("created_at", { ascending: false })
@@ -251,6 +264,7 @@ export async function accountStatus(db: SupabaseClient, a: HubAccount) {
         kind: c.kind,
         plan: c.plan,
         amount: Number(c.amount),
+        currency: (c.currency as string) ?? "PEN",
         status: c.status,
         periodStart: c.period_start,
         periodEnd: c.period_end,

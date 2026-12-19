@@ -76,5 +76,14 @@ no es facturación de los clientes de cada producto. Shopin no cambia: sus filas
   planes ahí; los demás productos leen el estado del cobro en el hub.
 - **Configuración.** Variable `BILLING_CLIENT_KEYS` en el proyecto Vercel `shopin`, p. ej. `{"qoti":"<llave de 32+
   caracteres>"}`, y la misma llave en el servidor de Qoti. Nunca en una base ni en el navegador.
+- **Monedas (migración 0056).** El hub cobra en las monedas que tenga habilitadas la pasarela: hoy Culqi trabaja
+  soles y dólares, y la cuenta de la empresa tiene soles. `GET config` devuelve `currencies` (por defecto `["PEN"]`).
+  `POST …/charges` acepta `currency`: sin el campo, `PEN`; una moneda que no está en `currencies` → 400 y no se cobra.
+  Dólares se prenden en Shopin › Cobros › «También en dólares» (ajuste `billing_hub` de `platform_settings`) **solo
+  cuando Culqi los habilitó**. El cobro, el comprobante (`billing_invoices.currency`, IGV separado en esa moneda) y el
+  webhook guardan y comparan la moneda; `GET accounts/<id>` la devuelve en cada cobro. Shopin cobra solo en soles.
+- **Aviso al producto (opcional).** Si `billing_clients.notify_url` tiene una URL https, el hub le avisa con un POST
+  firmado (mismo esquema y llave) cuando un cobro por confirmar se resuelve: `charge.paid` (webhook o revisión) o
+  `charge.void` («Culqi no lo cobró»). Un intento, sin reintentos: la fuente de verdad sigue siendo `GET accounts/<id>`.
 - **Pendiente:** pasar las llaves de Culqi de `platform_secrets` a Supabase Vault; endpoints de la cola de
-  comprobantes y de ajustes para las pantallas gemelas en Qoti; aviso al producto cuando el webhook confirma un cobro.
+  comprobantes y de ajustes para las pantallas gemelas en Qoti.

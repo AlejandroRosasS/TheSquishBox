@@ -8,7 +8,7 @@ import { InvoicingSettingsForm } from "@/components/shopin/InvoiceActions";
 import { date, serverNow } from "@/components/shopin/format";
 import { docLabel, isStale, STATUS_CLASS, STATUS_LABEL, type InvoiceStatus } from "@/lib/invoicing/rules";
 import { invoicingFrom } from "@/lib/invoicing/server";
-import { soles } from "@/lib/plans";
+import { money } from "@/lib/billing/currency";
 
 type Search = Promise<Record<string, string | undefined>>;
 
@@ -36,6 +36,7 @@ type Row = {
   doc_type: string;
   customer: { name?: string; doc?: string };
   amount: number;
+  currency: string;
   status: InvoiceStatus;
   claimed_at: string | null;
   series: string | null;
@@ -80,7 +81,7 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
 
   let query = db
     .from("billing_invoices")
-    .select("id, tenant_id, product, live, doc_type, customer, amount, status, claimed_at, series, number, issued_type, notice_status, paid_at", { count: "exact" })
+    .select("id, tenant_id, product, live, currency, doc_type, customer, amount, status, claimed_at, series, number, issued_type, notice_status, paid_at", { count: "exact" })
     .in("status", f.estado ? [f.estado] : [...tab.statuses]);
   if (f.desde) query = query.gte("paid_at", limaStart(f.desde));
   if (f.hasta) query = query.lt("paid_at", limaStart(nextDay(f.hasta)));
@@ -204,7 +205,7 @@ async function Comprobantes({ searchParams }: { searchParams: Search }) {
                     <li key={r.id}>
                       <span className="stack">
                         <Link href={`/app/comprobantes/${r.id}`}>
-                          <strong>{r.status === "issued" ? docLabel(r.issued_type ?? r.doc_type, r.series, r.number) : r.doc_type === "factura" ? "Factura" : "Boleta"} · {soles(Number(r.amount))} · {(r.tenant_id && name.get(r.tenant_id)) || `${r.customer?.name || "Cliente"}${r.product && r.product !== "shopin" ? ` (${r.product})` : ""}`}</strong>
+                          <strong>{r.status === "issued" ? docLabel(r.issued_type ?? r.doc_type, r.series, r.number) : r.doc_type === "factura" ? "Factura" : "Boleta"} · {money(Number(r.amount), r.currency)} · {(r.tenant_id && name.get(r.tenant_id)) || `${r.customer?.name || "Cliente"}${r.product && r.product !== "shopin" ? ` (${r.product})` : ""}`}</strong>
                         </Link>
                         <span className="a-cap">
                           {r.customer?.name || "(sin nombre)"}{r.customer?.doc ? ` · ${r.customer.doc}` : ""} · cobrado {date(r.paid_at, true)}

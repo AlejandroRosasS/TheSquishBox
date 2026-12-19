@@ -16,6 +16,9 @@ q -f supabase/migrations/0035_invoices.sql >/dev/null   # se puede correr dos ve
 q -f supabase/migrations/0043_services.sql >/dev/null 2>&1 || q -f supabase/migrations/0043_services.sql
 q -f supabase/migrations/0044_billing_hub.sql >/dev/null 2>&1 || q -f supabase/migrations/0044_billing_hub.sql
 q -f supabase/migrations/0044_billing_hub.sql >/dev/null   # se puede correr dos veces
+# 0056 (hub en dólares) redefine billing_charge_paid() con la moneda.
+q -f supabase/migrations/0056_billing_hub_usd.sql >/dev/null 2>&1 || q -f supabase/migrations/0056_billing_hub_usd.sql
+q -f supabase/migrations/0056_billing_hub_usd.sql >/dev/null   # se puede correr dos veces
 
 fail=0
 ok()   { echo "  ✓ $1"; }
@@ -139,6 +142,22 @@ q -c "select public.billing_charge_paid($S1, 'chr_test_servicio1', 59.00)" >/dev
 eq "los servicios de Shopin siguen con su descripción (0043)" "$(q -c "select product || ' · ' || description from public.billing_invoices where charge_id = 'chr_test_servicio1'")" "shopin · Servicio Shopin · Fotos de producto"
 eq "otro producto no cobra servicios de Shopin" "$(q -c "insert into public.billing_charges (product, account_id, kind, plan, service_order_id, period_start, period_end, amount, status) values ('qoti', $AC2, 'service', null, $SO, '2026-12-01', '2026-12-01', 10, 'failed')" 2>&1 | grep -c plan_check)" 1
 eq "anon no ve cuentas de otros productos" "$(q -c "set role anon; select count(*) from public.billing_accounts" 2>&1 | grep -c 'permission denied')" 1
+
+echo "10. Hub en dólares (0056)"
+eq "lo anterior quedó en soles" "$(q -c "select count(*) from public.billing_charges where currency <> 'PEN'")" 0
+eq "los comprobantes anteriores, en soles" "$(q -c "select currency from public.billing_invoices where charge_id = 'chr_test_qoti1'")" "PEN"
+U1=$(q -c "insert into public.billing_charges (product, account_id, kind, plan, period_start, period_end, amount, currency, status, live) values ('qoti', $AC2, 'renewal', 'full', '2027-01-10', '2027-02-10', 35.40, 'USD', 'processing', false) returning id")
+eq "la moneda de Culqi distinta a la del intento no entra" "$(q -c "select public.billing_charge_paid($U1, 'chr_test_usd1', 35.40, null, null, 'PEN')" 2>&1 | grep -c 'moneda no coincide')" 1
+eq "el intento sigue por confirmar" "$(q -c "select status from public.billing_charges where id = $U1")" "processing"
+eq "con la misma moneda, se paga" "$(q -c "select public.billing_charge_paid($U1, 'chr_test_usd1', 35.40, null, null, 'USD')->>'currency'")" "USD"
+eq "comprobante en dólares con IGV separado" "$(q -c "select currency || ' ' || amount || ' ' || base || ' ' || igv from public.billing_invoices where charge_id = 'chr_test_usd1'")" "USD 35.40 30.00 5.40"
+eq "sin moneda (Shopin y llamadas viejas) sigue funcionando" "$(q -c "select public.billing_charge_paid($U1, 'chr_test_usd1', 35.40)->>'invoice_new'")" "false"
+eq "Shopin no cobra en dólares" "$(q -c "insert into public.billing_charges (tenant_id, kind, plan, period_start, period_end, amount, currency, status) values ('$T2', 'start', 'pro', '2027-03-01', '2027-04-01', 10, 'USD', 'failed')" 2>&1 | grep -c currency_check)" 1
+eq "ninguna moneda fuera de PEN y USD" "$(q -c "insert into public.billing_charges (product, account_id, kind, plan, period_start, period_end, amount, currency, status) values ('qoti', $AC2, 'start', 'full', '2027-03-01', '2027-04-01', 10, 'EUR', 'failed')" 2>&1 | grep -c currency_check)" 1
+eq "notify_url solo https" "$(q -c "update public.billing_clients set notify_url = 'http://qoti.x/aviso' where id = 'qoti'" 2>&1 | grep -c notify_url_check)" 1
+eq "notify_url https entra" "$(q -c "update public.billing_clients set notify_url = 'https://qoti.prep4sales.com/api/hub/aviso' where id = 'qoti' returning notify_url")" "https://qoti.prep4sales.com/api/hub/aviso"
+eq "solo existe la versión con moneda" "$(q -c "select count(*) from pg_proc where proname = 'billing_charge_paid'")" 1
+eq "authenticated no la ejecuta" "$(q -c "set role authenticated; select public.billing_charge_paid(1, 'chr_test_x', 1)" 2>&1 | grep -c 'permission denied')" 1
 
 psql -q -d postgres -c "drop database $DB" >/dev/null
 if [ $fail = 0 ]; then echo "Todo OK"; else echo "HAY FALLAS"; exit 1; fi
