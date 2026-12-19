@@ -23,6 +23,7 @@ import { BuyQuestionsEditor, cleanBuyQuestions } from "../BuyQuestionsEditor";
 import { AiProductFicha } from "../ai/AiProductFicha";
 import { AiTip } from "../ai/AiTip";
 import { withBase } from "@/lib/basePath";
+import { NumberStepper } from "../NumberStepper";
 
 const LOW = 5;
 /** Títulos sugeridos para la descripción larga (se puede escribir cualquiera). */
@@ -473,11 +474,14 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
                 {p.variants.map((v, i) => (
                   <div className="var-row" key={v.id}>
                     <div><b>{options ? v.label || "Opción sin nombre" : "Stock"}</b><p className="a-cap">{cap(v.stock)}</p></div>
-                    <div className="stepq">
-                      <button type="button" onClick={() => editVar(i, { stock: Math.max(0, v.stock - 1) })} aria-label={`Restar stock de ${v.label}`}>−</button>
-                      <span aria-live="polite">{v.stock}</span>
-                      <button type="button" onClick={() => editVar(i, { stock: v.stock + 1 })} aria-label={`Sumar stock de ${v.label}`}>+</button>
-                    </div>
+                    <NumberStepper
+                      value={v.stock}
+                      onChange={(n) => editVar(i, { stock: n })}
+                      min={0}
+                      label={options ? `Stock de ${v.label || "la opción"}` : "Stock"}
+                      decLabel={`Restar stock${options ? ` de ${v.label}` : ""}`}
+                      incLabel={`Sumar stock${options ? ` de ${v.label}` : ""}`}
+                    />
                   </div>
                 ))}
                 <div className="row between" style={{ paddingTop: 12 }}>
@@ -496,11 +500,16 @@ export function ProductEditorView({ params }: { params: Promise<{ id: string }> 
                     : "Se puede pedir desde 1 unidad. Súbelo para lo hecho a medida."}
                 </p>
               </div>
-              <div className="stepq" role="group" aria-labelledby="ed-min">
-                <button type="button" onClick={() => edit({ minQty: min - 1 > 1 ? min - 1 : undefined })} disabled={min <= 1} aria-label="Bajar pedido mínimo">−</button>
-                <span aria-live="polite">{min}</span>
-                <button type="button" onClick={() => edit({ minQty: min + 1 })} disabled={min >= MAX_LINE_QTY} aria-label="Subir pedido mínimo">+</button>
-              </div>
+              <NumberStepper
+                value={min}
+                onChange={(n) => edit({ minQty: n > 1 ? n : undefined })}
+                min={1}
+                max={MAX_LINE_QTY}
+                labelledBy="ed-min"
+                label="Pedido mínimo"
+                decLabel="Bajar pedido mínimo"
+                incLabel="Subir pedido mínimo"
+              />
             </div>
           </section>
 

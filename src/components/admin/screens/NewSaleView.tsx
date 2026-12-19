@@ -16,6 +16,7 @@ import { bestCampaign, limaToIso } from "@/lib/campaigns";
 import { PAY_METHODS } from "@/lib/sales/csv";
 import { fairOn, fairRange } from "@/lib/fairs";
 import { useFairs } from "../AdminFairs";
+import { NumberStepper } from "../NumberStepper";
 
 const CH: [string, string, string][] = [["ig", "Instagram", "Venta por DM o WhatsApp"], ["feria", "Feria o evento", "Asociada a una feria"], ["otros", "Otros", "Colegios, referidos, empresas"]];
 const PAYS = PAY_METHODS;
@@ -116,7 +117,7 @@ export function NewSaleView() {
                     {p?.variants.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                   </select>
                   <div className="a-prefix wide"><span>S/</span><input inputMode="decimal" value={l.price} onChange={(e) => upd(i, { price: parseFloat(e.target.value) || 0 })} aria-label="Precio cobrado" /></div>
-                  <div className="qty2 wide"><button type="button" aria-label="Restar" onClick={() => upd(i, { qty: Math.max(1, l.qty - 1) })}>−</button><span>{l.qty}</span><button type="button" aria-label="Sumar" onClick={() => upd(i, { qty: l.qty + 1 })}>+</button></div>
+                  <NumberStepper className="qty2 wide" value={l.qty} onChange={(n) => upd(i, { qty: n })} min={1} label="Cantidad" />
                   <button className="a-btn sm ghost" type="button" aria-label="Quitar" style={{ padding: 0, width: 44 }} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><AITrash size="sm" /></button>
                 </div>
               );

@@ -14,6 +14,7 @@ import { useIg } from "./useIg";
 import { aiPostAction } from "@/app/admin/ai-actions";
 import { AiBuyDialog } from "../AiBuyDialog";
 import { useAiCall, useAiVisible } from "../ai/useAiCall";
+import { NumberStepper } from "../NumberStepper";
 
 /** slug: dirección elegida a mano (sin tocar = se sugiere desde el nombre). */
 type Item = { name: string; slug?: string; line: string; mode: "stock" | "none"; vars: { label: string; price: string; cost: string; qty: number }[]; description?: string; aiNote?: string };
@@ -158,7 +159,7 @@ export function ConvertView() {
                   <div className="row g5 wrap-row">
                     {it.vars.map((v, i) => (
                       <div className="row g3" key={i}><span style={{ fontWeight: 600 }}>{v.label}</span>
-                        <div className="qty2"><button type="button" aria-label={`Restar ${v.label}`} onClick={() => setVar(p.id, i, { qty: Math.max(0, v.qty - 1) })}>−</button><span>{v.qty}</span><button type="button" aria-label={`Sumar ${v.label}`} onClick={() => setVar(p.id, i, { qty: v.qty + 1 })}>+</button></div>
+                        <NumberStepper className="qty2" value={v.qty} onChange={(n) => setVar(p.id, i, { qty: n })} min={0} label={`Cantidad de ${v.label}`} decLabel={`Restar ${v.label}`} incLabel={`Sumar ${v.label}`} />
                       </div>
                     ))}
                   </div>
