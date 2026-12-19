@@ -2,11 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { asset } from "@/lib/assets";
-import { VARIANT_WIDTHS, canHaveVariants, isLocal, normFrame, variantUrl, type FormatId, type Frame, type MediaItem, type MediaMap } from "@/lib/media";
+import { canHaveVariants, isLocal, normFrame, variantUrl, type FormatId, type Frame, type MediaItem, type MediaMap } from "@/lib/media";
 import { dataKey, usePersisted } from "@/lib/admin/storage";
-import { cachedLocalUrl, deleteBlob, forgetLocalUrl, imageSize, loadLocalUrl, makeVariants, prepareImage, putBlob, rememberLocalUrl } from "@/lib/admin/mediaStore";
+import { cachedLocalUrl, deleteBlob, forgetLocalUrl, loadLocalUrl, prepareImage, putBlob, rememberLocalUrl } from "@/lib/admin/mediaStore";
 import { MediaProvider } from "@/components/Photo";
 import { refreshStore } from "@/app/admin/actions";
+import { withBase } from "@/lib/basePath";
 import { useDb } from "./DbContext";
 import { useAdmin } from "./AdminContext";
 
@@ -48,30 +49,9 @@ const fromRow = (r: Row): MediaItem => ({
 /** Ruta dentro del bucket a partir de la URL pública (para borrar el archivo). */
 const storagePath = (url: string) => url.split("/storage/v1/object/public/media/")[1];
 
-type Client = NonNullable<ReturnType<typeof useDb>>["client"];
-
-/**
- * Genera y sube las copias livianas de una foto ya subida. Devuelve los anchos que quedaron
- * (vacío = se revisó y ninguna copia ahorra lo suficiente), o `null` si falló alguna subida
- * y hay que reintentar otro día.
- */
-async function uploadVariants(client: Client, src: string, source: Blob): Promise<number[] | null> {
-  const path = storagePath(src);
-  if (!path || !canHaveVariants(src)) return null;
-  const done: number[] = [];
-  for (const v of await makeVariants(source, VARIANT_WIDTHS)) {
-    // Una copia que no ahorra al menos un 30 % no sirve: la tienda sigue usando la original.
-    // (Pasa con fotos de Instagram ya muy comprimidas cuando el navegador no escribe WebP.)
-    if (v.blob.size > source.size * 0.7) continue;
-    const vPath = storagePath(variantUrl(src, v.width));
-    if (!vPath) continue;
-    // Sin `upsert`: sobrescribir exige permiso de lectura en storage, que el equipo no tiene.
-    // Si la copia ya estaba (un intento anterior a medias), sirve igual.
-    const { error } = await client.storage.from("media").upload(vPath, v.blob, { contentType: v.blob.type || "image/jpeg", cacheControl: "31536000" });
-    if (!error || /exist|duplicate/i.test(error.message)) done.push(v.width);
-    else return null;
-  }
-  return done;
+/** Le pide al servidor que haga las copias livianas pendientes (no espera el resultado). */
+function kickVariants() {
+  fetch(withBase("/api/media/variants"), { method: "POST", keepalive: true }).catch(() => {});
 }
 
 /**
@@ -105,46 +85,15 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
     };
   }, [client, tenantId]);
 
-  // Fotos de antes (y las que trae Instagram) sin copias livianas: se generan acá, de a una y en
-  // segundo plano, mientras el equipo usa el admin. Cada una se intenta una sola vez por sesión.
-  const tried = useRef(new Set<string>());
+  // Fotos sin copias livianas (las de antes, las de Instagram, las recién subidas): las hace el
+  // servidor (ver /api/media/variants; también corre por cron). Al abrir el admin se le avisa una vez.
+  const kicked = useRef(false);
   useEffect(() => {
-    if (!client || !tenantId) return;
-    const prefix = `/storage/v1/object/public/media/${slug}/`;
-    const pending = Object.values(rows).filter(
-      (r) => r.id && !r.variants && r.src.includes(prefix) && canHaveVariants(r.src) && !tried.current.has(r.src),
-    );
-    if (!pending.length) return;
-    let alive = true;
-    const timer = setTimeout(async () => {
-      const done: Record<string, MediaItem> = {};
-      for (const item of pending) {
-        if (!alive) break;
-        tried.current.add(item.src);
-        try {
-          const res = await fetch(item.src);
-          if (!res.ok) continue;
-          const blob = await res.blob();
-          const variants = await uploadVariants(client, item.src, blob);
-          if (!variants) continue;
-          const size = item.width && item.height ? { width: item.width, height: item.height } : await imageSize(blob);
-          const { data, error } = await client.from("media").update({ variants, width: size.width, height: size.height }).eq("id", item.id).select().single();
-          if (error || !data) continue;
-          done[item.src] = fromRow(data as Row);
-        } catch {
-          // Sin red o sin permiso: queda para la próxima vez que abran el admin.
-        }
-      }
-      // Todo junto al final: cambiar `rows` en medio reiniciaría este efecto.
-      if (!Object.keys(done).length) return;
-      setRows((prev) => ({ ...prev, ...done }));
-      await refreshStore().catch(() => {});
-    }, 3000);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [client, tenantId, slug, rows]);
+    if (!client || !tenantId || kicked.current) return;
+    if (!Object.values(rows).some((r) => r.id && !r.variants && canHaveVariants(r.src))) return;
+    kicked.current = true;
+    kickVariants();
+  }, [client, tenantId, rows]);
 
   /** Guarda un cambio de una foto (en la base o en el navegador). */
   const write = useCallback(
@@ -228,23 +177,23 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
           const { blob, width, height } = await prepareImage(file);
           const id = uid();
           let src = `local:${id}`;
-          let variants: number[] | null = null;
           if (ready && client) {
             const path = `${slug}/${id}.jpg`;
             const { error } = await client.storage.from("media").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
             if (error) throw new Error(`no se pudo subir (${error.message})`);
             src = client.storage.from("media").getPublicUrl(path).data.publicUrl;
-            variants = await uploadVariants(client, src, blob).catch(() => null);
           } else {
             await putBlob(id, blob);
             rememberLocalUrl(src, blob);
           }
-          await write(src, { src, origin: "upload", width, height, name: file.name, ...(variants ? { variants } : {}), createdAt: new Date().toISOString() });
+          await write(src, { src, origin: "upload", width, height, name: file.name, createdAt: new Date().toISOString() });
           added.push(src);
         } catch (e) {
           errors.push(`${file.name}: ${e instanceof Error ? e.message : "no se pudo subir"}`);
         }
       }
+      // Las copias livianas las hace el servidor, sin que nadie tenga que dejar el admin abierto.
+      if (added.some((src) => canHaveVariants(src))) kickVariants();
       return { added, errors };
     },
     [ready, client, slug, write],
