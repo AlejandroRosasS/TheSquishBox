@@ -11,11 +11,11 @@ import { ServicesPanel } from "./ServicesPanel";
 import { saveReceiptAction } from "@/app/admin/plan-actions";
 import { docLabel, type ReceiptData } from "@/lib/invoicing/rules";
 import type { PlanId } from "@/lib/plans";
-import { nextPlan, overLimit, thisMonth, PLAN_IDS, PLAN_LABEL, soles, topPct, usageFromRpc, type PlanLimits, type Usage } from "@/lib/plans";
+import { hasOverage, nextPlan, overLimit, overageText, thisMonth, PLAN_IDS, PLAN_LABEL, soles, topPct, usageFromRpc, type OverageConfig, type PlanLimits, type Usage } from "@/lib/plans";
 
 const cap = (n: number | null, unit: string) => (n == null ? "Sin límite" : `${n >= 1024 && unit === "MB" ? `${(n / 1024).toLocaleString("es-PE")} GB` : `${n.toLocaleString("es-PE")}${unit ? ` ${unit}` : ""}`}`);
 
-function PlanCard({ id, p, current, onPick, next }: { id: (typeof PLAN_IDS)[number]; p: PlanLimits; current: boolean; onPick?: () => void; next?: boolean }) {
+function PlanCard({ id, p, current, onPick, next, overage }: { id: (typeof PLAN_IDS)[number]; p: PlanLimits; current: boolean; onPick?: () => void; next?: boolean; overage?: OverageConfig }) {
   return (
     <li className={`plan-card${current ? " on" : ""}`}>
       <div className="row between g2">
@@ -33,7 +33,9 @@ function PlanCard({ id, p, current, onPick, next }: { id: (typeof PLAN_IDS)[numb
         <li>Agendas de citas: {cap(p.agendas, "")}</li>
         <li>Citas al mes: {cap(p.appointments, "")}</li>
         <li>{p.videoMb > 0 ? `Videos en productos: ${cap(p.videoMb, "MB")}` : "Sin videos en productos"}</li>
+        {p.videoMb > 0 && overage && hasOverage(id, overage) && <li>Video visto al mes: {overage.videoIncludedGb.toLocaleString("es-PE")} GB</li>}
       </ul>
+      {overage && overageText(id, p, overage) && <p className="a-cap">{overageText(id, p, overage)}</p>}
       {onPick && !current && (
         <button type="button" className={`a-btn sm${p.price > 0 ? " primary" : ""}`} onClick={onPick}>
           {next ? "Programado" : p.price > 0 ? `Pasar a ${PLAN_LABEL[id]}` : "Pasar a Free"}
@@ -114,7 +116,7 @@ export function SubscriptionPanel() {
         <h3 className="a-label">Consumo de este mes</h3>
         <PlanMeters usage={usage} />
         <p className="a-cap">
-          El espacio cuenta las fotos que tienes guardadas. Visitas, pedidos web y avisos se reinician el día 1 de cada mes (hora de Lima). No contamos robots ni las visitas de tu equipo con el admin abierto. Si llegas al tope de avisos por correo o por Telegram, ese canal se pausa hasta fin de mes y te avisamos por el otro; tus pedidos siguen entrando a Pedidos.
+          El espacio cuenta las fotos que tienes guardadas. Visitas, pedidos web y avisos se reinician el día 1 de cada mes (hora de Lima). No contamos robots ni las visitas de tu equipo con el admin abierto. {!usage.comped && hasOverage(usage.plan, usage.overage) ? "Si pasas lo incluido en visitas, avisos por correo o video, tu tienda sigue igual y el exceso se suma a tu siguiente cobro. Si llegas al tope de avisos por Telegram, ese canal se pausa hasta fin de mes; tus pedidos siguen entrando a Pedidos." : "Si llegas al tope de avisos por correo o por Telegram, ese canal se pausa hasta fin de mes y te avisamos por el otro; tus pedidos siguen entrando a Pedidos."}
           {!usage.comped && nextPlan(usage.plan) && ` Si pasas el tope de visitas, pedidos o avisos ${usage.rules.overMonths === 1 ? "en un mes" : `${usage.rules.overMonths} meses seguidos`}, tu tienda pasa al plan ${PLAN_LABEL[nextPlan(usage.plan)!]} con ${usage.rules.noticeDays} días de aviso por correo.`}
         </p>
       </section>
@@ -124,7 +126,7 @@ export function SubscriptionPanel() {
         <h2 className="a-h2" id="aj-planes">Planes</h2>
         <ul className="plan-cards">
           {PLAN_IDS.map((id) => (
-            <PlanCard key={id} id={id} p={usage.plans[id]} current={usage.plan === id} next={usage.planNext === id} onPick={canPay ? () => { setDone(null); setPick(id); } : undefined} />
+            <PlanCard key={id} id={id} p={usage.plans[id]} current={usage.plan === id} next={usage.planNext === id} overage={usage.comped ? undefined : usage.overage} onPick={canPay ? () => { setDone(null); setPick(id); } : undefined} />
           ))}
         </ul>
         <p className="a-cap">

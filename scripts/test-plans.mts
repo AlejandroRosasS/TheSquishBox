@@ -25,7 +25,8 @@ test("tope: visitas o pedidos, no el espacio", () => {
   assert.equal(overLimit(c(10, 1, 101), free), true); // correos sobre el tope
   assert.equal(overLimit(c(10, 1, 100, 300), free), false);
   assert.equal(overLimit(c(10, 1, 0, 301), free), true);
-  assert.equal(overLimit(c(10, 1, 10 ** 6, 10 ** 6), DEFAULT_PLANS.deluxe), false); // deluxe: avisos sin límite
+  assert.equal(overLimit(c(10, 1, 2000, 10 ** 6), DEFAULT_PLANS.deluxe), false); // deluxe: 2.000 correos incluidos, Telegram sin límite
+  assert.equal(overLimit(c(10, 1, 2001, 0), DEFAULT_PLANS.deluxe), true);
   assert.equal(overLimit(c(10 ** 9, 10 ** 9), DEFAULT_PLANS.deluxe), true); // deluxe: visitas con tope
   assert.equal(nextPlan("free"), "pro");
   assert.equal(nextPlan("deluxe"), null);
@@ -69,4 +70,21 @@ test("cobro: meses, cambio de plan y reintentos", async () => {
   assert.equal(retryToday({ today: "2026-12-07", graceStart: "2026-12-07", retryDays: [1, 3, 5] }), true);
   assert.equal(retryToday({ today: "2026-12-09", graceStart: "2026-12-07", retryDays: [1, 3, 5] }), false);
   assert.equal(retryToday({ today: "2026-12-10", graceStart: "2026-12-07", retryDays: [1, 3, 5] }), true);
+});
+
+test("exceso: Pro cobra visitas y correos pasados; Free nunca", async () => {
+  const { DEFAULT_PLANS, DEFAULT_OVERAGE, overageOf, isCut } = await import("../src/lib/plans.ts");
+  const pro = overageOf("pro", DEFAULT_PLANS.pro, { visits: 25_000, emails: 800, videoGb: 3 }, DEFAULT_OVERAGE);
+  assert.deepEqual(pro, { visitsOver: 5000, emailsOver: 500, videoGbOver: 0, fee: 10.5 }); // 5 × 1.50 + 0.5 × 6
+  const free = overageOf("free", DEFAULT_PLANS.free, { visits: 50_000, emails: 900, videoGb: 0 }, DEFAULT_OVERAGE);
+  assert.equal(free.fee, 0);
+  const deluxe = overageOf("deluxe", DEFAULT_PLANS.deluxe, { visits: 40_000, emails: 100, videoGb: 14.5 }, DEFAULT_OVERAGE);
+  assert.deepEqual(deluxe, { visitsOver: 0, emailsOver: 0, videoGbOver: 4.5, fee: 6.75 });
+  const off = overageOf("pro", DEFAULT_PLANS.pro, { visits: 25_000, emails: 0, videoGb: 0 }, { ...DEFAULT_OVERAGE, enabled: false });
+  assert.equal(off.fee, 0);
+  // Con exceso, el correo no se corta; Telegram sí.
+  const q = { plan: "pro" as const, used: { email: 300, telegram: 3000 }, max: { email: 300, telegram: 3000 } };
+  assert.equal(isCut(q, "email"), true);
+  assert.equal(isCut({ ...q, overage: true }, "email"), false);
+  assert.equal(isCut({ ...q, overage: true }, "telegram"), true);
 });

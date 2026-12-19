@@ -190,7 +190,7 @@ export async function brandDetail(slug: string): Promise<BrandDetail | null> {
     db.rpc("video_used_mb", { tenant_slug: slug }),
     db.rpc("tenant_usage", { tenant_slug: slug }),
   ]);
-  const serve = vacct.data && "video_serve_mb" in vacct.data ? Number(vacct.data.video_serve_mb) : vacct.data ? null : 20480;
+  const serve = vacct.data && "video_serve_mb" in vacct.data ? Number(vacct.data.video_serve_mb) : vacct.data ? null : 30720;
   const video = vacct.error || vused.error ? null : { enabled: Boolean(vacct.data?.video_enabled), quotaMb: Number(vacct.data?.video_quota_mb ?? 500), usedMb: Number(vused.data) || 0, serveMb: serve };
 
   // Correos del equipo: vienen de Auth (no están en tablas públicas).
