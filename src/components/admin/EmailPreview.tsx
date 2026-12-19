@@ -30,17 +30,6 @@ const SAMPLES: { id: string; label: string; body: (brand: string) => MailBody }[
       foot: `Te escribimos porque compraste en ${brand}. Es el único correo que te mandaremos sobre este pedido.`,
     }),
   },
-  {
-    id: "plan",
-    label: "Recibo del plan",
-    body: () => ({
-      subject: "Recibo: plan Pro · S/ 19.90",
-      lines: ["Cobramos S/ 19.90 (IGV incluido) por el plan Pro.", "Cubre del 07/12/2026 al 07/01/2027."],
-      button: "Ver mi suscripción",
-      url: "#",
-      foot: "Recibes este correo porque eres dueño de la tienda. Los planes y precios están en Ajustes › Suscripción.",
-    }),
-  },
 ];
 
 export function EmailPreview({ tenant, sf, tokens, mode }: { tenant: Tenant; sf: Storefront; tokens?: Tokens; mode: "m" | "d" }) {

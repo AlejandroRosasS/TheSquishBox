@@ -15,12 +15,23 @@ function publicHost(): string | null {
 }
 const host = basePath ? publicHost() : null;
 
+/**
+ * Shopin en producción: su página de pago se ve como www.prep4sales.com/shopin/pagar (la web corporativa la
+ * reenvía aquí con la misma ruta). Para que cargue, sus archivos JS/CSS van con URL absoluta a Shopin y los
+ * Server Actions aceptan llegar desde www.prep4sales.com. Solo en producción: en una vista previa los
+ * archivos tienen que salir de la propia vista previa.
+ */
+const shopinProd = process.env.SHOPIN === "1" && process.env.VERCEL_ENV === "production";
+const SHOPIN_PROD_ORIGIN = "https://shopin.prep4sales.com";
+const PAY_HOST = "www.prep4sales.com";
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   ...(basePath ? { basePath } : {}),
-  ...(host ? { experimental: { serverActions: { allowedOrigins: [host] } } } : {}),
+  ...(shopinProd ? { assetPrefix: SHOPIN_PROD_ORIGIN } : {}),
+  ...(host || shopinProd ? { experimental: { serverActions: { allowedOrigins: [host ?? PAY_HOST] } } } : {}),
 };
 
 export default nextConfig;

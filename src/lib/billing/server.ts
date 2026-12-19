@@ -78,7 +78,8 @@ export async function notifyBilling(db: SupabaseClient, tenantId: string, kind: 
   const id = await claim(db, tenantId, kind, key);
   if (!id) return;
   const b = await brandOf(db, tenantId);
-  const m = await emailOwners(db, tenantId, b.name, `bill-${tenantId}-${kind}-${key}`, subject, lines, b.url, button);
+  // Lo cobra Prep4Sales: el correo sale a nombre de Shopin y dice de qué tienda es el plan.
+  const m = await emailOwners(db, tenantId, b.name, `bill-${tenantId}-${kind}-${key}`, subject, [`Tienda: ${b.name}.`, ...lines], b.url, button, true);
   await db.from("plan_notices").update({ sent_to: m.to, ok: !m.error, error: m.error }).eq("id", id);
 }
 
