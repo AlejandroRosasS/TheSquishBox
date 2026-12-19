@@ -164,8 +164,14 @@ export function AdminMediaProvider({ children }: { children: ReactNode }) {
         });
       } else {
         const body = { tenant_id: ready.tenantId, src, origin: item.origin, ig_media_id: item.igMediaId ?? null, width: item.width ?? null, height: item.height ?? null, alt: item.alt ?? "", frames: item.frames ?? {}, ...(item.variants ? { variants: item.variants } : {}) };
-        const q = item.id ? client.from("media").update(body).eq("id", item.id).select().single() : client.from("media").insert(body).select().single();
-        const { data, error } = await q;
+        const save = (b: typeof body) => (item.id ? client.from("media").update(b).eq("id", item.id).select().single() : client.from("media").insert(b).select().single());
+        let { data, error } = await save(body);
+        // Sin la migración 0053 no existe la columna `variants`: se guarda la foto sin ella (las copias ya subidas no molestan).
+        if (error && "variants" in body && /variants/.test(error.message)) {
+          const { variants: _skip, ...rest } = body as typeof body & { variants?: number[] };
+          void _skip;
+          ({ data, error } = await save(rest as typeof body));
+        }
         if (error) throw new Error(error.message);
         setRows((prev) => ({ ...prev, [src]: fromRow(data as Row) }));
       }
