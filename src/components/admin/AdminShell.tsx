@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { Logo } from "@/components/Logo";
 import { useAdmin, useAdminCatalog, useOrders, useParty } from "./AdminContext";
 import { AuthGate, SignOutButton } from "./AuthGate";
 import { InventoryProvider, useInventory } from "./AdminInventory";
@@ -19,7 +18,7 @@ import { adminNav, filterNav, flatNav, isOn, isOnTree, type NavGroup, type NavIt
 import { CUSTOM_ADMIN_ROUTE, enabledCustomPages } from "@/lib/customPages";
 import { isSoldOut, totalStock, LOW_STOCK } from "@/lib/catalog";
 import { withBase } from "@/lib/basePath";
-import { asset } from "@/lib/assets";
+import { BrandMark } from "@/components/admin/BrandMark";
 
 
 export function useAdminCounts() {
@@ -192,16 +191,9 @@ function ShellInner({ children, path }: { children: ReactNode; path: string }) {
       <a className="a-skip" href="#contenido">Saltar al contenido</a>
       <aside className="a-side" aria-label="Menú del panel">
         <div className="a-brand">
-          {tenant.logo.type === "image" && tenant.favicon ? (
-            // Un logo de imagen suele ser alargado o claro (pensado para la cabecera de la tienda): en el menú del panel
-            // va el ícono cuadrado de la marca, que sí entra junto al nombre.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="a-brand-icon" src={resolve?.(tenant.favicon) ?? asset(tenant.slug, tenant.favicon)} alt="" width={48} height={48} />
-          ) : (
-            <Logo tenant={tenant} size="sm" resolve={resolve} />
-          )}
+          <BrandMark tenant={tenant} resolve={resolve} />
           <div className="a-brand-txt">
-            <b>{tenant.name}</b>
+            <b title={tenant.name}>{tenant.name}</b>
             <p className="a-cap">{tenant.panelSubtitle ?? PANEL_SUBTITLE}</p>
           </div>
           <button
