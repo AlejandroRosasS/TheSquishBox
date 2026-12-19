@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
+import { BrandMark } from "@/components/admin/BrandMark";
 import { useState } from "react";
 import { Logo } from "@/components/Logo";
 import { withBrand, type Brand } from "@/lib/brand";
@@ -83,7 +84,7 @@ export function BrandCard({ value, onChange, pageBg, pageText, headerBad, iconsB
           <div className="brand-prev">
             <span className="a-cap">Menú del panel</span>
             <div className="a-brand" style={{ padding: 0 }}>
-              <Logo tenant={shown} size="sm" resolve={resolve} />
+              <BrandMark tenant={shown} resolve={resolve} />
               <div className="a-brand-txt">
                 <b>{shown.name}</b>
                 <p className="a-cap">{value.subtitle}</p>
