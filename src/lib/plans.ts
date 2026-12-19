@@ -36,6 +36,55 @@ export function rulesFrom(raw: unknown): PlanRules {
   };
 }
 
+/**
+ * Precio por exceso de los planes pagados (platform_settings 'overage', migración 0055). Pro y Deluxe no se
+ * cortan al pasar lo incluido: el exceso de cada mes cerrado se suma a la próxima renovación. Free no tiene.
+ * Precios en soles con IGV.
+ */
+export type OverageConfig = { enabled: boolean; visitsPer1000: number; emailsPer1000: number; videoPerGb: number; videoIncludedGb: number };
+export const DEFAULT_OVERAGE: OverageConfig = { enabled: true, visitsPer1000: 1.5, emailsPer1000: 6, videoPerGb: 1.5, videoIncludedGb: 10 };
+
+export function overageFrom(raw: unknown): OverageConfig {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const price = (v: unknown, d: number) => {
+    const n = num(v, d);
+    return n >= 0 && n <= 1000 ? n : d;
+  };
+  return {
+    enabled: r.enabled === undefined ? DEFAULT_OVERAGE.enabled : r.enabled === true,
+    visitsPer1000: price(r.visitsPer1000, DEFAULT_OVERAGE.visitsPer1000),
+    emailsPer1000: price(r.emailsPer1000, DEFAULT_OVERAGE.emailsPer1000),
+    videoPerGb: price(r.videoPerGb, DEFAULT_OVERAGE.videoPerGb),
+    videoIncludedGb: price(r.videoIncludedGb, DEFAULT_OVERAGE.videoIncludedGb),
+  };
+}
+
+/** ¿Este plan paga exceso en vez de cortarse? */
+export const hasOverage = (plan: PlanId, cfg: OverageConfig) => cfg.enabled && plan !== "free";
+
+export type Overage = { visitsOver: number; emailsOver: number; videoGbOver: number; fee: number };
+
+/** Exceso de un mes: lo que pasó de lo incluido y cuánto se cobra (redondeado al céntimo). */
+export function overageOf(plan: PlanId, l: PlanLimits, used: { visits: number; emails: number; videoGb: number }, cfg: OverageConfig): Overage {
+  if (!hasOverage(plan, cfg)) return { visitsOver: 0, emailsOver: 0, videoGbOver: 0, fee: 0 };
+  const over = (u: number, max: number | null) => (max == null ? 0 : Math.max(0, Math.round(u) - max));
+  const visitsOver = over(used.visits, l.visits);
+  const emailsOver = over(used.emails, l.emails);
+  const videoGbOver = l.videoMb > 0 ? Math.max(0, Math.round((used.videoGb - cfg.videoIncludedGb) * 100) / 100) : 0;
+  const cents = Math.round((visitsOver / 1000) * cfg.visitsPer1000 * 100) + Math.round((emailsOver / 1000) * cfg.emailsPer1000 * 100) + Math.round(videoGbOver * cfg.videoPerGb * 100);
+  return { visitsOver, emailsOver, videoGbOver, fee: cents / 100 };
+}
+
+/** Frase para el cliente con los precios de exceso de su plan (null si no tiene). */
+export function overageText(plan: PlanId, l: PlanLimits, cfg: OverageConfig): string | null {
+  if (!hasOverage(plan, cfg)) return null;
+  const parts = [`${soles(cfg.visitsPer1000)} por cada 1.000 visitas extra`];
+  if (l.emails != null) parts.push(`${soles(cfg.emailsPer1000)} por cada 1.000 avisos por correo extra`);
+  if (l.videoMb > 0) parts.push(`${soles(cfg.videoPerGb)} por cada GB de video visto sobre los ${cfg.videoIncludedGb} GB incluidos al mes`);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}` : parts[0];
+  return `Si en un mes pasas lo que incluye tu plan, tu tienda sigue funcionando igual y el exceso se suma a tu siguiente cobro: ${list} (IGV incluido).`;
+}
+
 /** Plan al que se pasa cuando se supera el tope (Deluxe ya es el último). */
 export const nextPlan = (p: PlanId): PlanId | null => (p === "free" ? "pro" : p === "pro" ? "deluxe" : null);
 
@@ -64,6 +113,8 @@ export type Usage = {
   /** Primer día con visitas contadas (null = todavía ninguna). */
   countingSince: string | null;
   plans: Record<PlanId, PlanLimits>;
+  /** Precios de exceso de los planes pagados (migración 0055). */
+  overage: OverageConfig;
 };
 
 const isPlan = (v: unknown): v is PlanId => v === "free" || v === "pro" || v === "deluxe";
@@ -105,6 +156,7 @@ export function usageFromRpc(data: unknown): Usage | null {
     prevTelegram: num(r.prev_telegram),
     countingSince: typeof r.counting_since === "string" ? r.counting_since : null,
     plans: plansFrom(r.limits),
+    overage: overageFrom(r.overage),
   };
 }
 
@@ -166,10 +218,10 @@ export function topPct(u: MonthCounts & { storageMb: number }, l: PlanLimits): n
 
 /** Tope mensual de avisos (correo y Telegram) de una marca: usados este mes y máximo de su plan (null = sin límite). */
 export type QuotaChannel = "email" | "telegram";
-export type Quota = { plan: PlanId; used: Record<QuotaChannel, number>; max: Record<QuotaChannel, number | null> };
+export type Quota = { plan: PlanId; used: Record<QuotaChannel, number>; max: Record<QuotaChannel, number | null>; /** Pro y Deluxe con exceso: los correos no se cortan (se cobran). */ overage?: boolean };
 
 /** ¿Este aviso ya no entra en el tope? (WhatsApp no tiene tope.) */
-export const isCut = (q: Quota, ch: string) => (ch === "email" || ch === "telegram") && q.max[ch] != null && q.used[ch] >= (q.max[ch] as number);
+export const isCut = (q: Quota, ch: string) => (ch === "email" || ch === "telegram") && !(ch === "email" && q.overage) && q.max[ch] != null && q.used[ch] >= (q.max[ch] as number);
 
 /** Inicio del mes en curso, hora de Lima (UTC-5, sin horario de verano). */
 export function monthStartIso(now = Date.now()): string {

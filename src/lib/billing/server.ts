@@ -2,7 +2,7 @@ import { DEMO_MSG, inDemo } from "@/lib/demo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/db/service";
 import { todayLima } from "@/lib/news";
-import { PLAN_IDS, PLAN_LABEL, plansFrom, soles, usageFromRpc, type PlanId, type PlanLimits } from "@/lib/plans";
+import { overageFrom, overageText, PLAN_IDS, PLAN_LABEL, plansFrom, soles, usageFromRpc, type PlanId, type PlanLimits } from "@/lib/plans";
 import { applyPlan } from "@/lib/shopin/planReview";
 import { emailOwners } from "@/lib/team/owners";
 import { cardLabel } from "@/lib/culqi/server";
@@ -53,9 +53,9 @@ type Profile = { tenant_id: string; customer_id: string | null; card_id: string 
 const ACCOUNT_COLS = "tenant_id, plan, comped, status, paid_until, billing_state, grace_until, plan_next, plan_next_at";
 
 export async function settings(db: SupabaseClient) {
-  const { data } = await db.from("platform_settings").select("key, value").in("key", ["billing", "plans"]);
+  const { data } = await db.from("platform_settings").select("key, value").in("key", ["billing", "plans", "overage"]);
   const get = (k: string) => data?.find((r) => r.key === k)?.value;
-  return { billing: billingFrom(get("billing")), plans: plansFrom(get("plans")) };
+  return { billing: billingFrom(get("billing")), plans: plansFrom(get("plans")), overage: overageFrom(get("overage")) };
 }
 
 export async function brandOf(db: SupabaseClient, tenantId: string) {
@@ -275,7 +275,7 @@ export async function voidAttempt(db: SupabaseClient, attempt: number, actor: st
 
 // ─────────── Autoservicio de la marca ───────────
 
-export type QuoteView = Quote & { plan: PlanId; price: number; hasCard: boolean; card: string };
+export type QuoteView = Quote & { plan: PlanId; price: number; hasCard: boolean; card: string; /** Precios de exceso del plan (null en Free). */ overage: string | null };
 
 export type ChangeInput = {
   tenantId: string;
@@ -305,7 +305,7 @@ async function loadAccount(db: SupabaseClient, tenantId: string) {
 /** Cuánto pagaría hoy por pasar a `plan` (lo muestra el pop-up antes de pedir la tarjeta). */
 export async function quotePlan(tenantId: string, plan: PlanId): Promise<{ ok: true; quote: QuoteView; publicKey: string } | { ok: false; message: string }> {
   const db = serviceClient();
-  const { billing, plans } = await settings(db);
+  const { billing, plans, overage } = await settings(db);
   if (!billing.enabled) return { ok: false, message: "El cambio de plan con tarjeta todavía no está disponible." };
   const k = await platformCulqi(db);
   if (!k) return { ok: false, message: "El cobro con tarjeta todavía no está configurado." };
@@ -316,7 +316,7 @@ export async function quotePlan(tenantId: string, plan: PlanId): Promise<{ ok: t
   const paidUntil = acct?.billing_state === "active" ? acct.paid_until : null;
   const q = quoteChange({ today: todayLima(), fromPrice: plans[from].price, toPrice: plans[plan].price, paidUntil });
   const card = profile?.card_id ? [profile.card_brand, profile.card_last4 ? `•••• ${profile.card_last4}` : ""].filter(Boolean).join(" ") : "";
-  return { ok: true, quote: { ...q, plan, price: plans[plan].price, hasCard: Boolean(profile?.card_id && profile.live === k.live), card }, publicKey: k.publicKey };
+  return { ok: true, quote: { ...q, plan, price: plans[plan].price, hasCard: Boolean(profile?.card_id && profile.live === k.live), card, overage: overageText(plan, plans[plan], overage) }, publicKey: k.publicKey };
 }
 
 /** Guarda (o reemplaza) la tarjeta de la marca. */
@@ -470,11 +470,40 @@ export { DEMO_MSG, inDemo };
 // ─────────── Cobro diario (cron de Shopin) ───────────
 
 /** Renueva (o reintenta) el periodo de una marca. Devuelve una línea para el registro. */
-/** Tarifas de exceso de enlaces (DataForSEO) aún sin cobrar. Sin la migración 0041 no hay ninguna. */
-async function pendingExtras(db: SupabaseClient, tenantId: string): Promise<{ ids: number[]; total: number }> {
-  const { data, error } = await db.from("seo_links_usage").select("id, fee_pen").eq("tenant_id", tenantId).is("billed_at", null).gt("fee_pen", 0);
-  if (error || !data) return { ids: [], total: 0 };
-  return { ids: data.map((d) => d.id as number), total: data.reduce((s, d) => s + Number(d.fee_pen || 0), 0) };
+/**
+ * Lo que se suma a la renovación: mediciones extra de enlaces (DataForSEO, migración 0041) y exceso de los
+ * meses cerrados del plan (visitas, correos, video; migración 0055). Sin las migraciones no hay ninguno.
+ */
+type Extras = { links: number[]; overages: number[]; linksTotal: number; overageTotal: number; overageMonths: string[]; total: number };
+async function pendingExtras(db: SupabaseClient, tenantId: string): Promise<Extras> {
+  const [l, o] = await Promise.all([
+    db.from("seo_links_usage").select("id, fee_pen").eq("tenant_id", tenantId).is("billed_at", null).gt("fee_pen", 0),
+    db.from("plan_overages").select("id, period, fee_pen").eq("tenant_id", tenantId).is("billed_at", null).gt("fee_pen", 0).order("period"),
+  ]);
+  const links = l.error ? [] : (l.data ?? []);
+  const overs = o.error ? [] : (o.data ?? []);
+  const sum = (rows: { fee_pen: unknown }[]) => Math.round(rows.reduce((s, d) => s + Number(d.fee_pen || 0), 0) * 100) / 100;
+  const linksTotal = sum(links);
+  const overageTotal = sum(overs);
+  return {
+    links: links.map((d) => d.id as number),
+    overages: overs.map((d) => d.id as number),
+    linksTotal,
+    overageTotal,
+    overageMonths: overs.map((d) => d.period as string),
+    total: Math.round((linksTotal + overageTotal) * 100) / 100,
+  };
+}
+
+const monthLabel = (ym: string) => new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" }).format(new Date(`${ym}-15T12:00:00Z`));
+
+/** «por el plan Pro (S/ 19.90), el exceso de noviembre (S/ 4.50) y 2 mediciones extra de enlaces (S/ 6.00)». */
+function chargeParts(planLabel: string, price: number, x: Extras): string {
+  if (!x.total) return `por el plan ${planLabel}`;
+  const parts = [`el plan ${planLabel} (${soles(price)})`];
+  if (x.overages.length) parts.push(`el exceso de ${x.overageMonths.map(monthLabel).join(" y ")} (${soles(x.overageTotal)})`);
+  if (x.links.length) parts.push(`${x.links.length} ${x.links.length === 1 ? "medición extra" : "mediciones extra"} de enlaces (${soles(x.linksTotal)})`);
+  return `por ${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}`;
 }
 
 async function renewOne(db: SupabaseClient, k: PlatformCulqi, billing: BillingSettings, plans: Record<PlanId, PlanLimits>, a: Account, p: Profile | null, today: string, force = false): Promise<string> {
@@ -499,9 +528,11 @@ async function renewOne(db: SupabaseClient, k: PlatformCulqi, billing: BillingSe
     if (r.kind === "paid") {
       // El cobro se hizo: el plan se extiende igual. Si no se pudo registrar, el intento queda en Shopin › Cobros.
       await db.from("tenant_accounts").update({ paid_until: end, billing_state: "active", grace_until: null, monthly_fee: price }).eq("tenant_id", a.tenant_id);
-      if (extras.ids.length) await db.from("seo_links_usage").update({ billed_at: new Date().toISOString() }).in("id", extras.ids);
+      const billedAt = new Date().toISOString();
+      if (extras.links.length) await db.from("seo_links_usage").update({ billed_at: billedAt }).in("id", extras.links);
+      if (extras.overages.length) await db.from("plan_overages").update({ billed_at: billedAt }).in("id", extras.overages);
       await notifyBilling(db, a.tenant_id, "pay_ok", r.charge.id, `Recibo: plan ${PLAN_LABEL[plan]} · ${soles(amount)}`, [
-        `Cobramos ${soles(amount)} (IGV incluido)${cardLabel(r.charge) ? ` a tu tarjeta ${cardLabel(r.charge)}` : ""} por el plan ${PLAN_LABEL[plan]}${extras.ids.length ? ` (${soles(price)}) y ${extras.ids.length} ${extras.ids.length === 1 ? "medición extra" : "mediciones extra"} de enlaces (${soles(extras.total)})` : ""}.`,
+        `Cobramos ${soles(amount)} (IGV incluido)${cardLabel(r.charge) ? ` a tu tarjeta ${cardLabel(r.charge)}` : ""} ${chargeParts(PLAN_LABEL[plan], price, extras)}.`,
         `Cubre del ${fmtDate(start)} al ${fmtDate(end)}.`,
       ]);
       return paid ? `cobrado ${soles(amount)} hasta ${end}` : `cobrado ${r.charge.id} pero sin registrar: revisar en Shopin › Cobros`;

@@ -107,6 +107,7 @@ export function PlanPayForm({ plan, defaults, actions, onCancel, onDone, cancelL
             ? <p>Hoy pagas <b>{soles(quote.amount)}</b>: la diferencia por los días que quedan de tu periodo (hasta el {fmtDate(quote.periodEnd)}). Desde ahí, {soles(quote.price)} al mes.</p>
             : <p>Quedan pocos días de tu periodo: hoy no se cobra nada. Desde el {fmtDate(quote.periodEnd)}, {soles(quote.price)} al mes.</p>)}
           {(quote.kind === "downgrade" || plan === "free") && <p>No se cobra nada hoy. Tu plan actual sigue hasta el final del periodo pagado y después pasas al plan {PLAN_LABEL[plan]}{quote.price > 0 ? ` (${soles(quote.price)} al mes)` : ""}.</p>}
+          {quote.overage && <p className="a-cap">{quote.overage}</p>}
           <p className="a-cap">Puedes cambiar de plan cuando quieras. Si un cobro falla, tienes unos días para arreglarlo; tu tienda nunca se apaga.</p>
         </div>
       )}

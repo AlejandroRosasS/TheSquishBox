@@ -3,7 +3,7 @@ import { sendTeamEmail } from "@/lib/team/email";
 import { tenantMailLook } from "@/lib/mail/look";
 import { ownerEmails } from "@/lib/team/owners";
 import { todayLima } from "@/lib/news";
-import { lastMonth, nextPlan, overLimit, thisMonth, PLAN_LABEL, soles, topPct, usageFromRpc, type PlanId, type PlanLimits, type Usage } from "@/lib/plans";
+import { lastMonth, nextPlan, overageFrom, overageOf, overageText, overLimit, thisMonth, PLAN_LABEL, soles, topPct, usageFromRpc, type OverageConfig, type PlanId, type PlanLimits, type Usage } from "@/lib/plans";
 import { listBrands, type Brand } from "./data";
 
 /**
@@ -48,6 +48,10 @@ function includes(l: PlanLimits): string {
 
 type Mail = { subject: string; lines: string[] };
 
+/** Precios de exceso de la corrida en curso (los lee reviewPlans al empezar; los usan los correos). */
+let runOverage: OverageConfig = overageFrom(null);
+const overageCfgOf = (u: Usage): OverageConfig => (u.comped ? { ...runOverage, enabled: false } : runOverage);
+
 function mailFor(kind: string, b: Brand, u: Usage, to: PlanId | null, at: string | null): Mail {
   const cur = u.plans[u.plan];
   const plan = PLAN_LABEL[u.plan];
@@ -70,7 +74,8 @@ function mailFor(kind: string, b: Brand, u: Usage, to: PlanId | null, at: string
         subject: `Tu tienda ${b.name} pasó el tope de su plan este mes`,
         lines: [
           `Este mes llevas ${n(u.visits)} visitas, ${n(u.orders)} pedidos web, ${n(u.emails)} avisos por correo y ${n(u.telegram)} por Telegram. Tu plan ${plan} incluye ${includes(cur)}.`,
-          "Tus pedidos siempre entran a Pedidos en el admin. Si llegas al tope de avisos por correo o Telegram, ese canal se pausa hasta fin de mes.",
+          overageText(u.plan, cur, overageCfgOf(u)) ??
+            "Tus pedidos siempre entran a Pedidos en el admin. Si llegas al tope de avisos por correo o Telegram, ese canal se pausa hasta fin de mes.",
           to
             ? u.overMonths + 1 >= months
               ? `Si el próximo mes vuelve a pasar, tu tienda pasará al plan ${nextTxt}. Te avisaremos con ${u.rules.noticeDays} días de anticipación.`
@@ -136,6 +141,45 @@ async function notify(b: Brand, u: Usage, kind: string, key: string, to: PlanId 
   return true;
 }
 
+/** GB de video vistos en un mes AAAA-MM (tamaño × reproducciones, lo que cuenta video_usage). */
+async function videoGbOf(tenantId: string, month: string): Promise<number> {
+  const [y, m] = month.split("-").map(Number);
+  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+  const { data } = await serviceClient().from("video_usage").select("bytes").eq("tenant_id", tenantId).gte("day", `${month}-01`).lt("day", next);
+  return (data ?? []).reduce((sum, r) => sum + Number(r.bytes || 0), 0) / 1024 ** 3;
+}
+
+const monthName = (ym: string) => new Intl.DateTimeFormat("es-PE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${ym}-15T12:00:00Z`));
+
+/**
+ * Exceso del mes que cerró (migración 0055): se guarda una vez y se suma a la próxima renovación del plan.
+ * Solo marcas que pagan (ni gratis, ni demo, ni suspendidas). Devuelve la línea del registro o null.
+ */
+async function recordOverage(b: Brand, u: Usage, month: string, cfg: OverageConfig): Promise<string | null> {
+  const l = u.plans[u.plan];
+  const o = overageOf(u.plan, l, { visits: u.prevVisits, emails: u.prevEmails, videoGb: l.videoMb > 0 ? await videoGbOf(b.id, month) : 0 }, cfg);
+  if (o.fee <= 0) return null;
+  const db = serviceClient();
+  const { data } = await db
+    .from("plan_overages")
+    .upsert({ tenant_id: b.id, period: month, plan: u.plan, visits_over: o.visitsOver, emails_over: o.emailsOver, video_gb_over: o.videoGbOver, fee_pen: o.fee }, { onConflict: "tenant_id,period", ignoreDuplicates: true })
+    .select("id");
+  if (!data?.length) return null; // ya estaba (o falta la migración 0055)
+  const items = [
+    o.visitsOver ? `${n(o.visitsOver)} visitas` : "",
+    o.emailsOver ? `${n(o.emailsOver)} avisos por correo` : "",
+    o.videoGbOver ? `${o.videoGbOver.toLocaleString("es-PE", { maximumFractionDigits: 2 })} GB de video visto` : "",
+  ].filter(Boolean);
+  const { notifyBilling } = await import("@/lib/billing/server");
+  await notifyBilling(db, b.id, "overage", month, `Exceso de ${monthName(month)}: ${soles(o.fee)}`, [
+    `En ${monthName(month)} tu tienda pasó lo que incluye el plan ${PLAN_LABEL[u.plan]} en ${items.join(", ")}.`,
+    `El exceso es de ${soles(o.fee)} (IGV incluido) y se suma a tu siguiente cobro del plan.`,
+    overageText(u.plan, l, cfg) ?? "",
+    "Si te pasa seguido, te conviene un plan más grande: lo ves en Ajustes › Suscripción.",
+  ].filter(Boolean));
+  return `exceso ${month}: ${soles(o.fee)}`;
+}
+
 /** Cambia el plan de una marca y deja los videos y el monto mensual en línea con él. */
 export async function applyPlan(tenantId: string, plan: PlanId, limits: Record<PlanId, PlanLimits>, comped: boolean, by: string | null = null) {
   const l = limits[plan];
@@ -158,6 +202,9 @@ export async function applyPlan(tenantId: string, plan: PlanId, limits: Record<P
 export async function reviewPlans(today = todayLima()): Promise<ReviewLine[]> {
   const db = serviceClient();
   const brands = await listBrands();
+  const { data: ov } = await db.from("platform_settings").select("value").eq("key", "overage").maybeSingle();
+  const overageCfg = overageFrom(ov?.value);
+  runOverage = overageCfg;
   const out: ReviewLine[] = [];
   for (const b of brands) {
     const actions: string[] = [];
@@ -175,6 +222,11 @@ export async function reviewPlans(today = todayLima()): Promise<ReviewLine[]> {
         .select("period");
       if (data?.length) {
         actions.push(`mes ${prev} guardado${over ? " (pasó el tope)" : ""}`);
+        if (over || u.plans[u.plan].videoMb > 0) {
+          const paying = !u.comped && !["pilot", "suspended", "closed"].includes(b.status);
+          const line = paying ? await recordOverage(b, u, prev, overageCfg).catch((e) => `exceso ${prev}: error ${e instanceof Error ? e.message : e}`) : null;
+          if (line) actions.push(line);
+        }
         const again = await db.rpc("tenant_usage", { tenant_slug: b.slug });
         u = (again.error ? null : usageFromRpc(again.data)) ?? u;
       }

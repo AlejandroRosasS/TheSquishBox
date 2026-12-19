@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isCut, monthStartIso, nextPlan, plansFrom, PLAN_LABEL, type PlanId, type Quota, type QuotaChannel } from "@/lib/plans";
+import { hasOverage, isCut, monthStartIso, nextPlan, overageFrom, plansFrom, PLAN_LABEL, type PlanId, type Quota, type QuotaChannel } from "@/lib/plans";
 
 export { isCut, type Quota };
 import { todayLima } from "@/lib/news";
@@ -32,14 +32,19 @@ export async function loadQuota(db: SupabaseClient, tenantId: string): Promise<Q
     return n ?? 0;
   };
   const [acct, plans, email, telegram] = await Promise.all([
-    db.from("tenant_accounts").select("plan").eq("tenant_id", tenantId).maybeSingle(),
-    db.from("platform_settings").select("value").eq("key", "plans").maybeSingle(),
+    db.from("tenant_accounts").select("plan, comped, status").eq("tenant_id", tenantId).maybeSingle(),
+    db.from("platform_settings").select("key, value").in("key", ["plans", "overage"]),
     count("email"),
     count("telegram"),
   ]);
   const plan = ((acct.data?.plan as PlanId | null) ?? "free") as PlanId;
-  const l = plansFrom(plans.data?.value)[plan] ?? plansFrom(null).free;
-  return { plan, used: { email, telegram }, max: { email: l.emails, telegram: l.telegram } };
+  const setting = (k: string) => plans.data?.find((r) => r.key === k)?.value;
+  const l = plansFrom(setting("plans"))[plan] ?? plansFrom(null).free;
+  // Pro y Deluxe que pagan: el correo pasado del tope se cobra como exceso (migración 0055), no se corta.
+  // Las marcas sin cobro (gratis, demo, suspendidas) siguen con el corte.
+  const paying = !acct.data?.comped && !["pilot", "suspended", "closed"].includes(String(acct.data?.status ?? ""));
+  const overage = paying && hasOverage(plan, overageFrom(setting("overage")));
+  return { plan, used: { email, telegram }, max: { email: l.emails, telegram: l.telegram }, overage };
 }
 
 const fmt = (n: number) => n.toLocaleString("es-PE");
