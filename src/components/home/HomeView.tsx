@@ -60,7 +60,7 @@ export function HomeView({ bundle }: { bundle: TenantBundle }) {
           <div className="tiles">
             {sf.tiles.map((t, i) => (
               <Link className="tile" href={t.href} key={i}>
-                <Photo src={t.image} srcMobile={t.imageMobile} alt={t.alt} slot={SLOTS.tiles} loading="lazy" sizes="(max-width: 760px) 100vw, 33vw" />
+                <Photo src={t.image} srcMobile={t.imageMobile} alt={t.alt} slot={SLOTS.tiles} loading="lazy" sizes="(max-width: 760px) 320px, 33vw" />
                 <div className="tile-in">
                   <span className="eyebrow" style={{ color: "#FFFFFF" }}>{t.eyebrow}</span>
                   <span className="h3">{t.title}</span>
@@ -95,7 +95,7 @@ export function HomeView({ bundle }: { bundle: TenantBundle }) {
         <section className="section primary-band" data-edit="partyBand">
           <div className="wrap split">
             <div className="ph r45" style={{ borderRadius: 24 }}>
-              <Photo src={sf.partyBand.image} srcMobile={sf.partyBand.imageMobile} alt={sf.partyBand.alt} slot={SLOTS.partyBand} loading="lazy" sizes="(max-width: 760px) 100vw, 550px" />
+              <Photo src={sf.partyBand.image} srcMobile={sf.partyBand.imageMobile} alt={sf.partyBand.alt} slot={SLOTS.partyBand} loading="lazy" sizes="(max-width: 760px) 320px, 550px" />
             </div>
             <div className="stack g5">
               <p className="eyebrow">{sf.partyBand.eyebrow}</p>

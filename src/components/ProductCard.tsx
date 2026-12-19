@@ -15,7 +15,7 @@ export function ProductCard({ product: p, catalog, currency, soldOutSuffix, show
   return (
     <Link className="pcard" href={`/p/${p.id}`}>
       <div className={`ph r45 ${isSoldOut(p) ? "dim" : ""}`}>
-        <Photo src={p.images[0]} alt={p.name} slot={SLOTS.product} loading="lazy" sizes="(max-width: 760px) 50vw, 300px" />
+        <Photo src={p.images[0]} alt={p.name} slot={SLOTS.product} loading="lazy" sizes="(max-width: 760px) 160px, 300px" />
         {badge && <span className={`tag badge ${badge.cls}`}>{badge.text}</span>}
       </div>
       <div className="meta">
